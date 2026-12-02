@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: docker build -t appfood-db db
-      - run: docker compose up -d --wait db
+      - run: docker compose up -d --wait db redis
       - run: pip install -r requirements-dev.txt
         working-directory: api
       - run: ruff check . && ruff format --check .

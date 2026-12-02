@@ -1,0 +1,245 @@
+"""Agent chạy với client Claude giả; database và Redis thật (đặt RUN_DB_TESTS=1)."""
+
+import json
+import os
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from anthropic.types import Message as ApiMessage
+from conftest import LAT, LNG, fake
+from sqlalchemy import delete, select
+
+from app.config import settings
+from app.db import SessionLocal
+from app.jobs.import_osm import save
+from app.main import app
+from app.models import Conversation, Message
+from app.routers import chat as chat_router
+from app.routers.chat import get_client
+from app.services import limits
+
+pytestmark = pytest.mark.skipif(not os.getenv("RUN_DB_TESTS"), reason="cần Postgres và Redis")
+
+AREA = {"lat": LAT, "lng": LNG, "radius_m": 1000}
+
+
+def reply(*blocks, stop_reason=None):
+    if stop_reason is None:
+        stop_reason = "tool_use" if any(b["type"] == "tool_use" for b in blocks) else "end_turn"
+    return ApiMessage.model_validate(
+        {
+            "id": "msg_test",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-haiku-5-5",
+            "content": list(blocks),
+            "stop_reason": stop_reason,
+            "stop_sequence": None,
+            "usage": {"input_tokens": 100, "output_tokens": 20},
+        }
+    )
+
+
+def text(value):
+    return {"type": "text", "text": value}
+
+
+def tool(name, arguments, call_id="toolu_1"):
+    return {"type": "tool_use", "id": call_id, "name": name, "input": arguments}
+
+
+class FakeStream:
+    def __init__(self, message):
+        self.message = message
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def __aiter__(self):
+        for block in self.message.content:
+            if block.type == "text":
+                for i in range(0, len(block.text), 3):  # cắt vụn để thử bộ thay mã
+                    yield SimpleNamespace(type="text", text=block.text[i : i + 3])
+
+    async def get_final_message(self):
+        return self.message
+
+
+class FakeClaude:
+    def __init__(self):
+        self.replies, self.requests = [], []
+        self.messages = self
+
+    def stream(self, **request):
+        self.requests.append(json.loads(json.dumps(request)))
+        return FakeStream(self.replies.pop(0))
+
+
+@pytest.fixture
+def claude(client, monkeypatch):
+    fake_claude = FakeClaude()
+    app.dependency_overrides[get_client] = lambda: fake_claude
+    # Mỗi test một khoá đếm riêng, không đụng bộ đếm thật.
+    monkeypatch.setattr(limits, "_SECRET", uuid.uuid4().bytes)
+    monkeypatch.setattr(settings, "chat_daily_limit_total", 10**9)
+    created = []
+    fake_claude.created = created
+    yield fake_claude
+    app.dependency_overrides.clear()
+
+    async def remove():
+        async with SessionLocal() as session:
+            await session.execute(delete(Conversation).where(Conversation.id.in_(created)))
+            await session.commit()
+
+    client.portal.call(remove)
+
+
+def chat(client, claude, message="tìm cafe", **extra):
+    response = client.post("/chat", json={"message": message, "area": AREA, **extra})
+    assert response.status_code == 200, response.text
+    events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+    claude.created.append(uuid.UUID(events[0]["id"]))
+    return events
+
+
+def answer(events):
+    return "".join(e["text"] for e in events if e["type"] == "text")
+
+
+def stored(client, conversation_id):
+    async def load():
+        async with SessionLocal() as session:
+            query = select(Message).where(Message.conversation_id == uuid.UUID(conversation_id))
+            return [m.content for m in await session.scalars(query.order_by(Message.seq))]
+
+    return client.portal.call(load)
+
+
+def test_search_then_answer_uses_real_names(client, claude):
+    claude.replies = [
+        reply(tool("search_places", {"category": "cafe", "open_now": True})),
+        reply(text("Bạn thử [[P1]] nhé, đừng tìm [[P7]].")),
+    ]
+    events = chat(client, claude)
+    assert [e["type"] for e in events][-1] == "done"
+    places = next(e for e in events if e["type"] == "places")["result"]
+    assert [m["place"]["name"] for m in places["matches"]] == ["Cà phê Mở"]
+    assert answer(events) == "Bạn thử Cà phê Mở nhé, đừng tìm ."
+    # Toạ độ ghim không được gửi cho model.
+    sent = json.dumps(claude.requests, ensure_ascii=False)
+    assert str(LNG) not in sent
+    assert claude.requests[0]["model"] == settings.chat_model
+
+
+def test_next_turn_replays_history_unchanged(client, claude):
+    thinking = {"type": "thinking", "thinking": "", "signature": "chu-ky"}
+    claude.replies = [
+        reply(
+            thinking, tool("build_criteria_form", {"category": "cafe", "preferred": ["yen_tinh"]})
+        ),
+        reply(text("Bạn tick thêm rồi bấm Tìm.")),
+        reply(text("Được.")),
+    ]
+    first = chat(client, claude)
+    assert next(e for e in first if e["type"] == "form")["criteria"]["preferred"] == ["yen_tinh"]
+    conversation = first[0]["id"]
+    before = stored(client, conversation)
+
+    second = chat(client, claude, "gần hơn", conversation_id=conversation)
+    assert second[0]["id"] == conversation
+    replayed = claude.requests[-1]["messages"]
+    assert [m["content"] for m in replayed[: len(before)]] == before
+    assert before[1][0] == thinking
+    assert replayed[-1]["content"][-1]["text"] == "gần hơn"
+
+
+def test_invalid_tool_input_is_returned_to_model(client, claude):
+    claude.replies = [
+        reply(tool("search_places", {"category": "cafe", "required": ["pho"]})),
+        reply(text("Xin lỗi.")),
+    ]
+    events = chat(client, claude)
+    result = claude.requests[1]["messages"][-1]["content"][0]
+    assert result["is_error"] is True and "pho" in result["content"]
+    assert not any(e["type"] == "places" for e in events)
+
+
+def test_tool_rounds_are_capped(client, claude):
+    claude.replies = [
+        reply(tool("get_place_detail", {"ref": "P1"}, f"toolu_{i}")) for i in range(7)
+    ]
+    events = chat(client, claude)
+    assert events[-1]["type"] == "error"
+    assert len(claude.requests) == 7
+    assert claude.requests[-1]["tool_choice"] == {"type": "none"}
+
+
+def test_refused_turn_is_not_stored(client, claude):
+    claude.replies = [reply(stop_reason="refusal")]
+    events = chat(client, claude)
+    assert events[-1]["type"] == "error"
+    assert stored(client, events[0]["id"]) == []
+
+
+def test_daily_limit(client, claude, monkeypatch):
+    monkeypatch.setattr(settings, "chat_daily_limit", 1)
+    claude.replies = [reply(text("Chào."))]
+    chat(client, claude)
+    response = client.post("/chat", json={"message": "nữa", "area": AREA})
+    assert response.status_code == 429
+
+
+def test_delete_conversation(client, claude):
+    claude.replies = [reply(text("Chào."))]
+    conversation = chat(client, claude)[0]["id"]
+    assert client.delete(f"/chat/{conversation}").status_code == 204
+    assert stored(client, conversation) == []
+
+
+def test_disabled_without_key(client, monkeypatch):
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "openrouter_api_key", "")
+    assert client.get("/chat/status").json() == {"enabled": False, "via": None}
+    assert client.post("/chat", json={"message": "a", "area": AREA}).status_code == 503
+
+
+def criteria_search(client, **criteria):
+    body = {"area": AREA, "criteria": {"category": "restaurant", **criteria}}
+    return client.post("/search/criteria", json=body)
+
+
+def names(response):
+    return [m["place"]["name"] for m in response.json()["matches"]]
+
+
+def test_criteria_search(client):
+    morning = fake(
+        5, LAT + 0.0005, amenity="restaurant", name="Phở Sáng", opening_hours="06:00-10:00"
+    )
+    client.portal.call(save, [morning])
+    found = criteria_search(client, required=["pho"], arrive_at="07:00")
+    assert names(found) == ["Phở Sáng"]  # "Phở Đóng" nghỉ cả tuần nên bị loại cứng
+    assert found.json()["matches"][0]["guessed"] == ["Phở"]
+    assert names(criteria_search(client, arrive_at="12:00")) == []
+    assert criteria_search(client, excluded=["pho"], arrive_at="07:00").json()["total"] == 0
+    missing = criteria_search(client, preferred=["cay"], arrive_at="07:00").json()
+    assert missing["matches"][0]["missing"] == ["Cay"]
+    assert criteria_search(client, required=["pho"], preferred=["pho"]).status_code == 422
+    assert criteria_search(client, arrive_at="25:00").status_code == 422
+
+
+def test_openrouter_client_does_not_forward_anthropic_key(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "key-cua-anthropic")
+    monkeypatch.setattr(settings, "openrouter_api_key", "key-openrouter")
+    chat_router._anthropic.cache_clear()
+    try:
+        client = chat_router.get_client()
+        assert str(client.base_url).startswith("https://openrouter.ai/api")
+        assert client.auth_headers == {"Authorization": "Bearer key-openrouter"}
+    finally:
+        chat_router._anthropic.cache_clear()

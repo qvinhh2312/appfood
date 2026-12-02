@@ -5,7 +5,7 @@ vì đoán sai giờ mở cửa tệ hơn là không biết.
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.dialects.postgresql import Range
@@ -118,3 +118,15 @@ def to_multirange(intervals: list[tuple[int, int]] | None) -> MultiRange | None:
 def week_minute(now: datetime | None = None) -> int:
     local = (now or datetime.now(VN_TZ)).astimezone(VN_TZ)
     return local.weekday() * DAY_MINUTES + local.hour * 60 + local.minute
+
+
+def arrival_minute(arrive_at: str | None, now: datetime | None = None) -> int:
+    """Phút trong tuần của lần "HH:MM" sắp tới; giờ vừa qua chưa tới 1 tiếng vẫn tính hôm nay."""
+    local = (now or datetime.now(VN_TZ)).astimezone(VN_TZ)
+    if arrive_at is None:
+        return week_minute(local)
+    hour, minute = map(int, arrive_at.split(":"))
+    target = local.replace(hour=hour, minute=minute)
+    if target < local - timedelta(hours=1):
+        target += timedelta(days=1)
+    return week_minute(target)

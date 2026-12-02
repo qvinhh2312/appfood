@@ -16,6 +16,7 @@ import {
 import { addArea, loadAreas, storeAreas, type SavedArea } from "@/lib/history";
 import { useDebounced } from "@/lib/useDebounced";
 import { BottomSheet, type Snap } from "./BottomSheet";
+import { ChatPanel } from "./chat/ChatPanel";
 import { PlaceList } from "./PlaceList";
 import { SearchBar } from "./SearchBar";
 
@@ -35,6 +36,7 @@ export function HomeScreen() {
   const [openNow, setOpenNow] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [snap, setSnap] = useState<Snap>("half");
+  const [tab, setTab] = useState<"list" | "chat">("list");
   const [selected, setSelected] = useState<Place | null>(null);
   const [history, setHistory] = useState<SavedArea[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,8 +70,7 @@ export function HomeScreen() {
   useEffect(() => {
     if (!touched.current || address.isPending) return;
     const timer = setTimeout(() => {
-      const label =
-        address.data?.address ?? `${settled.lat.toFixed(4)}, ${settled.lng.toFixed(4)}`;
+      const label = address.data?.address ?? `${settled.lat.toFixed(4)}, ${settled.lng.toFixed(4)}`;
       updateHistory(addArea(loadAreas(), settled, label, Date.now()));
     }, HISTORY_DELAY_MS);
     return () => clearTimeout(timer);
@@ -78,7 +79,7 @@ export function HomeScreen() {
   useEffect(() => {
     const measure = () => {
       if (window.innerWidth >= 768) return setBottomInset(0);
-      setBottomInset(snap === "collapsed" ? 112 : window.innerHeight * 0.5);
+      setBottomInset(snap === "collapsed" ? 160 : window.innerHeight * 0.5);
     };
     measure();
     window.addEventListener("resize", measure);
@@ -129,6 +130,7 @@ export function HomeScreen() {
 
   const select = (id: string) => {
     setSelected(places.find((p) => p.id === id) ?? null);
+    setTab("list");
     setSnap("half");
   };
 
@@ -160,7 +162,7 @@ export function HomeScreen() {
         />
       </div>
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col md:right-auto md:w-[400px] md:border-r md:border-neutral-200 md:bg-white">
+      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col md:right-auto md:w-[400px] md:border-r md:border-neutral-200 md:bg-white">
         <div className="pointer-events-auto relative z-20 space-y-2 p-3 pb-0">
           <SearchBar
             area={area}
@@ -214,7 +216,29 @@ export function HomeScreen() {
             onSnap={setSnap}
             header={
               <>
-                <div className="flex items-center gap-3">
+                <div className="mb-2 flex gap-1 rounded-full bg-neutral-100 p-1" role="tablist">
+                  {(
+                    [
+                      ["list", "Danh sách"],
+                      ["chat", "Trợ lý"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      role="tab"
+                      aria-selected={tab === key}
+                      onClick={() => {
+                        setTab(key);
+                        setSnap(key === "chat" ? "full" : "half");
+                      }}
+                      className={`flex-1 rounded-full py-1 text-sm font-medium ${tab === key ? "bg-white shadow" : "text-neutral-500"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className={tab === "list" ? "" : "hidden"}>
+                  <div className="flex items-center gap-3">
                   <input
                     type="range"
                     min={MIN_RADIUS}
@@ -233,61 +257,80 @@ export function HomeScreen() {
                 </div>
                 <div className="no-scrollbar mt-1 flex gap-1.5 overflow-x-auto">
                   {QUICK_RADII.map((r) => (
-                    <Chip key={r} active={area.radius === r} onClick={() => moveTo({ radius: r }, true)}>
+                    <Chip
+                      key={r}
+                      active={area.radius === r}
+                      onClick={() => moveTo({ radius: r }, true)}
+                    >
                       {formatDistance(r)}
                     </Chip>
                   ))}
                 </div>
+                </div>
               </>
             }
           >
-            {notice && <p className="bg-amber-50 px-4 py-2 text-sm text-amber-900">{notice}</p>}
-            {result.isError ? (
-              <div className="px-4 py-3 text-sm text-red-700">
-                Không tải được danh sách quán.{" "}
-                <button className="underline" onClick={() => result.refetch()}>
-                  Thử lại
-                </button>
-              </div>
-            ) : result.isPending ? (
-              <p className="px-4 py-3 text-sm text-neutral-500">Đang tìm…</p>
-            ) : (
-              <>
-                <p className="px-4 py-2 text-xs text-neutral-500" aria-live="polite">
-                  {total} địa điểm trong vùng
-                  {total > places.length && `, hiện ${places.length} nơi gần nhất`}
-                  {openNow &&
-                    result.data.unknown_hours > 0 &&
-                    `. ${result.data.unknown_hours} nơi bị ẩn vì chưa rõ giờ mở cửa`}
-                </p>
-                {few && (
-                  <div className="mx-4 mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                    Vùng này có ít kết quả.{" "}
-                    {area.radius < MAX_RADIUS && (
-                      <button
-                        className="font-medium underline"
-                        onClick={() => moveTo({ radius: Math.min(area.radius * 2, MAX_RADIUS) }, true)}
-                      >
-                        Mở rộng bán kính
-                      </button>
-                    )}
-                  </div>
-                )}
-                <PlaceList places={shown} selectedId={selected?.id ?? null} onSelect={select} />
-                <p className="px-4 py-4 text-center text-xs text-neutral-400">
-                  Dữ liệu địa điểm ©{" "}
-                  <a
-                    className="underline"
-                    href="https://www.openstreetmap.org/copyright"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    những người đóng góp OpenStreetMap
-                  </a>{" "}
-                  (ODbL)
-                </p>
-              </>
-            )}
+            {/* Luôn gắn sẵn để không mất cuộc trò chuyện khi đổi tab. */}
+            <div className={tab === "chat" ? "h-full" : "hidden"}>
+              <ChatPanel
+                area={area}
+                onPick={(p) => {
+                  setSelected(p);
+                  setSnap("half");
+                }}
+              />
+            </div>
+            <div className={tab === "list" ? "" : "hidden"}>
+              {notice && <p className="bg-amber-50 px-4 py-2 text-sm text-amber-900">{notice}</p>}
+              {result.isError ? (
+                <div className="px-4 py-3 text-sm text-red-700">
+                  Không tải được danh sách quán.{" "}
+                  <button className="underline" onClick={() => result.refetch()}>
+                    Thử lại
+                  </button>
+                </div>
+              ) : result.isPending ? (
+                <p className="px-4 py-3 text-sm text-neutral-500">Đang tìm…</p>
+              ) : (
+                <>
+                  <p className="px-4 py-2 text-xs text-neutral-500" aria-live="polite">
+                    {total} địa điểm trong vùng
+                    {total > places.length && `, hiện ${places.length} nơi gần nhất`}
+                    {openNow &&
+                      result.data.unknown_hours > 0 &&
+                      `. ${result.data.unknown_hours} nơi bị ẩn vì chưa rõ giờ mở cửa`}
+                  </p>
+                  {few && (
+                    <div className="mx-4 mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                      Vùng này có ít kết quả.{" "}
+                      {area.radius < MAX_RADIUS && (
+                        <button
+                          className="font-medium underline"
+                          onClick={() =>
+                            moveTo({ radius: Math.min(area.radius * 2, MAX_RADIUS) }, true)
+                          }
+                        >
+                          Mở rộng bán kính
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <PlaceList places={shown} selectedId={selected?.id ?? null} onSelect={select} />
+                  <p className="px-4 py-4 text-center text-xs text-neutral-400">
+                    Dữ liệu địa điểm ©{" "}
+                    <a
+                      className="underline"
+                      href="https://www.openstreetmap.org/copyright"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      những người đóng góp OpenStreetMap
+                    </a>{" "}
+                    (ODbL)
+                  </p>
+                </>
+              )}
+            </div>
           </BottomSheet>
         </div>
       </div>

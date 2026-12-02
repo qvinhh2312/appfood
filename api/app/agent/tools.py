@@ -1,0 +1,98 @@
+"""Thực thi tool của agent. Agent không truy cập database trực tiếp và không có tool ghi."""
+
+import json
+import uuid
+
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.refs import Refs
+from app.models import Place
+from app.routers.places import columns, to_out
+from app.schemas import Area, Criteria, Match
+from app.services.opening_hours import week_minute
+from app.services.search import search_by_criteria
+
+
+class DetailInput(BaseModel):
+    ref: str
+
+
+class ToolError(Exception):
+    pass
+
+
+def _place_data(ref: str, place) -> dict:
+    return {
+        "ref": ref,
+        "name": place.name,
+        "address": place.address,
+        "distance_m": place.distance_m,
+        "open": place.is_open,
+        "opening_hours": place.opening_hours,
+    }
+
+
+def _match_data(ref: str, match: Match) -> dict:
+    return {
+        **_place_data(ref, match.place),
+        "matched": match.matched,
+        "missing": match.missing,
+        "guessed": match.guessed,
+    }
+
+
+async def run_tool(
+    name: str, arguments: object, session: AsyncSession, area: Area, refs: Refs
+) -> tuple[str, dict | None]:
+    """Trả về (nội dung cho model, sự kiện cho giao diện)."""
+    try:
+        if name == "build_criteria_form":
+            criteria = Criteria.model_validate(arguments)
+            event = {"type": "form", "criteria": criteria.model_dump(mode="json")}
+            return "Đã hiện bảng tick cho người dùng.", event
+
+        if name == "search_places":
+            criteria = Criteria.model_validate(arguments)
+            result = await search_by_criteria(session, area, criteria)
+            places = [
+                _match_data(refs.add(str(m.place.id), m.place.name), m) for m in result.matches
+            ]
+            content = {
+                "radius_m": result.radius_m,
+                "total": result.total,
+                "notes": result.notes,
+                "places": places,
+            }
+            event = {"type": "places", "result": result.model_dump(mode="json")}
+            return json.dumps(content, ensure_ascii=False), event
+
+        if name == "get_place_detail":
+            ref = DetailInput.model_validate(arguments).ref
+            entry = refs.get(ref)
+            if entry is None:
+                raise ToolError(f"Không có quán mã {ref}")
+            row = (
+                await session.execute(
+                    select(*columns(week_minute())).where(Place.id == uuid.UUID(entry[0]))
+                )
+            ).first()
+            if row is None:
+                raise ToolError("Quán không còn trong dữ liệu")
+            place = to_out(row)
+            content = {
+                **_place_data(ref, place),
+                "tags": place.tags,
+                "cuisine": place.sub_tags,
+                "updated_at": place.data_updated_at.date().isoformat(),
+            }
+            # Chỉ gửi khi quán ngừng kinh doanh: "status: open" dễ bị hiểu là đang mở cửa.
+            if row.Place.status != "open":
+                content["business_status"] = row.Place.status
+            return json.dumps(content, ensure_ascii=False), None
+
+        raise ToolError(f"Không có tool {name}")
+    except ValidationError as error:
+        details = "; ".join(e["msg"] for e in error.errors())
+        raise ToolError(f"Đầu vào không hợp lệ: {details}") from error

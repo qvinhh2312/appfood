@@ -17,5 +17,20 @@ class Settings(BaseSettings):
     # Để trống thì tắt toàn bộ /admin.
     admin_token: str = ""
 
+    # Để trống thì tắt chat; bảng tick và tìm theo tiêu chí vẫn chạy.
+    anthropic_api_key: str = ""
+    # Có key OpenRouter thì gọi Claude qua OpenRouter; CHAT_MODEL khi đó là "anthropic/...".
+    openrouter_api_key: str = ""
+    chat_model: str = "claude-haiku-5-5"
+    chat_effort: str = "low"
+    chat_daily_limit: int = 30  # tin nhắn mỗi người mỗi ngày (mục 16)
+    chat_daily_limit_total: int = 1000  # trần toàn hệ thống để chặn chi phí tăng vọt
+    redis_url: str = "redis://127.0.0.1:56379/0"
+    ip_hash_secret: str = ""
+
+    @property
+    def chat_enabled(self) -> bool:
+        return bool(self.openrouter_api_key or self.anthropic_api_key)
+
 
 settings = Settings()

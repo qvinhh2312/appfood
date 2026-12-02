@@ -1,11 +1,12 @@
 import logging
+import re
 import time
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import admin, geocode, places
+from app.routers import admin, chat, geocode, places, search
 from app.tags import CATALOG
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -17,7 +18,7 @@ app = FastAPI(title="appfood API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -33,10 +34,12 @@ async def access_log(request: Request, call_next):
         area = f" area={float(params['lat']):.2f},{float(params['lng']):.2f}"
     except (KeyError, ValueError):
         pass
+    # Mã cuộc trò chuyện là khoá truy cập, không ghi vào log.
+    path = re.sub(r"^/chat/[0-9a-fA-F-]{36}", "/chat/{id}", request.url.path)
     log.info(
         "%s %s %s %.0fms%s",
         request.method,
-        request.url.path,
+        path,
         response.status_code,
         (time.perf_counter() - started) * 1000,
         area,
@@ -47,6 +50,8 @@ async def access_log(request: Request, call_next):
 app.include_router(places.router)
 app.include_router(geocode.router)
 app.include_router(admin.router)
+app.include_router(search.router)
+app.include_router(chat.router)
 
 
 @app.get("/tags")

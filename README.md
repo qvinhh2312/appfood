@@ -6,6 +6,9 @@ Trợ lý gợi ý địa điểm ăn uống, cafe tại Hà Nội. Thiết kế
 và "đang mở", tìm theo tên không dấu, lịch sử khu vực, nhập dữ liệu từ OpenStreetMap,
 trang nhập liệu tay tại `/admin`.
 
+Đang làm **giai đoạn 2** (agent chat): bảng tick tiêu chí, tìm và xếp hạng, trợ lý chat.
+Chưa có: onboarding sở thích, lưu yêu thích và lịch sử theo tài khoản, nhập Google Takeout.
+
 ## Cấu trúc
 
 | Thư mục | Nội dung |
@@ -49,6 +52,40 @@ docker build -t appfood-db db
 docker compose up -d --wait
 ```
 
+## Trợ lý chat
+
+Bảng tick tiêu chí và tìm kiếm chạy được ngay, không cần key. Để bật trò chuyện, thêm vào `.env`
+rồi chạy lại API:
+
+```
+ANTHROPIC_API_KEY=...
+IP_HASH_SECRET=chuỗi-ngẫu-nhiên
+```
+
+Hoặc dùng key OpenRouter (tin nhắn khi đó đi qua OpenRouter):
+
+```
+OPENROUTER_API_KEY=...
+CHAT_MODEL=anthropic/claude-haiku-5.5
+IP_HASH_SECRET=chuỗi-ngẫu-nhiên
+```
+
+Mặc định dùng `claude-haiku-5-5` (đổi bằng `CHAT_MODEL`, `CHAT_EFFORT`). Giới hạn 30 tin nhắn mỗi
+người và 1000 tin toàn hệ thống mỗi ngày, đếm bằng Redis; Redis tắt thì chat từ chối phục vụ.
+Token và chi phí ước tính của từng cuộc nằm ở bảng `conversations`. Đổi model thì sửa bảng giá
+trong [api/app/agent/loop.py](api/app/agent/loop.py).
+
+Cách agent bị ràng buộc:
+
+- Thẻ quán luôn dựng từ database. Trong câu chữ, model trỏ tới quán bằng mã `[[P1]]` và server
+  thay bằng tên thật; mã lạ bị xoá. Chữ model tự gõ thì chưa được kiểm tra tự động.
+- Toạ độ ghim không gửi cho model. Agent không có tool ghi dữ liệu.
+- Mỗi câu hỏi tối đa 6 lượt tool.
+
+Xếp hạng theo mục 14 nhưng chưa có review, nên chỉ tính độ khớp, độ tin cậy dữ liệu và khoảng
+cách. Quán chưa được gắn tag có thể được đoán tag từ tên hoặc dữ liệu OSM, và giao diện ghi rõ
+là đoán.
+
 ## Nhập liệu tay (`/admin`)
 
 1. Tạo token và ghi vào `.env` ở gốc repo: `ADMIN_TOKEN=...` (tối thiểu 16 ký tự), rồi chạy lại API.
@@ -87,6 +124,8 @@ npm run build
 | --- | --- |
 | `GET /places/search` (hoặc `/places/nearby`) | `lat`, `lng`, `radius_m` (200 đến 10000), `category`, `open_now`, `tags`, `q` |
 | `GET /places/{id}` | Chi tiết một địa điểm |
+| `POST /search/criteria` | Tìm và xếp hạng theo bảng tick |
+| `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
 | `/admin/places`, `/admin/progress` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
 | `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key |
@@ -100,7 +139,11 @@ Tài liệu tương tác: http://localhost:8000/docs
 - Vùng nhập là 3 khung chữ nhật gần đúng, vì cấp quận đã bỏ từ 01/07/2025.
 - Giờ ngày lễ (`PH`) và cú pháp `opening_hours` phức tạp chưa hỗ trợ; được coi là "chưa rõ".
 - Chưa có tài khoản, nên lịch sử khu vực chỉ lưu trong trình duyệt.
-- Chưa giới hạn tần suất gọi API (cần trước khi mở công khai).
+- Mới giới hạn tần suất cho chat, chưa giới hạn các API khác (cần trước khi mở công khai).
+- Chat chưa chạy thử với Claude API thật, mới kiểm thử bằng client giả. Bộ 50 câu hỏi mẫu
+  (mục 16) chưa có.
+- Cuộc trò chuyện chỉ được bảo vệ bằng mã ngẫu nhiên; dữ liệu quá 180 ngày bị xoá khi có lượt
+  chat mới.
 - `/admin` dùng một token chung, không biết ai đã sửa gì. Thay bằng tài khoản và phân quyền khi
   có đăng nhập.
 

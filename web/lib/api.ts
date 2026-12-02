@@ -29,7 +29,7 @@ export type Place = {
 };
 
 export type SearchResult = { places: Place[]; total: number; unknown_hours: number };
-export type TagGroup = { label: string; tags: { key: string; label: string }[] };
+export type TagGroup = { label: string; any_of: boolean; tags: { key: string; label: string }[] };
 export type TagCatalog = Partial<Record<Category, TagGroup[]>>;
 export type Suggestion = { label: string; ref: string };
 

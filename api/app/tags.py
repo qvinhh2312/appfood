@@ -4,8 +4,10 @@ Khoá tag đã lưu trong database: chỉ thêm mới, không đổi tên.
 """
 
 
-def _group(label: str, *tags: tuple[str, str]) -> dict:
-    return {"label": label, "tags": [{"key": key, "label": text} for key, text in tags]}
+def _group(label: str, *tags: tuple[str, str], any_of: bool = False) -> dict:
+    """any_of: các lựa chọn loại trừ nhau, chọn nhiều nghĩa là "một trong số đó"."""
+    items = [{"key": key, "label": text} for key, text in tags]
+    return {"label": label, "any_of": any_of, "tags": items}
 
 
 CATALOG: dict[str, list[dict]] = {
@@ -67,6 +69,7 @@ CATALOG: dict[str, list[dict]] = {
             ("nguoi_100_200k", "100k đến 200k"),
             ("nguoi_200_500k", "200k đến 500k"),
             ("nguoi_tren_500k", "Trên 500k"),
+            any_of=True,
         ),
         _group(
             "Số người",
@@ -75,6 +78,7 @@ CATALOG: dict[str, list[dict]] = {
             ("nhom_3_5", "3 đến 5"),
             ("nhom_6_10", "6 đến 10"),
             ("nhom_tren_10", "Trên 10"),
+            any_of=True,
         ),
         _group(
             "Không khí",
@@ -151,6 +155,7 @@ CATALOG: dict[str, list[dict]] = {
             ("ly_30_60k", "30k đến 60k"),
             ("ly_60_100k", "60k đến 100k"),
             ("ly_tren_100k", "Trên 100k"),
+            any_of=True,
         ),
         _group(
             "Tiện ích",

@@ -2,7 +2,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.services.opening_hours import WEEK_MINUTES, parse_opening_hours, week_minute
+from app.services.opening_hours import (
+    WEEK_MINUTES,
+    arrival_minute,
+    parse_opening_hours,
+    week_minute,
+)
 
 DAY = 1440
 
@@ -57,3 +62,11 @@ def test_unsupported_is_unknown(raw):
 def test_week_minute_uses_vietnam_time():
     # 20:00 UTC Chủ nhật = 03:00 thứ Hai tại Việt Nam
     assert week_minute(datetime(2026, 12, 6, 20, 0, tzinfo=UTC)) == 180
+
+
+def test_arrival_time_is_the_next_occurrence():
+    monday_noon = datetime(2026, 12, 7, 5, 0, tzinfo=UTC)  # 12:00 thứ Hai tại Việt Nam
+    assert arrival_minute(None, monday_noon) == 12 * 60
+    assert arrival_minute("19:00", monday_noon) == 19 * 60
+    assert arrival_minute("11:30", monday_noon) == 11 * 60 + 30
+    assert arrival_minute("07:00", monday_noon) == DAY + 7 * 60

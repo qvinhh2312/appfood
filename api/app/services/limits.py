@@ -1,0 +1,38 @@
+"""Giới hạn số tin nhắn mỗi ngày bằng Redis. IP chỉ dùng ở dạng băm, tự hết hạn."""
+
+import hashlib
+import hmac
+import secrets
+from datetime import datetime
+
+from redis.asyncio import Redis
+
+from app.config import settings
+from app.services.opening_hours import VN_TZ
+
+# Không đặt IP_HASH_SECRET thì dùng khoá ngẫu nhiên: bộ đếm theo người reset khi khởi động lại.
+_SECRET = (settings.ip_hash_secret or secrets.token_hex(32)).encode()
+TTL_SECONDS = 2 * 24 * 60 * 60
+
+
+def create_redis() -> Redis:
+    return Redis.from_url(settings.redis_url, socket_timeout=2, socket_connect_timeout=2)
+
+
+async def _increment(redis: Redis, key: str) -> int:
+    async with redis.pipeline(transaction=True) as pipe:
+        pipe.incr(key)
+        pipe.expire(key, TTL_SECONDS)
+        count, _ = await pipe.execute()
+    return count
+
+
+async def take_chat_quota(redis: Redis, ip: str) -> str | None:
+    """Trừ một lượt. Trả về lý do nếu đã hết lượt."""
+    day = datetime.now(VN_TZ).date().isoformat()
+    who = hmac.new(_SECRET, ip.encode(), hashlib.sha256).hexdigest()[:32]
+    if await _increment(redis, f"chat:{day}:{who}") > settings.chat_daily_limit:
+        return f"Bạn đã dùng hết {settings.chat_daily_limit} tin nhắn hôm nay."
+    if await _increment(redis, f"chat:{day}:total") > settings.chat_daily_limit_total:
+        return "Trợ lý đã hết lượt trong hôm nay, bạn dùng bảng tiêu chí nhé."
+    return None

@@ -6,7 +6,7 @@ export type Snap = "collapsed" | "half" | "full";
 
 const ORDER: Snap[] = ["collapsed", "half", "full"];
 const HEIGHT: Record<Snap, string> = {
-  collapsed: "h-28",
+  collapsed: "h-44",
   half: "h-[50dvh]",
   full: "h-full",
 };
