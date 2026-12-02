@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Ghi nguồn bản đồ phải nhìn thấy được: đẩy xuống dưới thanh tìm kiếm trên điện thoại. */
+@media (width < 48rem) {
+  .maplibregl-ctrl-top-left {
+    top: 7.75rem;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}

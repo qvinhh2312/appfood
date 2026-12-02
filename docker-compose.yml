@@ -1,0 +1,24 @@
+services:
+  db:
+    build: ./db
+    image: appfood-db
+    environment:
+      POSTGRES_USER: appfood
+      POSTGRES_PASSWORD: appfood # chỉ dùng cho máy phát triển
+      POSTGRES_DB: appfood
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U appfood"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:56379:6379"
+
+volumes:
+  pgdata:

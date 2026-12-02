@@ -1,0 +1,71 @@
+import type { Area, LatLng } from "./geo";
+
+export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+export type Category = "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
+
+export const CATEGORIES: Record<Category, { label: string; color: string }> = {
+  restaurant: { label: "Quán ăn", color: "#ea580c" },
+  cafe: { label: "Cafe", color: "#92400e" },
+  fuel: { label: "Trạm xăng", color: "#2563eb" },
+  pharmacy: { label: "Hiệu thuốc", color: "#16a34a" },
+  convenience: { label: "Tiện lợi", color: "#9333ea" },
+};
+
+export type Place = {
+  id: string;
+  name: string;
+  category: Category;
+  sub_tags: string[];
+  tags: string[];
+  lat: number;
+  lng: number;
+  address: string | null;
+  distance_m: number | null;
+  is_open: boolean | null;
+  opening_hours: string | null;
+  source: string;
+  data_updated_at: string;
+};
+
+export type SearchResult = { places: Place[]; total: number; unknown_hours: number };
+export type TagGroup = { label: string; tags: { key: string; label: string }[] };
+export type TagCatalog = Partial<Record<Category, TagGroup[]>>;
+export type Suggestion = { label: string; ref: string };
+
+async function get<T>(path: string, params: URLSearchParams, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${API}${path}?${params}`, { signal });
+  if (!response.ok) throw new Error(`API ${response.status}`);
+  return response.json();
+}
+
+const point = ({ lat, lng }: LatLng) => ({ lat: lat.toFixed(6), lng: lng.toFixed(6) });
+
+export function searchPlaces(
+  area: Area,
+  filters: { categories?: Category[]; openNow?: boolean; q?: string; limit?: number },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ ...point(area), radius_m: String(area.radius) });
+  filters.categories?.forEach((c) => params.append("category", c));
+  if (filters.openNow) params.set("open_now", "true");
+  if (filters.q) params.set("q", filters.q);
+  if (filters.limit) params.set("limit", String(filters.limit));
+  return get<SearchResult>("/places/search", params, signal);
+}
+
+export function reverseGeocode(at: LatLng, signal?: AbortSignal) {
+  return get<{ address: string | null }>("/geocode/reverse", new URLSearchParams(point(at)), signal);
+}
+
+export function searchAddress(q: string, near: LatLng, signal?: AbortSignal) {
+  return get<Suggestion[]>("/geocode/search", new URLSearchParams({ q, ...point(near) }), signal);
+}
+
+export function addressLocation(ref: string) {
+  return get<LatLng>("/geocode/location", new URLSearchParams({ ref }));
+}
+
+export function getTags() {
+  return get<TagCatalog>("/tags", new URLSearchParams());
+}
