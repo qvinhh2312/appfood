@@ -1,6 +1,6 @@
 "use client";
 
-import { LocateFixed, MapPinned, MessageCircle } from "lucide-react";
+import { Heart, LocateFixed, MapPinned, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Kind } from "@/lib/explore";
 import { KINDS } from "./kinds";
@@ -13,10 +13,11 @@ type Props = {
   onNearMe: () => void;
   onArea: () => void;
   onChat: () => void;
+  onGu: () => void;
 };
 
 /** Màn đầu: chưa ai hỏi gì thì chưa bày danh sách, chỉ đưa lối vào. */
-export function HomePanel({ where, locating, onKind, onNearMe, onArea, onChat }: Props) {
+export function HomePanel({ where, locating, onKind, onNearMe, onArea, onChat, onGu }: Props) {
   return (
     <div className="space-y-3 p-4">
       <div>
@@ -44,9 +45,15 @@ export function HomePanel({ where, locating, onKind, onNearMe, onArea, onChat }:
           <MapPinned aria-hidden className="size-5" /> Chọn khu vực
         </Button>
       </div>
-      <Button className="enamel h-12 w-full gap-2 bg-food text-base font-semibold text-white hover:bg-food/90" onClick={onChat}>
-        <MessageCircle aria-hidden className="size-5" /> Hỏi trợ lý
-      </Button>
+      {/* Điện thoại đã có hai lối này ở thanh đáy. */}
+      <div className="flex gap-2 max-md:hidden">
+        <Button className="enamel h-12 flex-1 gap-2 bg-food text-base font-semibold text-white hover:bg-food/90" onClick={onChat}>
+          <MessageCircle aria-hidden className="size-5" /> Hỏi trợ lý
+        </Button>
+        <Button variant="outline" className="h-12 gap-2 text-base" onClick={onGu}>
+          <Heart aria-hidden className="size-5" /> Gu của bạn
+        </Button>
+      </div>
     </div>
   );
 }

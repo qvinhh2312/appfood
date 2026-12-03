@@ -179,3 +179,10 @@ def dish_tags(category: str) -> set[str]:
 
 def allowed_tags(category: str) -> set[str]:
     return {tag["key"] for group in CATALOG.get(category, []) for tag in group["tags"]}
+
+
+_LABELS = {t["key"]: t["label"] for groups in CATALOG.values() for g in groups for t in g["tags"]}
+
+
+def label_of(key: str) -> str:
+    return _LABELS.get(key, key)

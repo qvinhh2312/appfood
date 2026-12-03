@@ -11,9 +11,20 @@ from app.tags import CATALOG
 
 # Trọng số mục 14. "Điểm cùng gu" chưa tính được vì chưa có tài khoản; chỗ của nó tạm cho điểm đánh
 # giá chung. "Độ phổ biến" lấy từ lượt được nhắc. Điểm được chia lại trên các thành phần đang có.
-WEIGHTS = {"match": 0.40, "rating": 0.25, "trust": 0.15, "near": 0.10, "popularity": 0.10}
+# "content" và "community" là gợi ý lai theo gu (mục 19), chỉ có khi người dùng cho ghi nhớ.
+WEIGHTS = {
+    "match": 0.40,
+    "content": 0.25,
+    "community": 0.20,
+    "rating": 0.25,
+    "trust": 0.15,
+    "near": 0.10,
+    "popularity": 0.10,
+}
 PART_LABELS = {
     "match": "Khớp điều bạn cần",
+    "content": "Giống gu của bạn",
+    "community": "Người cùng gu cũng thích",
     "rating": "Đánh giá trong app",
     "trust": "Dữ liệu đáng tin",
     "near": "Gần chỗ bạn tìm",

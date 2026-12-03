@@ -10,6 +10,7 @@ import { formatDistance } from "@/lib/geo";
 import { PLATFORM } from "@/lib/mentions";
 import { photoUrl } from "@/lib/reviews";
 import { KINDS } from "./kinds";
+import { Preference } from "./Preference";
 import { Reviews } from "./Reviews";
 import { Rating } from "./Stars";
 
@@ -104,6 +105,11 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
                 </span>
                 {row.matched.length > 0 && <span className="mt-1 block text-sm font-medium text-open">Hợp: {matchedText(row)}</span>}
                 {row.missed.length > 0 && <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
+                {row.because.map((line) => (
+                  <span key={line} className="mt-1 block text-sm font-medium text-pretty">
+                    {line}
+                  </span>
+                ))}
                 <span className="mt-1 block text-sm text-pretty text-muted-foreground">{row.why}</span>
               </span>
               {row.cover && <img src={photoUrl(row.cover)} alt="" loading="lazy" className="size-20 shrink-0 self-center rounded-[6px] object-cover" />}
@@ -128,6 +134,11 @@ function Why({ row }: { row: Row }) {
         Vì sao gợi ý: hạng {row.rank}, điểm hợp {row.score!.total}/100
       </h3>
       <p className="text-sm">{row.why}</p>
+      {row.because.map((line) => (
+        <p key={line} className="text-sm font-medium">
+          {line}
+        </p>
+      ))}
       <ul className="space-y-1.5">
         {row.score!.parts.map((part) => (
           <li key={part.key} className="text-sm">
@@ -173,11 +184,13 @@ export function PlaceDetailView({ row, back, catalog, locate, onDirections, onCl
         </div>
       </div>
       {row.cover && <img src={photoUrl(row.cover)} alt={`Ảnh tại ${row.name}`} className="h-44 w-full rounded-[6px] object-cover" />}
-      <div className="space-y-1">
+      {/* Điện thoại có các nút này ở đáy sheet. */}
+      <div className="space-y-2 max-md:hidden">
         <Button className="enamel h-12 w-full gap-2 text-base font-semibold" onClick={onDirections}>
           <Navigation className="size-5" /> Chỉ đường
         </Button>
-        <p className="text-sm text-muted-foreground">Đi từ vị trí của bạn, xem ngay trên bản đồ này.</p>
+        {!back && <Preference id={row.id} />}
+        <p className="text-sm text-muted-foreground">Chỉ đường đi từ vị trí của bạn, xem ngay trên bản đồ này.</p>
       </div>
       {row.score && <Why row={row} />}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">

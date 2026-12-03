@@ -194,6 +194,7 @@ class Match(BaseModel):
     place: PlaceOut
     score: float
     breakdown: list[ScorePart] = []
+    because: list[str] = []  # lý do theo gu của người dùng
     matched: list[str]
     missing: list[str]
     guessed: list[str]  # tiêu chí khớp nhờ suy đoán từ tên hoặc dữ liệu OSM
@@ -211,6 +212,44 @@ class RankedResult(BaseModel):
 class SearchRequest(BaseModel):
     area: Area
     criteria: Criteria
+    device: uuid.UUID | None = None  # có khi người dùng cho ghi nhớ gu
+
+
+class DeviceRequest(BaseModel):
+    device: uuid.UUID  # mã ngẫu nhiên máy người dùng tự tạo
+
+
+class EventRequest(DeviceRequest):
+    place_id: uuid.UUID
+    kind: Literal["view", "directions", "save", "hide", "rated"]
+    on: bool = True  # false: gỡ ghi nhớ này
+    value: int | None = Field(None, ge=1, le=5)  # số sao, chỉ cho "rated"
+
+    @model_validator(mode="after")
+    def check_value(self):
+        if self.kind == "rated" and self.on and self.value is None:
+            raise ValueError("Thiếu số sao")
+        return self
+
+
+class ProfileOut(BaseModel):
+    saved: list[PlaceOut]
+    hidden: list[PlaceOut]
+    likes: list[str]  # đặc điểm hay gặp ở quán người dùng thích
+    known: int  # số quán đang được dùng để đoán gu
+
+
+class SuggestRequest(DeviceRequest):
+    area: Area
+    categories: list[Literal["restaurant", "cafe"]] = Field(
+        default_factory=lambda: ["restaurant", "cafe"], min_length=1, max_length=2
+    )
+
+
+class SuggestOut(BaseModel):
+    matches: list[Match]
+    known: int
+    community: bool  # đã có gợi ý nào nhờ người cùng gu chưa
 
 
 class ChatRequest(BaseModel):
@@ -218,6 +257,9 @@ class ChatRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     area: Area
     criteria: Criteria | None = None  # trạng thái bảng tick hiện tại
+    # Tên chỗ người dùng vừa tự ghim vị trí và chọn bán kính quanh đó.
+    pinned: Annotated[str, StringConstraints(max_length=200)] | None = None
+    device: uuid.UUID | None = None
 
 
 LinkUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]

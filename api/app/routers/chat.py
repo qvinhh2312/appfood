@@ -19,7 +19,7 @@ from app.config import settings
 from app.db import SessionLocal, get_session
 from app.models import Conversation, Message
 from app.schemas import ChatRequest
-from app.services import limits
+from app.services import limits, recommend
 from app.services.opening_hours import DAYS, VN_TZ
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -71,6 +71,11 @@ def _user_message(request: ChatRequest) -> dict:
         f"Giờ Hà Nội: {DAYS[now.weekday()]} {now:%H:%M %d/%m/%Y}",
         f"Bán kính vùng ghim: {request.area.radius_m} m",
     ]
+    if request.pinned:
+        context.append(
+            f"Người dùng đã tự ghim vị trí và chọn bán kính ở {request.pinned}. "
+            "Không gọi set_area cho chỗ này nữa."
+        )
     if request.criteria:
         context.append(f"Bảng tick hiện tại: {request.criteria.model_dump_json()}")
     return {
@@ -163,7 +168,10 @@ async def chat(
                 refs = Refs(conversation.refs)
                 turn = Turn(messages=[_user_message(body)])
                 yield _sse({"type": "conversation", "id": str(conversation.id)})
-                async for event in run_turn(client, session, history, turn, body.area, refs):
+                taste = await recommend.load(session, body.device)
+                async for event in run_turn(
+                    client, session, history, turn, body.area, refs, body.pinned, taste
+                ):
                     yield _sse(event)
                 await _save(session, conversation, history, turn, refs)
             log.info(

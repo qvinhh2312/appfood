@@ -14,6 +14,7 @@ from app.schemas import Area, Criteria, Match, PlaceArea, Questions
 from app.services.landmarks import locate
 from app.services.mentions import sources_for
 from app.services.opening_hours import week_minute
+from app.services.recommend import Taste
 from app.services.search import search_by_criteria
 
 
@@ -47,6 +48,7 @@ def _match_data(ref: str, match: Match) -> dict:
         "guessed": match.guessed,
         "recommended": [r.model_dump() for r in match.recommended],
         "recent_sources": match.place.recent_sources,
+        "taste_reasons": match.because,
     }
 
 
@@ -56,7 +58,13 @@ def _recommendations(place) -> list[dict]:
 
 
 async def run_tool(
-    name: str, arguments: object, session: AsyncSession, area: Area, refs: Refs
+    name: str,
+    arguments: object,
+    session: AsyncSession,
+    area: Area,
+    refs: Refs,
+    pinned: str | None = None,
+    taste: Taste | None = None,
 ) -> tuple[str, dict | None]:
     """Trả về (nội dung cho model, sự kiện cho giao diện)."""
     try:
@@ -72,18 +80,20 @@ async def run_tool(
                 raise ToolError(
                     f"Không định vị được {wanted.place!r}. Mời người dùng ghim điểm đó trên bản đồ."
                 )
+            if spot.label == pinned:
+                return f"Người dùng đã tự ghim chỗ ở {spot.label}, dùng vùng đang xem.", None
             event = {
-                "type": "area",
+                "type": "pin",
                 "label": spot.label,
                 "lat": spot.lat,
                 "lng": spot.lng,
                 "radius_m": wanted.radius_m,
             }
-            return f"Đã đặt vùng tìm quanh {spot.label}, bán kính {wanted.radius_m} m.", event
+            return f"Đã đưa bản đồ tới {spot.label}, chờ người dùng ghim vị trí.", event
 
         if name == "search_places":
             criteria = Criteria.model_validate(arguments)
-            result = await search_by_criteria(session, area, criteria)
+            result = await search_by_criteria(session, area, criteria, taste=taste)
             places = [
                 _match_data(refs.add(str(m.place.id), m.place.name), m) for m in result.matches
             ]

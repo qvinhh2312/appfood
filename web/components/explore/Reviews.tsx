@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import { tagLabel, type Row } from "@/lib/explore";
+import { record } from "@/lib/me";
 import { getReviews, MAX_PHOTOS, photoUrl, sendReview, shrink, type Review } from "@/lib/reviews";
 import { Rating, Stars } from "./Stars";
 
@@ -150,6 +151,7 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
       let note = "";
       if (atPlace) at = await locate().catch(() => ((note = " Chưa lấy được vị trí nên không gắn nhãn tại quán."), null));
       const { verified } = await sendReview(row.id, { rating, text, author, tags, photos: photos.map((p) => p.blob), at });
+      record(row.id, "rated", true, rating).catch(() => {});
       if (atPlace && at && !verified) note = " Bạn đang cách quán hơi xa nên không gắn nhãn tại quán.";
       onSent(`Đã gửi, cảm ơn bạn! Đánh giá sẽ hiện sau khi được duyệt.${note}`);
     } catch (failed) {

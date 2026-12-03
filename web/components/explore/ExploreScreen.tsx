@@ -1,24 +1,30 @@
 "use client";
 
-import { ChevronDown, LocateFixed, MapPin, Moon, Search, Sun, X } from "lucide-react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ChevronDown, LocateFixed, MapPin, Moon, Navigation, Search, Sun, X } from "lucide-react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getTags, searchPlaces } from "@/lib/api";
 import { getChatStatus, searchCriteria, type RankedResult } from "@/lib/chatApi";
-import type { Criteria } from "@/lib/criteria";
+import { emptyCriteria, type Criteria } from "@/lib/criteria";
 import { distanceBetween, type LatLng } from "@/lib/distance";
 import { browseRows, circleOf, criteriaLines, fromMe, matchRows, queryKind, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
+import { getSuggestions, record, useDevice } from "@/lib/me";
+import { wishes } from "@/lib/wishes";
 import { AreaDialog, type Point } from "./AreaDialog";
 import { AskBar, NeedStep, Reasoning } from "./Ask";
 import { ChatDrawer } from "./ChatDrawer";
 import { DirectionsPanel } from "./DirectionsPanel";
+import { GuPanel } from "./GuPanel";
 import { HomePanel } from "./HomePanel";
 import { KINDS } from "./kinds";
+import { PinGuide } from "./PinGuide";
 import { PlaceDetailView, PlaceRows } from "./Places";
+import { Preference, useProfile } from "./Preference";
 import { Sheet, sheetHeight, type Snap } from "./Sheet";
+import { TabBar, TAB_HEIGHT } from "./TabBar";
 import { Ticket, TicketSummary, type Line } from "./Ticket";
 import { useAssistant } from "./useAssistant";
 import { useDirections } from "./useDirections";
@@ -31,6 +37,11 @@ const HOME: Area = { type: "district", name: "Cầu Giấy" };
 const LIST_WIDTH = 400;
 const DETAIL_WIDTH = 380;
 const NEAR_RADIUS = 1500;
+/** Vòng khoanh địa danh lúc mời ghim (mét). */
+const AROUND_PLACE = 700;
+
+/** Địa danh trợ lý nhận ra, đang chờ người dùng ghim và chọn bán kính. */
+type Guide = { label: string; centre: LatLng; radius: number; need: string; pinned: boolean };
 /** Xa hơn mức này (mét) thì "quanh bạn" nằm ngoài vùng có dữ liệu. */
 const COVERED_M = 30_000;
 
@@ -65,7 +76,13 @@ export function ExploreScreen() {
   const { trip } = directions;
   const [chatOpen, setChatOpen] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
+  const [guide, setGuide] = useState<Guide | null>(null);
+  /** Câu người dùng nói trước khi ghim, đưa sẵn vào bước "muốn tìm gì". */
+  const [said, setSaid] = useState<string | null>(null);
+  const [gu, setGu] = useState(false);
   const { dark, flip } = useTheme();
+  const device = useDevice();
+  const queries = useQueryClient();
 
   useEffect(() => {
     const measure = () => setSize({ w: window.innerWidth, h: window.innerHeight });
@@ -99,13 +116,31 @@ export function ExploreScreen() {
         : browseRows(browse.data?.places ?? [], area, tags.data),
     [picks, browse.data, area, tags.data],
   );
-  const rows = useMemo(() => (exploring ? fromMe(found, me) : []), [exploring, found, me]);
-  const home = !exploring;
+  const profile = useProfile();
+  const suggestions = useQuery({
+    queryKey: ["me", "suggest", device, circle.lat, circle.lng, circle.radius],
+    queryFn: () => getSuggestions(device!, circle),
+    enabled: gu && !!device,
+  });
+  const guRows = useMemo(() => fromMe(matchRows(device ? (suggestions.data?.matches ?? []) : [], area, tags.data), me), [device, suggestions.data, area, tags.data, me]);
+  const savedRows = useMemo(() => fromMe(browseRows(device ? (profile.data?.saved ?? []) : [], area, tags.data), me), [device, profile.data, area, tags.data, me]);
+  const rows = useMemo(
+    () => (gu ? [...guRows, ...savedRows.filter((s) => !guRows.some((g) => g.id === s.id))] : exploring ? fromMe(found, me) : []),
+    [gu, guRows, savedRows, exploring, found, me],
+  );
+  const home = !exploring && !gu && !guide;
   // Quán ăn, cafe thì hỏi nhu cầu trước khi bày quán. Trạm xăng, hiệu thuốc chỉ cần gần nên hiện luôn.
   const wantsAdvice = !kinds.length || kinds.some((k) => k === "restaurant" || k === "cafe");
-  const needStep = exploring && !picks && !listing && !query.trim() && wantsAdvice;
+  const needStep = exploring && !gu && !guide && !picks && !listing && !query.trim() && wantsAdvice;
   const tripRow = trip?.row;
-  const mapRows = useMemo(() => (tripRow ? [tripRow] : needStep ? [] : rows), [tripRow, needStep, rows]);
+  const mapRows = useMemo(() => {
+    if (tripRow) return [tripRow];
+    if (needStep || guide) return [];
+    if (!gu) return rows;
+    // Tab gu: ghim là quán gợi ý; quán đã lưu chỉ hiện khi đang chọn nó.
+    const chosen = rows.find((r) => r.id === selectedId && !guRows.some((g) => g.id === r.id));
+    return chosen ? [...guRows, chosen] : guRows;
+  }, [tripRow, needStep, guide, gu, rows, guRows, selectedId]);
   const nearMe = me && distanceBetween(me, circleOf(HOME)) < COVERED_M ? me : null;
   const state = picks || browse.data ? "ready" : browse.isError ? "error" : "loading";
   const total = picks ? rows.length : (browse.data?.total ?? 0);
@@ -117,18 +152,18 @@ export function ExploreScreen() {
   useEffect(() => {
     const timer = setTimeout(refit, 50);
     return () => clearTimeout(timer);
-  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, wide, home, needStep, home && !!me, trip?.fit, snap === "full" ? "half" : snap]);
+  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, wide, home, needStep, gu, guRows.length, guide?.pinned, homeHeight, home && !!me, trip?.fit, snap === "full" ? "half" : snap]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || areaOpen || chatOpen) return;
-      if (placing) setPlacing(false);
+      if (placing && !guide) setPlacing(false);
       else if (trip) directions.stop();
       else setSelectedId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [areaOpen, chatOpen, placing, trip, directions]);
+  }, [areaOpen, chatOpen, placing, guide, trip, directions]);
 
   const criteria = picks?.[picks.length - 1]?.criteria ?? null;
   const search = query.trim();
@@ -137,14 +172,18 @@ export function ExploreScreen() {
   const peek = 64 + (rows.length ? 188 : 248) + (filtering ? 52 : 0) + (rows[0]?.matched.length || rows[0]?.missed.length ? 48 : 0);
 
   const detailOpen = !!selected && !trip;
+  // Thanh đáy của điện thoại nhường chỗ khi đang chỉ đường hoặc đang ghim.
+  const nav = wide || trip || guide ? 0 : TAB_HEIGHT;
   const lowerSnap = snap === "full" ? "half" : snap;
   const padding = !size
     ? { top: 150, bottom: 200, left: 60, right: 60 }
     : wide
       ? { top: 90, bottom: 60, left: LIST_WIDTH + 100, right: (detailOpen && size.w >= 1100 ? DETAIL_WIDTH : 0) + 110 }
-      : home
-        ? { top: 130, bottom: homeHeight + 70, left: 52, right: 52 }
-        : { top: trip ? 165 : 190, bottom: sheetHeight(lowerSnap, size.h, peek) + (trip ? 24 : 70), left: 52, right: 52 };
+      : guide
+        ? { top: 100, bottom: homeHeight + 20, left: 40, right: 40 }
+        : home
+          ? { top: 130, bottom: homeHeight + nav + 70, left: 52, right: 52 }
+          : { top: trip ? 165 : gu ? 120 : 190, bottom: sheetHeight(lowerSnap, size.h - nav, peek) + nav + (trip ? 24 : 70), left: 52, right: 52 };
 
   const measureHome = useCallback((node: HTMLElement | null) => {
     if (!node) return;
@@ -156,16 +195,25 @@ export function ExploreScreen() {
   const assistant = useAssistant({
     circle,
     criteria,
-    onArea: ({ label, lat, lng, radius_m }) => {
+    pinned: area.type === "point" ? (area.pinned ?? null) : null,
+    onPin: ({ label, lat, lng, radius_m }, need) => {
       directions.stop();
-      setExploring(true);
-      setArea({ type: "point", from: "name", label, at: { lat, lng }, radius: radius_m });
-      setKinds([]);
+      setChatOpen(false);
+      setGu(false);
+      setExploring(false);
       setPicks(null);
+      setKinds([]);
+      setQuery("");
       setSelectedId(null);
+      setError(null);
+      setArea({ type: "point", from: "name", label, at: { lat, lng }, radius: AROUND_PLACE });
+      setGuide({ label, centre: { lat, lng }, radius: radius_m, need, pinned: false });
+      setPlacing(true);
     },
     onResults: (results) => {
       directions.stop();
+      setGu(false);
+      setGuide(null);
       setExploring(true);
       setFromChat(true);
       setPicks(results);
@@ -177,6 +225,8 @@ export function ExploreScreen() {
 
   const moveTo = (next: Area) => {
     directions.stop();
+    setGuide(null);
+    setSaid(null);
     setExploring(true);
     setListing(false);
     setArea(next);
@@ -200,12 +250,79 @@ export function ExploreScreen() {
     if (trip) return;
     setSelectedId(id);
     if (!wide) setSnap("half");
+    // Mở xem là tín hiệu gu yếu; lỡ không gửi được cũng không chặn người dùng.
+    record(id, "view").catch(() => {});
+  };
+
+  /** Người dùng đã chạm đúng chỗ quanh địa danh: sang bước chọn bán kính. */
+  const pinAt = (at: LatLng, current: Guide) => {
+    setPlacing(false);
+    setError(null);
+    setGuide({ ...current, pinned: true });
+    setArea({ type: "point", from: "pin", label: `Ghim ở ${current.label}`, at, radius: current.radius, pinned: current.label });
+  };
+
+  const resize = (radius: number) => {
+    setGuide((g) => g && { ...g, radius });
+    setArea((a) => (a.type === "point" ? { ...a, radius } : a));
+  };
+
+  const confirmPin = () => {
+    if (!guide) return;
+    const { category } = wishes(guide.need, tags.data);
+    setSaid(guide.need);
+    setKinds(category ? [category] : []);
+    setListing(false);
+    setGuide(null);
+    setExploring(true);
+    setSnap("full");
+  };
+
+  /** Bỏ qua trợ lý: câu gõ có tiêu chí nhận ra được thì xếp hạng theo đó, không thì bày danh sách. */
+  const searchSelf = (text: string) => {
+    const { category, preferred } = wishes(text, tags.data);
+    setSaid(null);
+    if (category) setKinds([category]);
+    setListing(true);
+    if (!wide) setSnap("half");
+    if (category && preferred.length) void refine({ ...emptyCriteria(category), preferred });
+  };
+
+  const explore = () => {
+    setGu(false);
+    setSelectedId(null);
+  };
+
+  const showGu = () => {
+    directions.stop();
+    setGuide(null);
+    setPlacing(false);
+    setSelectedId(null);
+    // Từ màn đầu thì gợi ý quanh chỗ bạn đứng nếu đã biết.
+    if (home && nearMe) setArea(aroundMe(nearMe));
+    setGu(true);
+    if (!wide) setSnap("half");
+    void queries.invalidateQueries({ queryKey: ["me"] });
   };
 
   const choosePoint = (next: Point) => {
+    if (guide) return pinAt(next.at, guide);
     setPoint(next);
     setPlacing(false);
     setAreaOpen(true);
+  };
+
+  const pinMe = async () => {
+    if (!guide) return;
+    setError(null);
+    setLocating(true);
+    try {
+      pinAt(await request(), guide);
+    } catch (failed) {
+      setError(`${(failed as Error).message} Bạn chạm lên bản đồ để ghim nhé.`);
+    } finally {
+      setLocating(false);
+    }
   };
 
   const locate = async () => {
@@ -225,12 +342,15 @@ export function ExploreScreen() {
   const reset = () => {
     moveTo(HOME);
     setExploring(false);
+    setPlacing(false);
+    setGu(false);
     setKinds([]);
     setQuery("");
     setSnap("peek");
   };
 
   const pickKind = (kind: Kind) => {
+    setGu(false);
     moveTo(nearMe ? aroundMe(nearMe) : area);
     setKinds([kind]);
     // Quán ăn, cafe: mở nửa để thấy ô hỏi. Loại khác: thu gọn để thấy bản đồ.
@@ -256,6 +376,7 @@ export function ExploreScreen() {
   };
 
   const showDirections = (row: (typeof rows)[number]) => {
+    record(row.id, "directions").catch(() => {});
     directions.go(row);
     setFocus(null);
     if (!wide) setSnap("half");
@@ -345,10 +466,16 @@ export function ExploreScreen() {
       <NeedStep
         kinds={kinds}
         where={area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`}
+        key={said ?? ""}
+        said={said}
+        onSelf={searchSelf}
         count={browse.data?.total ?? null}
         failed={browse.isError}
         enabled={status.isPending ? null : (status.data?.enabled ?? false)}
-        onAsk={ask}
+        onAsk={(text) => {
+          setSaid(null);
+          ask(text);
+        }}
         onAll={() => {
           setListing(true);
           if (!wide) setSnap("half");
@@ -359,7 +486,49 @@ export function ExploreScreen() {
     </div>
   );
 
-  const askBar = <AskBar followUp={assistant.messages.length > 1} onClick={openChat} />;
+  const askBar = <AskBar followUp={assistant.messages.length > 1} onClick={openChat} onGu={showGu} />;
+  // Điện thoại đang xem một quán: ba việc chính nằm sẵn dưới ngón cái.
+  const actions = !wide && selected && !trip && (
+    <div className="px-3 py-2">
+      <Preference key={selected.id} id={selected.id}>
+        <Button className="enamel h-12 flex-1 gap-1.5 px-2 text-base font-semibold" onClick={() => showDirections(selected)}>
+          <Navigation aria-hidden className="size-5" /> Chỉ đường
+        </Button>
+      </Preference>
+    </div>
+  );
+
+  const guPanel = (
+    <GuPanel
+      profile={profile}
+      suggestions={suggestions}
+      rows={guRows}
+      saved={savedRows}
+      where={area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : "quanh đây"}
+      selectedId={selectedId}
+      onSelect={select}
+      onExplore={() => (exploring ? explore() : reset())}
+    />
+  );
+
+  const pinGuide = guide && (
+    <PinGuide
+      label={guide.label}
+      pinned={guide.pinned}
+      radius={guide.radius}
+      locating={locating}
+      error={error}
+      onCentre={() => pinAt(guide.centre, guide)}
+      onMe={pinMe}
+      onRadius={resize}
+      onRepin={() => {
+        setGuide({ ...guide, pinned: false });
+        setPlacing(true);
+      }}
+      onConfirm={confirmPin}
+      onCancel={reset}
+    />
+  );
 
   const way = (
     <DirectionsPanel
@@ -381,17 +550,18 @@ export function ExploreScreen() {
       onNearMe={locate}
       onArea={openAreaDialog}
       onChat={openChat}
+      onGu={showGu}
     />
   );
 
   return (
-    <main data-bare={home || !!trip || undefined} className="explore relative h-dvh w-full overflow-hidden bg-background text-foreground">
+    <main data-bare={home || !!trip || !!guide || gu || undefined} className="explore relative h-dvh w-full overflow-hidden bg-background text-foreground">
       <div className="absolute inset-0 isolate">
         {dark !== null && (
           <ExploreMap
             rows={mapRows}
             home={home}
-            numbered={picks !== null && !trip}
+            numbered={(gu || picks !== null) && !trip}
             route={trip?.route?.points ?? null}
             focus={focus}
             area={area}
@@ -402,7 +572,7 @@ export function ExploreScreen() {
             fitKey={fitKey}
             me={me}
             pending={areaOpen ? (point?.at ?? null) : null}
-            fitRows={exploring && (picks !== null || typed !== "")}
+            fitRows={gu ? guRows.length > 0 : exploring && (picks !== null || typed !== "")}
             onSelect={select}
             onDrop={(at) => choosePoint({ from: "pin", label: "Quanh điểm bạn ghim", at })}
           />
@@ -419,6 +589,9 @@ export function ExploreScreen() {
               directions.stop();
               setSelectedId(null);
               setPicks(null);
+              setGu(false);
+              setGuide(null);
+              setPlacing(false);
               setExploring(true);
               setQuery(e.target.value);
             }}
@@ -448,7 +621,7 @@ export function ExploreScreen() {
             <ChevronDown aria-hidden className="size-4 shrink-0" />
           </button>
         </div>
-        {exploring && !trip && (
+        {exploring && !trip && !gu && !guide && (
         <div className="pointer-events-auto grid grid-cols-5 gap-1 rounded-lg bg-card p-1 shadow-md" role="group" aria-label="Chú thích màu và lọc theo loại">
           {(Object.keys(KINDS) as Kind[]).map((k) => {
             const { label, short, plate, icon: Icon } = KINDS[k];
@@ -479,7 +652,7 @@ export function ExploreScreen() {
         )}
       </div>
 
-      {placing && (
+      {placing && !guide && (
         <div role="status" className="fixed inset-x-3 top-36 z-30 mx-auto flex max-w-sm items-center justify-between gap-2 rounded-lg bg-sign py-1 pr-1 pl-3 text-sm font-semibold text-sign-foreground shadow-lg">
           Chạm vào bản đồ để ghim
           <Button variant="ghost" className="h-11 px-3" onClick={() => setPlacing(false)}>
@@ -489,7 +662,7 @@ export function ExploreScreen() {
       )}
 
       {/* Nút bản đồ: điện thoại là một hàng ngay trên sheet để không che ghim; máy tính ở góc phải. */}
-      {(wide || ((!selected || trip) && (home || snap !== "full"))) && size && (
+      {(wide || (!guide && (!selected || trip) && (home || snap !== "full"))) && size && (
         <div
           className={`pointer-events-none fixed z-20 flex gap-2 transition-[bottom,right] duration-180 *:pointer-events-auto ${
             wide ? "flex-col items-end" : "inset-x-3 items-center justify-end"
@@ -497,13 +670,13 @@ export function ExploreScreen() {
           style={
             wide
               ? { bottom: 24, right: detailOpen && size.w >= 1100 ? DETAIL_WIDTH + 24 : 16 }
-              : { bottom: (home ? homeHeight : sheetHeight(snap, size.h, peek)) + 10 }
+              : { bottom: (home ? homeHeight : sheetHeight(snap, size.h - nav, peek)) + nav + 10 }
           }
         >
           <MapButton label={dark ? "Chuyển giao diện sáng" : "Chuyển giao diện tối"} onClick={flip}>
             {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
           </MapButton>
-          {!trip && (
+          {!trip && !guide && (
             <MapButton label="Ghim một điểm" onClick={() => setPlacing((p) => !p)} pressed={placing}>
               <MapPin className="size-5" />
             </MapButton>
@@ -520,19 +693,26 @@ export function ExploreScreen() {
       {size &&
         (wide ? (
           <>
-            {home ? (
-              <section aria-label="Bắt đầu tìm" className="fixed top-[76px] left-3 z-20 max-h-[calc(100dvh-88px)] overflow-y-auto rounded-[14px] bg-card shadow-xl" style={{ width: LIST_WIDTH - 24 }}>
-                {homePanel}
+            {home || guide ? (
+              <section aria-label={guide ? "Ghim vị trí" : "Bắt đầu tìm"} className="fixed top-[76px] left-3 z-20 max-h-[calc(100dvh-88px)] overflow-y-auto rounded-[14px] bg-card shadow-xl" style={{ width: LIST_WIDTH - 24 }}>
+                {pinGuide || homePanel}
               </section>
             ) : (
               <section
-                aria-label={trip ? "Chỉ đường" : "Danh sách địa điểm"}
-                className={`fixed bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-[14px] bg-card shadow-xl ${trip ? "top-[76px]" : "top-36"}`}
+                aria-label={trip ? "Chỉ đường" : gu ? "Gu của bạn" : "Danh sách địa điểm"}
+                className={`fixed bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-[14px] bg-card shadow-xl ${trip || gu ? "top-[76px]" : "top-36"}`}
                 style={{ width: LIST_WIDTH - 24 }}
               >
                 <div className="min-h-0 flex-1 overflow-y-auto pt-3">
                   {trip ? (
                     way
+                  ) : gu ? (
+                    <>
+                      <Button variant="ghost" className="mx-2 mb-1 h-11 underline" onClick={explore}>
+                        Về khám phá
+                      </Button>
+                      {guPanel}
+                    </>
                   ) : needStep ? (
                     need
                   ) : (
@@ -551,16 +731,24 @@ export function ExploreScreen() {
               </aside>
             )}
           </>
-        ) : home ? (
-          <section ref={measureHome} aria-label="Bắt đầu tìm" className="fixed inset-x-0 bottom-0 z-20 rounded-t-[14px] bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(8_16_36/0.25)]">
-            {homePanel}
+        ) : home || guide ? (
+          <section
+            key={guide ? "guide" : "home"}
+            ref={measureHome}
+            aria-label={guide ? "Ghim vị trí" : "Bắt đầu tìm"}
+            className="fixed inset-x-0 z-20 rounded-t-[14px] bg-card shadow-[0_-6px_24px_rgb(8_16_36/0.25)]"
+            style={{ bottom: nav ? `calc(${nav}px + env(safe-area-inset-bottom))` : 0 }}
+          >
+            <div className={nav ? "" : "pb-[env(safe-area-inset-bottom)]"}>{pinGuide || homePanel}</div>
           </section>
         ) : (
-          <Sheet snap={snap} viewport={size.h} peek={peek} onSnap={setSnap} footer={!trip && !needStep && askBar}>
+          <Sheet snap={snap} viewport={size.h} peek={peek} bottom={nav} onSnap={setSnap} footer={actions}>
             {trip ? (
               way
             ) : selected ? (
               detail(true)
+            ) : gu ? (
+              guPanel
             ) : needStep ? (
               need
             ) : (
@@ -571,6 +759,8 @@ export function ExploreScreen() {
             )}
           </Sheet>
         ))}
+
+      {size && !wide && nav > 0 && <TabBar tab={gu ? "gu" : "explore"} onExplore={explore} onGu={showGu} onChat={openChat} />}
 
       <AreaDialog
         open={areaOpen}

@@ -1,0 +1,136 @@
+"""Gu của người dùng ẩn danh: ghi nhớ, xem, gợi ý theo gu và xoá.
+
+Mã máy đi trong thân yêu cầu (không nằm trên URL hay log). Máy chủ chỉ lưu mã băm.
+"""
+
+import logging
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.db import get_session
+from app.models import Interaction, Place
+from app.routers.chat import get_redis
+from app.routers.places import columns, to_out
+from app.schemas import (
+    Criteria,
+    DeviceRequest,
+    EventRequest,
+    ProfileOut,
+    SuggestOut,
+    SuggestRequest,
+)
+from app.services import limits, recommend
+from app.services.opening_hours import week_minute
+from app.services.search import search_by_criteria
+from app.tags import label_of
+
+router = APIRouter(prefix="/me", tags=["me"])
+log = logging.getLogger("appfood.me")
+
+RETENTION = timedelta(days=180)
+OPPOSITE = {"save": "hide", "hide": "save"}
+SUGGESTIONS = 10
+
+
+@router.post("/events", status_code=204)
+async def record(
+    body: EventRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+):
+    ip = request.client.host if request.client else "unknown"
+    try:
+        over = await limits.take(
+            redis, "event", ip, settings.event_daily_limit, settings.event_daily_limit_total
+        )
+    except RedisError as error:
+        log.error("Redis lỗi: %s", type(error).__name__)
+        raise HTTPException(503, "Chưa ghi nhớ được, bạn thử lại sau.") from error
+    if over:
+        raise HTTPException(429, "Hôm nay đã ghi nhớ đủ nhiều, mai mình ghi tiếp nhé.")
+    if await session.get(Place, body.place_id) is None:
+        raise HTTPException(404, "Không tìm thấy địa điểm")
+
+    user = recommend.user_hash(body.device)
+    mine = (Interaction.user_hash == user, Interaction.place_id == body.place_id)
+    await session.execute(
+        delete(Interaction).where(Interaction.updated_at < datetime.now(UTC) - RETENTION)
+    )
+    if not body.on:
+        await session.execute(delete(Interaction).where(*mine, Interaction.kind == body.kind))
+    else:
+        if body.kind in OPPOSITE:  # lưu và "không hợp" loại trừ nhau
+            await session.execute(
+                delete(Interaction).where(*mine, Interaction.kind == OPPOSITE[body.kind])
+            )
+        values = {"value": body.value, "net_hash": limits.who(ip), "updated_at": func.now()}
+        await session.execute(
+            insert(Interaction)
+            .values(user_hash=user, place_id=body.place_id, kind=body.kind, **values)
+            .on_conflict_do_update(index_elements=["user_hash", "place_id", "kind"], set_=values)
+        )
+    await session.commit()
+    return Response(status_code=204)
+
+
+async def _places(session: AsyncSession, user: str, kind: str):
+    rows = await session.execute(
+        select(*columns(week_minute()))
+        .join(Interaction, Interaction.place_id == Place.id)
+        .where(Interaction.user_hash == user, Interaction.kind == kind)
+        .order_by(Interaction.updated_at.desc())
+        .limit(100)
+    )
+    return [to_out(row) for row in rows]
+
+
+@router.post("/profile", response_model=ProfileOut)
+async def profile(body: DeviceRequest, session: AsyncSession = Depends(get_session)):
+    user = recommend.user_hash(body.device)
+    taste = await recommend.load(session, body.device)
+    likes = (
+        sorted((t for t, v in taste.profile.items() if v > 0), key=lambda t: -taste.profile[t])
+        if taste
+        else []
+    )
+    return ProfileOut(
+        saved=await _places(session, user, "save"),
+        hidden=await _places(session, user, "hide"),
+        likes=[label_of(t) for t in likes[:6]],
+        known=len(taste.liked) if taste else 0,
+    )
+
+
+@router.post("/suggest", response_model=SuggestOut)
+async def suggest(body: SuggestRequest, session: AsyncSession = Depends(get_session)):
+    """Quán mới hợp gu trong vùng. Chỉ đưa quán có lý do theo gu, không lấy quán khác lấp chỗ."""
+    taste = await recommend.load(session, body.device)
+    if taste is None or not taste.liked:
+        return SuggestOut(matches=[], known=0, community=False)
+    found = []
+    for category in body.categories:
+        criteria = Criteria(category=category, required=[], preferred=[], excluded=[])
+        result = await search_by_criteria(
+            session, body.area, criteria, limit=None, taste=taste, skip=set(taste.liked)
+        )
+        found += [m for m in result.matches if m.because]
+    found.sort(key=lambda m: (-m.score, m.place.distance_m, str(m.place.id)))
+    top = found[:SUGGESTIONS]
+    community = any(p.key == "community" and p.value for m in top for p in m.breakdown)
+    return SuggestOut(matches=top, known=len(taste.liked), community=community)
+
+
+@router.post("/forget", status_code=204)
+async def forget(body: DeviceRequest, session: AsyncSession = Depends(get_session)):
+    user = recommend.user_hash(body.device)
+    await session.execute(delete(Interaction).where(Interaction.user_hash == user))
+    await session.commit()
+    return Response(status_code=204)

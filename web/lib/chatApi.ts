@@ -1,4 +1,5 @@
 import { API, type Place } from "./api";
+import { deviceId } from "./me";
 import type { Criteria } from "./criteria";
 import type { Area } from "./geo";
 import type { Question } from "./questions";
@@ -13,6 +14,8 @@ export type Match = {
   missing: string[];
   guessed: string[];
   recommended: { label: string; sources: number }[];
+  /** Lý do theo gu đã ghi nhớ. */
+  because: string[];
 };
 export type RankedResult = {
   criteria: Criteria;
@@ -24,7 +27,7 @@ export type RankedResult = {
 export type ChatEvent =
   | { type: "conversation"; id: string }
   | { type: "text"; text: string }
-  | { type: "area"; label: string; lat: number; lng: number; radius_m: number }
+  | { type: "pin"; label: string; lat: number; lng: number; radius_m: number }
   | { type: "questions"; questions: Question[] }
   | { type: "places"; result: RankedResult }
   | { type: "error"; message: string }
@@ -52,13 +55,13 @@ export async function getChatStatus(): Promise<{ enabled: boolean; via?: string 
 }
 
 export async function searchCriteria(area: Area, criteria: Criteria): Promise<RankedResult> {
-  const response = await postJson("/search/criteria", { area: toArea(area), criteria });
+  const response = await postJson("/search/criteria", { area: toArea(area), criteria, device: deviceId() });
   if (!response.ok) throw await failure(response);
   return response.json();
 }
 
 export async function streamChat(
-  body: { message: string; area: Area; conversationId: string | null; criteria: Criteria | null },
+  body: { message: string; area: Area; conversationId: string | null; criteria: Criteria | null; pinned: string | null },
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
@@ -69,6 +72,8 @@ export async function streamChat(
       area: toArea(body.area),
       conversation_id: body.conversationId,
       criteria: body.criteria,
+      pinned: body.pinned,
+      device: deviceId(),
     },
     signal,
   );

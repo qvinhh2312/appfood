@@ -122,6 +122,16 @@ chờ duyệt** ở `/admin`, tab "Đánh giá". Từ chối thì xoá hẳn ả
   theo mã băm của IP.
 - Đặc điểm trong đánh giá đã duyệt được tính khi xếp hạng. Nội dung đánh giá không gửi cho model.
 
+## Ghim trước khi gợi ý, và gu của bạn
+
+Nói tên chỗ trong chat thì trợ lý đưa bản đồ tới đó để người dùng ghim điểm, chọn bán kính và nói
+muốn tìm gì, rồi mới hỏi thêm.
+
+"Gu của bạn" gợi ý lai (design.md mục 19): lọc theo đặc điểm quán đã thích, và lọc cộng tác khi có ít
+nhất 3 người từ 2 mạng khác nhau cùng thích. Chạy thử trên một máy sẽ không thấy phần cộng tác; phần
+theo đặc điểm cần quán đã thích có tag (gắn ở `/admin`). Đặt `IP_HASH_SECRET` trong `.env`, nếu không
+gu mất mỗi lần khởi động lại máy chủ. Giới hạn ghi nhớ: `EVENT_DAILY_LIMIT` (mặc định 600 mỗi người).
+
 ## Chỉ đường trong app
 
 "Chỉ đường" lấy vị trí thật (khi người dùng cho phép), vẽ tuyến trên bản đồ kèm từng chặng tiếng
@@ -177,6 +187,7 @@ npm run build
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
 | `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh |
+| `POST /me/events`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
 | `POST /route` | Chỉ đường (`start`, `end`, `mode`: `motorbike`, `walk`, `car`) |
 | `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
 | `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key |

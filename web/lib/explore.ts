@@ -11,7 +11,8 @@ export type Kind = "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
 
 export type Area =
   | { type: "district"; name: string }
-  | { type: "point"; from: "me" | "pin" | "name"; label: string; at: LatLng; radius: number };
+  /** pinned: tên chỗ ("Hồ Gươm") mà người dùng đã tự ghim quanh đó. */
+  | { type: "point"; from: "me" | "pin" | "name"; label: string; at: LatLng; radius: number; pinned?: string };
 
 // Dữ liệu mới nhập ba khu này; tâm và bán kính là khung gần đúng, không phải ranh giới.
 export const DISTRICTS: Record<string, LatLng & { radius: number }> = {
@@ -52,6 +53,8 @@ export type Row = {
   rank: number;
   /** Một câu: vì sao quán đứng ở vị trí này. */
   why: string;
+  /** Lý do theo gu đã ghi nhớ. */
+  because: string[];
   /** Cách ra điểm của một gợi ý; null khi chỉ xem danh sách. */
   score: { total: number; parts: ScorePart[] } | null;
 };
@@ -90,6 +93,7 @@ function toRow(place: Place, area: Area, catalog: TagCatalog | undefined): Row {
     updatedAt: place.data_updated_at,
     rank: 0,
     why: "",
+    because: [],
     score: null,
   };
 }
@@ -136,6 +140,7 @@ export function matchRows(matches: Match[], area: Area, catalog?: TagCatalog): R
       matched: match.matched,
       missed: match.missing,
       guessed: match.guessed,
+      because: match.because ?? [],
       score: { total: Math.round(match.score * 100), parts: match.breakdown },
     });
   }

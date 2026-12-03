@@ -11,6 +11,7 @@ from app.agent.refs import Refs, RefStream
 from app.agent.tools import ToolError, run_tool
 from app.config import settings
 from app.schemas import Area
+from app.services.recommend import Taste
 
 MAX_TOOL_ROUNDS = 6  # mục 5: giới hạn chi phí và độ trễ
 MAX_TOKENS = 8_000  # gồm cả phần suy nghĩ của model
@@ -57,6 +58,8 @@ async def run_turn(
     turn: Turn,
     area: Area,
     refs: Refs,
+    pinned: str | None = None,
+    taste: Taste | None = None,
 ) -> AsyncIterator[dict]:
     wrote_text = False
     for round_number in range(MAX_TOOL_ROUNDS + 1):
@@ -103,18 +106,34 @@ async def run_turn(
             return
 
         results = []
+        pin = None
         for call in calls:
+            if pin:  # đang chờ người dùng ghim thì không hỏi hay tìm gì thêm
+                results.append(_result(call.id, "Chưa chạy: đang chờ người dùng ghim vị trí."))
+                continue
             try:
-                output, ui_event = await run_tool(call.name, call.input, session, area, refs)
+                output, ui_event = await run_tool(
+                    call.name, call.input, session, area, refs, pinned=pinned, taste=taste
+                )
             except ToolError as error:
                 results.append(_result(call.id, str(error), is_error=True))
                 continue
             results.append(_result(call.id, output))
             if ui_event:
-                if ui_event["type"] == "area":  # các lượt tìm sau dùng vùng mới
-                    area = Area.model_validate(ui_event)
+                if ui_event["type"] == "pin":
+                    pin = ui_event
                 yield ui_event
         turn.messages.append({"role": "user", "content": results})
+        if pin:  # lượt dừng ở đây; câu mời ghim là cố định, không cần gọi model thêm
+            invite = (
+                f"Bạn ghim giúp mình chỗ muốn đến quanh {pin['label']} trên bản đồ "
+                "rồi chọn bán kính nhé."
+            )
+            turn.messages.append(
+                {"role": "assistant", "content": [{"type": "text", "text": invite}]}
+            )
+            yield {"type": "text", "text": ("\n\n" if wrote_text else "") + invite}
+            return
     raise AgentError("Trợ lý cần quá nhiều bước, bạn thử hỏi cụ thể hơn.")
 
 

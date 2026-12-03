@@ -21,10 +21,12 @@ type Props = {
   onSnap: (snap: Snap) => void;
   /** Luôn nằm ở đáy sheet, không cuộn theo danh sách. */
   footer?: React.ReactNode;
+  /** Chỗ chừa ở đáy màn hình cho thanh điều hướng (px). */
+  bottom?: number;
   children: React.ReactNode;
 };
 
-export function Sheet({ snap, viewport, peek, onSnap, footer, children }: Props) {
+export function Sheet({ snap, viewport, peek, onSnap, footer, bottom = 0, children }: Props) {
   const start = useRef<number | null>(null);
   const [drag, setDrag] = useState(0);
   const move = (step: number) => {
@@ -39,10 +41,13 @@ export function Sheet({ snap, viewport, peek, onSnap, footer, children }: Props)
   return (
     <section
       aria-label="Danh sách địa điểm"
-      className={`fixed inset-x-0 bottom-0 z-20 flex flex-col rounded-t-[14px] bg-card text-card-foreground shadow-[0_-6px_24px_rgb(8_16_36/0.25)] ${
+      className={`fixed inset-x-0 z-20 flex flex-col rounded-t-[14px] bg-card text-card-foreground shadow-[0_-6px_24px_rgb(8_16_36/0.25)] ${
         drag ? "" : "transition-[height] duration-180 ease-out"
       }`}
-      style={{ height: Math.max(120, sheetHeight(snap, viewport, peek) - drag) }}
+      style={{
+        height: Math.max(120, sheetHeight(snap, viewport - bottom, peek) - drag),
+        bottom: bottom ? `calc(${bottom}px + env(safe-area-inset-bottom))` : 0,
+      }}
     >
       <button
         type="button"
@@ -72,10 +77,10 @@ export function Sheet({ snap, viewport, peek, onSnap, footer, children }: Props)
       >
         <span className="h-1.5 w-11 rounded-full bg-muted-foreground/70" />
       </button>
-      <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${footer ? "" : "pb-[env(safe-area-inset-bottom)]"}`}>
+      <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${footer || bottom ? "" : "pb-[env(safe-area-inset-bottom)]"}`}>
         {children}
       </div>
-      {footer && <div className="shrink-0 border-t border-border pb-[env(safe-area-inset-bottom)]">{footer}</div>}
+      {footer && <div className={`shrink-0 border-t border-border ${bottom ? "" : "pb-[env(safe-area-inset-bottom)]"}`}>{footer}</div>}
     </section>
   );
 }

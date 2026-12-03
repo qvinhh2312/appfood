@@ -22,10 +22,10 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 
 | Thành phần | Yêu cầu |
 | --- | --- |
-| Màn đầu | Chưa ai hỏi gì thì không bày danh sách hay ghim: chỉ ô tìm kiếm và khung dưới "Bạn đang tìm gì?" (5 loại, "Quanh tôi", "Chọn khu vực", "Hỏi trợ lý") |
+| Màn đầu | Chưa ai hỏi gì thì không bày danh sách hay ghim: chỉ ô tìm kiếm, khung dưới "Bạn đang tìm gì?" (5 loại, "Quanh tôi", "Chọn khu vực") và lối vào trợ lý, gu |
 | Hỏi trước | Chọn vùng, quán ăn hay cafe mà chưa nói nhu cầu thì chưa bày quán: hỏi trước, "Tự xem cả danh sách" là lựa chọn phụ. Loại khác (xăng, thuốc, tiện lợi) hiện luôn |
 | Lý do gợi ý | Mỗi gợi ý nói vì sao đứng ở đó (điểm từng phần, so với quán dưới). Không khớp gì thì nói thẳng |
-| Lối vào trợ lý | Luôn có ở đáy khung danh sách, kể cả khi xem chi tiết quán |
+| Lối vào trợ lý | Điện thoại: thanh đáy "Khám phá", "Hỏi trợ lý", "Gu của bạn" (ẩn khi đang ghim hoặc chỉ đường). Máy tính: đáy khung bên trái |
 | Chỉ đường | Trong app, không đẩy sang Google Maps. Chỉ hỏi quyền vị trí khi người dùng bấm; bị từ chối thì cho đi từ điểm ghim hoặc giữa khu. Nói rõ vị trí được gửi tới đâu |
 | Đánh giá | Ảnh tại quán và số sao kèm số lượt; chờ duyệt mới hiện |
 | Bản đồ | Full màn hình, MapLibre GL. Nền sáng và nền tối riêng (đổi qua `NEXT_PUBLIC_MAP_STYLE`; nền Goong cần key bản đồ, hiện dùng OpenFreeMap). Ghi nguồn luôn nhìn thấy được |
@@ -33,7 +33,9 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 | Chọn vùng | Không có thanh trượt hay vòng bán kính thường trực. Người dùng chọn vị trí của mình, một quận, hoặc ghim một điểm; chỉ khi dùng vị trí hoặc ghim mới chọn bán kính, kèm loại nơi muốn đi |
 | Ghim | Long-press để thả (chuột phải trên máy tính), luôn có nút "Ghim" thay thế |
 | Bottom sheet | Danh sách quán, 3 nấc: thu gọn, nửa màn hình, toàn màn hình. Không che thanh tìm kiếm |
-| Chi tiết quán | Điện thoại: hiện trong sheet. Máy tính: khung bên phải. Chọn quán thì bản đồ nhảy tới |
+| Chi tiết quán | Điện thoại: hiện trong sheet, "Lưu", "Không hợp", "Chỉ đường" nằm cố định ở đáy sheet. Máy tính: khung bên phải. Chọn quán thì bản đồ nhảy tới |
+| Nói tên chỗ | Trợ lý nhận ra địa danh thì dừng lại: bản đồ tới đó, người dùng ghim đúng điểm (1/3), chọn bán kính (2/3), nói muốn tìm gì (3/3) rồi mới được hỏi sâu theo điều vừa kể. Luôn có "Bỏ qua gợi ý, tự tìm theo ý này" |
+| Gu của bạn | Gợi ý lai (design.md mục 19). Chỉ ghi nhớ sau khi người dùng đồng ý; nói rõ đang đoán từ đâu, chưa đủ dữ liệu thì nói chưa đủ; xoá được |
 | Drawer chat | Mở bằng nút "Hỏi trợ lý". Mở đầu "Chào bạn, bạn cần thông tin gì?", hỏi 3 đến 4 câu sát nhu cầu, đáp án là nút chạm, chọn được nhiều và có ô gõ thêm |
 | Phiếu của bạn | Gom mọi điều đang lọc (vùng, loại, mong muốn) thành một tờ phiếu, gỡ được từng dòng. Luôn thấy được khi có điều đang lọc |
 | Form tick tiêu chí | Chỉ mở khi người dùng muốn tự chọn (hoặc khi chat chưa bật). Danh sách tag lấy từ `GET /tags` |

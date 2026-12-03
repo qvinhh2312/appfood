@@ -8,6 +8,8 @@ API_DIR = Path(__file__).resolve().parents[1]
 class Settings(BaseSettings):
     # Ảnh đánh giá lưu trên đĩa; đưa lên máy chủ thật thì chuyển sang R2 hoặc S3 (mục 4).
     upload_dir: str = str(API_DIR / "uploads")
+    event_daily_limit: int = 600  # lượt ghi nhớ gu mỗi người mỗi ngày
+    event_daily_limit_total: int = 50_000
     review_daily_limit: int = 5  # đánh giá mỗi người mỗi ngày (mục 15)
     review_daily_limit_total: int = 500
     # Máy chủ Valhalla; để trống thì tắt chỉ đường trong app.

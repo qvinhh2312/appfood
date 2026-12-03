@@ -14,13 +14,16 @@ const GREETING: Message = { from: "bot", text: "Chào bạn, bạn cần thông 
 type Options = {
   circle: Circle;
   criteria: Criteria | null;
-  onArea: (area: { label: string; lat: number; lng: number; radius_m: number }) => void;
+  /** Tên chỗ người dùng đã tự ghim quanh đó. */
+  pinned: string | null;
+  /** Trợ lý nhận ra tên chỗ: mời người dùng ghim. need là câu họ vừa nói. */
+  onPin: (place: { label: string; lat: number; lng: number; radius_m: number }, need: string) => void;
   /** Kết quả của lượt đang chạy; nhiều phần tử khi kế hoạch có nhiều chặng. */
   onResults: (results: RankedResult[]) => void;
 };
 
 /** Cuộc trò chuyện với trợ lý thật (POST /chat, trả từng sự kiện). */
-export function useAssistant({ circle, criteria, onArea, onResults }: Options) {
+export function useAssistant({ circle, criteria, pinned, onPin, onResults }: Options) {
   const [messages, setMessages] = useState<Message[]>([GREETING]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [busy, setBusy] = useState(false);
@@ -50,7 +53,7 @@ export function useAssistant({ circle, criteria, onArea, onResults }: Options) {
             ? [...list.slice(0, -1), { from: "bot", text: last.text + event.text }]
             : [...list, { from: "bot", text: event.text.trimStart() }];
         });
-      } else if (event.type === "area") onArea(event);
+      } else if (event.type === "pin") onPin(event, message);
       else if (event.type === "questions") setQuestions(event.questions);
       else if (event.type === "places") {
         results = addResult(results, event.result);
@@ -61,7 +64,7 @@ export function useAssistant({ circle, criteria, onArea, onResults }: Options) {
     };
 
     try {
-      await streamChat({ message, area: circle, criteria, conversationId: conversation.current }, handle, controller.signal);
+      await streamChat({ message, area: circle, criteria, pinned, conversationId: conversation.current }, handle, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) {
         const reason = error instanceof TypeError ? "Không kết nối được máy chủ." : (error as Error).message;

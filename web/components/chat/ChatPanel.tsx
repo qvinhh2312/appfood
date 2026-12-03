@@ -62,6 +62,8 @@ export function ChatPanel({ area, selectedId, onPick, onResults }: Props) {
         : [...list, { kind: "bot", text: chunk.trimStart() }];
     });
 
+  const pinned = useRef<string | null>(null);
+
   const showResult = (result: RankedResult) => {
     setCriteria(result.criteria);
     push({ kind: "places", result });
@@ -77,6 +79,8 @@ export function ChatPanel({ area, selectedId, onPick, onResults }: Props) {
   const handle = (event: ChatEvent) => {
     if (event.type === "conversation") conversation.current = event.id;
     else if (event.type === "text") appendText(event.text);
+    // Màn cũ: người dùng tự ghim trên bản đồ của nó rồi trả lời, nên không đòi ghim lại chỗ đó.
+    else if (event.type === "pin") pinned.current = event.label;
     else if (event.type === "questions") push({ kind: "questions", questions: event.questions });
     else if (event.type === "places") showResult(event.result);
     else if (event.type === "error") push({ kind: "error", text: event.message });
@@ -106,7 +110,7 @@ export function ChatPanel({ area, selectedId, onPick, onResults }: Props) {
     push({ kind: "user", text: message.trim() });
     run((signal) =>
       streamChat(
-        { message: message.trim(), area, criteria, conversationId: conversation.current },
+        { message: message.trim(), area, criteria, pinned: pinned.current, conversationId: conversation.current },
         handle,
         signal,
       ),

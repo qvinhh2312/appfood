@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import admin, chat, geocode, links, places, reviews, route, search
+from app.routers import admin, chat, geocode, links, me, places, reviews, route, search
 from app.services import photos
 from app.tags import CATALOG
 
@@ -73,6 +73,7 @@ app.include_router(links.admin)
 app.include_router(reviews.router)
 app.include_router(reviews.admin)
 app.include_router(route.router)
+app.include_router(me.router)
 
 
 @app.get("/tags")

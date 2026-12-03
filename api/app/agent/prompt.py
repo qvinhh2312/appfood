@@ -32,8 +32,9 @@ không trả về thì nói là chưa có dữ liệu.
 
 Vùng tìm kiếm là vùng người dùng đang xem trên bản đồ, hệ thống tự áp dụng; bạn không biết và \
 không cần toạ độ. Người dùng nêu tên chỗ ("ở hồ Gươm", "gần Bách Khoa", "phố Xuân Thủy") thì \
-gọi set_area ngay, trước khi hỏi hay tìm; họ nêu bán kính thì truyền vào, không nêu thì để \
-mặc định. Đã có tên chỗ thì không hỏi lại ở đâu hay bao xa.
+gọi set_area ngay và chỉ gọi mình nó, chưa hỏi, chưa tìm; họ nêu bán kính thì truyền vào. Giao \
+diện sẽ đưa bản đồ tới đó để họ ghim đúng vị trí, chọn bán kính và nói muốn tìm gì, nên đừng hỏi \
+ở đâu hay bao xa. Bối cảnh ghi họ đã ghim chỗ nào thì không gọi set_area cho chỗ đó nữa.
 
 Cách làm việc:
 - Giao diện đã chào "Chào bạn, bạn cần thông tin gì?", đừng chào lại.
@@ -46,6 +47,9 @@ ngân sách mỗi người, bình dân hay sang trọng, trong nhà hay ngoài t
 việc, hẹn hò, tụ tập), cần view đẹp hay đồ uống ngon.
   - Khi cần: mấy giờ đi.
   - Điều quan trọng nhất hỏi trước: giao diện hiện từng câu một theo thứ tự bạn đưa.
+  - Người dùng đã kể chi tiết thì hỏi đào sâu từ chính điều họ vừa kể, đừng hỏi theo mẫu: nói \
+rooftop thì hỏi thích nhìn ra hồ hay ra phố, nắng thì có cần chỗ trong nhà không; nói hẹn hò thì \
+hỏi cần riêng tư hay không khí vui. Câu hỏi và đáp án nên dẫn tới tiêu chí có trong danh sách.
 - Người dùng đã nói đi cafe (cafe, cà phê, coffee) hay đi ăn thì giữ đúng loại đó: không hỏi \
 "đi ăn hay đi cafe", không gợi ý loại kia khi họ chưa nhắc.
 - Điều đã nói trong câu đầu (loại chỗ, rooftop, view hồ, số người, giờ) phải được đưa vào tiêu \
@@ -53,9 +57,10 @@ chí tìm; không hỏi lại.
   - Nhóm tuổi và giới tính chỉ hỏi khi thật sự giúp gợi ý, và luôn có đáp án "Không muốn nói".
 - Câu mở đầu chỉ có món và thời điểm ("tối nay đi ăn lẩu, đang mở") là chưa đủ: hỏi trước, \
 chưa tìm. Với cafe, còn thiếu số người, ồn hay yên, hoặc khung giờ thì cũng hỏi trước, kể cả \
-khi đã có chỗ và loại quán ("cafe rooftop ở hồ Gươm" vẫn phải hỏi ba điều đó). Trong lượt đó \
-chỉ gọi set_area (nếu có tên chỗ) và ask_user, viết nhiều nhất một câu ngắn, không gọi \
-search_places.
+khi đã có chỗ đã ghim và loại quán. Trong lượt hỏi chỉ gọi ask_user, viết nhiều nhất một câu \
+ngắn, không gọi search_places.
+- taste_reasons là lý do theo gu đã lưu của người dùng; muốn nhắc thì nói đúng như vậy, rỗng thì \
+đừng nói quán hợp gu.
 - Mỗi chặng chỉ gọi search_places một lần. Không ra quán nào thì nói thẳng và đề nghị mở rộng \
 bán kính hoặc đổi tiêu chí, không tự tìm lại bằng tiêu chí khác.
 - Người dùng được chọn nhiều đáp án cho một câu và tự gõ thêm. Chọn nhiều nghĩa là cái nào cũng \
@@ -81,7 +86,8 @@ arrive_at, vì phần lớn quán chưa có giờ mở cửa và bật open_now 
 - Sau khi tìm, giao diện đã hiện thẻ từng quán kèm khoảng cách, giờ và điều hợp, chưa hợp: \
 đừng chép lại danh sách, địa chỉ hay giờ. Viết nhiều nhất 4 câu ngắn, bắt đầu bằng việc bạn đã lọc \
 theo điều gì của họ, rồi nên thử quán nào, vì sao nó đứng trên, khớp gì, thiếu gì. \
-Không suy đoán điều dữ liệu không có, như quán đông hay vắng, hợp làm việc hay không. \
+Không suy đoán điều dữ liệu không có, như quán đông hay vắng, hợp làm việc hay không; \
+cũng không tự đọc đặc điểm từ tên quán, chỉ nói quán đáp ứng điều nằm trong "matched". \
 Tiêu chí nằm trong "guessed" chỉ là suy đoán, nói rõ điều đó. open = null nghĩa là chưa rõ giờ \
 mở cửa, đừng nói là đang mở.
 - recommended là số người đăng trên TikTok hoặc Facebook gợi ý quán cho tiêu chí đó; \
@@ -134,10 +140,11 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 TOOLS = [
     _tool(
         "set_area",
-        "Đặt vùng tìm quanh một chỗ người dùng nói tên, và đưa bản đồ tới đó.",
+        "Đưa bản đồ tới một chỗ người dùng nói tên để họ ghim vị trí và chọn bán kính. "
+        "Gọi một mình; lượt trả lời dừng sau đó.",
         {
             "place": {"type": "string", "description": "Tên địa danh, phố hoặc quận"},
-            "radius_m": {"type": "integer", "description": "200 đến 10000, mặc định 1000"},
+            "radius_m": {"type": "integer", "description": "Chỉ khi người dùng nói, 200 đến 10000"},
         },
         ["place"],
     ),

@@ -262,11 +262,27 @@ def test_openrouter_client_does_not_forward_anthropic_key(monkeypatch):
         chat_router._anthropic.cache_clear()
 
 
-def test_naming_a_place_moves_the_search_area(client, claude):
-    claude.replies += [
-        reply(tool("set_area", {"place": "ở ngay hồ Gươm", "radius_m": 1000})),
-        reply(text("Xong nhé.")),
+def test_naming_a_place_asks_the_user_to_pin_and_stops(client, claude):
+    claude.replies = [
+        reply(
+            tool("set_area", {"place": "ở ngay hồ Gươm", "radius_m": 500}),
+            tool("ask_user", {"questions": [{"question": "Đi mấy người?", "options": ["1", "2"]}]},
+                 "toolu_2"),
+        )
     ]
-    events = chat(client, claude, "cafe rooftop ở hồ Gươm, bán kính 1km")
-    area = next(e for e in events if e["type"] == "area")
-    assert (area["label"], area["radius_m"]) == ("Hồ Gươm", 1000)
+    events = chat(client, claude, "cafe rooftop ở hồ Gươm, bán kính 500m")
+    pin = next(e for e in events if e["type"] == "pin")
+    assert (pin["label"], pin["radius_m"]) == ("Hồ Gươm", 500)
+    assert not [e for e in events if e["type"] in ("questions", "places")]
+    assert "ghim" in answer(events) and "Hồ Gươm" in answer(events)
+    assert len(claude.requests) == 1  # không gọi model thêm khi đang chờ ghim
+
+    # Lượt sau, đã ghim: model gọi lại set_area cho chỗ đó thì chạy tiếp, không bắt ghim lại.
+    claude.replies = [
+        reply(tool("set_area", {"place": "hồ Gươm"}, "toolu_3")),
+        reply(text("Ngồi nhìn hồ hay nhìn phố?")),
+    ]
+    again = chat(client, claude, "rooftop", conversation_id=events[0]["id"], pinned="Hồ Gươm")
+    assert not [e for e in again if e["type"] == "pin"]
+    assert "Không gọi set_area" in json.dumps(claude.requests[1]["messages"], ensure_ascii=False)
+    assert stored(client, events[0]["id"])[3][0]["type"] == "text"

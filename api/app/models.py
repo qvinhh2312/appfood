@@ -144,3 +144,18 @@ class Review(Base):
     author_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Interaction(Base):
+    """Một việc người dùng ẩn danh làm với một quán, dùng để gợi ý theo gu."""
+
+    __tablename__ = "interactions"
+
+    user_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    place_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    value: Mapped[int | None] = mapped_column(SmallInteger)
+    net_hash: Mapped[str] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

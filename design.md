@@ -427,3 +427,28 @@ Mục này thay phần bảng tick của mục 12 và cách hiện kết quả c
 
 Cho tới khi xong bước E, app không gọi quán nào là "được đánh giá cao"; giao diện ghi "Chưa có điểm đánh giá".
 
+## 19. Gợi ý lai theo gu và ghim trước khi gợi ý (03/12/2026)
+
+### 19.1 Nói tên chỗ thì ghim trước
+
+Người dùng nói tên chỗ ("cafe rooftop ở hồ Gươm"): trợ lý chỉ đưa bản đồ tới đó rồi dừng lượt. Người dùng ghim đúng điểm, chọn bán kính, nói muốn tìm gì (câu cũ được điền sẵn). Sau đó trợ lý hỏi đào sâu từ chính điều họ kể, hoặc họ bỏ qua và tự tìm: tiêu chí đọc được từ câu gõ thì xếp hạng theo đó, không thì xem danh sách. Không qua LLM.
+
+### 19.2 Hai cách lọc, gộp thành điểm
+
+Chưa có tài khoản nên "người dùng" là một mã ngẫu nhiên trên máy; máy chủ chỉ lưu mã băm của nó và của IP. Chỉ ghi nhớ khi người dùng đồng ý, giữ tối đa 180 ngày, xoá được ngay.
+
+| Tín hiệu | Mức thích |
+| --- | --- |
+| Mở xem | 1 |
+| Hỏi đường | 3 |
+| Lưu | 5 |
+| Tự chấm 1, 2, 3, 4, 5 sao | -4, -3, 0, 4, 5 (thay cho ba tín hiệu trên) |
+| "Không hợp" | -5, và quán bị ẩn khỏi gợi ý |
+
+- **Lọc theo nội dung (CBF)**, thành phần "Giống gu của bạn": hồ sơ là tổng tag của các quán đã tương tác nhân mức thích; điểm là độ giống cosine giữa hồ sơ và tag của quán. Nói rõ đặc điểm nào trùng. Có tác dụng ngay từ quán đầu tiên, miễn quán đó có tag.
+- **Lọc cộng tác (CF)**, thành phần "Người cùng gu cũng thích": theo quán, độ giống giữa hai quán là số người cùng thích chia căn bậc hai của tích số người thích từng quán. Chỉ tính cặp có ít nhất 3 người chung đến từ ít nhất 2 mạng khác nhau, để không đoán từ ngẫu nhiên, không lộ ai là ai, và một người khó tự tạo nhiều mã để đẩy quán.
+- **Gộp**: thêm vào điểm xếp hạng ở mục 14 với trọng số 0,25 (nội dung) và 0,20 (cộng tác), chia lại trên các thành phần đang có. Người mới hoặc dữ liệu thưa thì hai thành phần vắng mặt và xếp hạng như cũ (cold start).
+- Mã máy không gửi cho model; model chỉ nhận lý do bằng chữ.
+
+Chưa làm: matrix factorization (cần nhiều dữ liệu hơn), tính theo nhóm tuổi và gu tự khai của mục 14 (cần tài khoản).
+

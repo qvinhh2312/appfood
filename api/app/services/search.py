@@ -7,16 +7,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Place
 from app.routers.places import MIN_RADIUS_M, columns, name_matches, to_out
 from app.schemas import Area, Criteria, Match, RankedResult, Recommended
-from app.services import ranking
+from app.services import ranking, recommend
 from app.services.mentions import sources_for
 from app.services.opening_hours import arrival_minute, leave_minute
-from app.tags import dish_tags
+from app.tags import dish_tags, label_of
 
 TOP = 5
 
 
 async def search_by_criteria(
-    session: AsyncSession, area: Area, criteria: Criteria, limit: int = TOP
+    session: AsyncSession,
+    area: Area,
+    criteria: Criteria,
+    limit: int | None = TOP,
+    taste: recommend.Taste | None = None,
+    skip: set | None = None,
 ) -> RankedResult:
     radius = area.radius_m
     if criteria.radius_m:  # chỉ được thu hẹp trong vùng ghim
@@ -46,8 +51,17 @@ async def search_by_criteria(
     candidates = [(row, to_out(row, row.distance)) for row in rows]
     popular = any(out.recent_sources for _, out in candidates)
     reviewed = any(out.review_count for _, out in candidates)
+    hidden_by_me = 0
+    community = {}
+    if taste:
+        community = await taste.community(session, [row.Place.id for row, _ in candidates])
     for row, out in candidates:
         place = row.Place
+        if skip and place.id in skip:
+            continue
+        if taste and place.id in taste.hidden:
+            hidden_by_me += 1
+            continue
         own = ranking.tag_confidence(
             place.category, place.name, place.sub_tags, list(row.tags or [])
         )
@@ -80,6 +94,16 @@ async def search_by_criteria(
             components["popularity"] = min(out.recent_sources / ranking.POPULAR_SOURCES, 1.0)
         if preferred:
             components["match"] = sum(ranking.best(c, tags) for c in preferred) / len(preferred)
+        because = []
+        if taste and taste.profile:
+            components["content"], shared = recommend.content_score(taste.profile, tags)
+            if shared:
+                names = ", ".join(label_of(t) for t in shared)
+                because.append(f"Giống quán bạn thích: {names}")
+        if community:
+            components["community"] = community.get(place.id, 0.0)
+            if place.id in community:
+                because.append("Người thích quán giống bạn cũng thích quán này")
         recommended = {
             c.label: count for c in matched if (count := sources_for(out.mentions, c.keys))
         }
@@ -88,6 +112,7 @@ async def search_by_criteria(
                 place=out,
                 score=round(ranking.score(components), 4),
                 breakdown=ranking.breakdown(components),
+                because=because,
                 matched=[c.label for c in matched],
                 missing=[c.label for c in wanted if c not in matched],
                 guessed=[
@@ -103,6 +128,8 @@ async def search_by_criteria(
     ranked.sort(key=lambda m: (-m.score, m.place.distance_m, str(m.place.id)))
 
     notes = []
+    if hidden_by_me:
+        notes.append(f"Đã ẩn {hidden_by_me} quán bạn đánh dấu không hợp.")
     if closed:
         when = f"lúc {criteria.arrive_at}" if criteria.arrive_at else "lúc này"
         if criteria.leave_at:
@@ -125,7 +152,7 @@ async def search_by_criteria(
         if hidden:
             ranked = [m for m in ranked if m.matched]
             notes.append(f"Đã ẩn {hidden} quán không khớp tiêu chí nào.")
-    if len(ranked) < limit:
+    if limit and len(ranked) < limit:
         notes.append("Ít kết quả: thử mở rộng bán kính hoặc chuyển tiêu chí sang ưu tiên.")
     return RankedResult(
         criteria=criteria, radius_m=radius, total=len(ranked), matches=ranked[:limit], notes=notes
