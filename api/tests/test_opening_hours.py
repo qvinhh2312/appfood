@@ -1,8 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
 from app.services.opening_hours import (
+    VN_TZ,
     WEEK_MINUTES,
     arrival_minute,
     parse_opening_hours,
@@ -70,3 +71,10 @@ def test_arrival_time_is_the_next_occurrence():
     assert arrival_minute("19:00", monday_noon) == 19 * 60
     assert arrival_minute("11:30", monday_noon) == 11 * 60 + 30
     assert arrival_minute("07:00", monday_noon) == DAY + 7 * 60
+
+
+def test_arrival_on_a_given_day():
+    now = datetime(2026, 12, 3, 22, 0, tzinfo=VN_TZ)  # thứ Năm
+    friday = date(2026, 12, 4)
+    assert arrival_minute("15:00", now, friday) == 4 * 1440 + 15 * 60
+    assert arrival_minute(None, now, friday) == 4 * 1440 + 22 * 60

@@ -168,5 +168,14 @@ CATALOG: dict[str, list[dict]] = {
 }
 
 
+# Nhóm nói quán bán món gì. Người đã chọn món thì quán không có món đó không phải gợi ý.
+DISH_GROUPS = {"Món nước", "Món khô, cơm", "Nhóm tụ tập", "Ẩm thực nước ngoài"}
+
+
+def dish_tags(category: str) -> set[str]:
+    groups = (g for g in CATALOG.get(category, []) if g["label"] in DISH_GROUPS)
+    return {tag["key"] for group in groups for tag in group["tags"]}
+
+
 def allowed_tags(category: str) -> set[str]:
     return {tag["key"] for group in CATALOG.get(category, []) for tag in group["tags"]}

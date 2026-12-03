@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.refs import Refs
 from app.models import Place
 from app.routers.places import columns, to_out
-from app.schemas import Area, Criteria, Match
+from app.schemas import Area, Criteria, Match, Questions
+from app.services.mentions import sources_for
 from app.services.opening_hours import week_minute
 from app.services.search import search_by_criteria
 
@@ -40,7 +41,14 @@ def _match_data(ref: str, match: Match) -> dict:
         "matched": match.matched,
         "missing": match.missing,
         "guessed": match.guessed,
+        "recommended": [r.model_dump() for r in match.recommended],
+        "recent_sources": match.place.recent_sources,
     }
+
+
+def _recommendations(place) -> list[dict]:
+    tags = sorted({p for m in place.mentions for p in m.purposes})
+    return [{"tag": tag, "sources": sources_for(place.mentions, [tag])} for tag in tags]
 
 
 async def run_tool(
@@ -48,10 +56,10 @@ async def run_tool(
 ) -> tuple[str, dict | None]:
     """Trả về (nội dung cho model, sự kiện cho giao diện)."""
     try:
-        if name == "build_criteria_form":
-            criteria = Criteria.model_validate(arguments)
-            event = {"type": "form", "criteria": criteria.model_dump(mode="json")}
-            return "Đã hiện bảng tick cho người dùng.", event
+        if name == "ask_user":
+            asked = Questions.model_validate(arguments)
+            event = {"type": "questions", **asked.model_dump(mode="json")}
+            return "Đã hiện câu hỏi cho người dùng. Chờ họ trả lời, đừng lặp lại câu hỏi.", event
 
         if name == "search_places":
             criteria = Criteria.model_validate(arguments)
@@ -85,6 +93,8 @@ async def run_tool(
                 **_place_data(ref, place),
                 "tags": place.tags,
                 "cuisine": place.sub_tags,
+                # Không gửi caption hay tên người đăng cho model.
+                "recommended": _recommendations(place),
                 "updated_at": place.data_updated_at.date().isoformat(),
             }
             # Chỉ gửi khi quán ngừng kinh doanh: "status: open" dễ bị hiểu là đang mở cửa.

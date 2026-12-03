@@ -1,8 +1,10 @@
 import type { Area, LatLng } from "./geo";
+import type { Mention } from "./mentions";
 
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-export type Category = "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
+export type Category =
+  "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
 
 export const CATEGORIES: Record<Category, { label: string; color: string }> = {
   restaurant: { label: "Quán ăn", color: "#ea580c" },
@@ -26,27 +28,52 @@ export type Place = {
   opening_hours: string | null;
   source: string;
   data_updated_at: string;
+  mentions: Mention[];
+  recent_sources: number;
 };
 
-export type SearchResult = { places: Place[]; total: number; unknown_hours: number };
-export type TagGroup = { label: string; any_of: boolean; tags: { key: string; label: string }[] };
+export type SearchResult = {
+  places: Place[];
+  total: number;
+  unknown_hours: number;
+};
+export type TagGroup = {
+  label: string;
+  any_of: boolean;
+  tags: { key: string; label: string }[];
+};
 export type TagCatalog = Partial<Record<Category, TagGroup[]>>;
 export type Suggestion = { label: string; ref: string };
 
-async function get<T>(path: string, params: URLSearchParams, signal?: AbortSignal): Promise<T> {
+async function get<T>(
+  path: string,
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(`${API}${path}?${params}`, { signal });
   if (!response.ok) throw new Error(`API ${response.status}`);
   return response.json();
 }
 
-const point = ({ lat, lng }: LatLng) => ({ lat: lat.toFixed(6), lng: lng.toFixed(6) });
+const point = ({ lat, lng }: LatLng) => ({
+  lat: lat.toFixed(6),
+  lng: lng.toFixed(6),
+});
 
 export function searchPlaces(
   area: Area,
-  filters: { categories?: Category[]; openNow?: boolean; q?: string; limit?: number },
+  filters: {
+    categories?: Category[];
+    openNow?: boolean;
+    q?: string;
+    limit?: number;
+  },
   signal?: AbortSignal,
 ) {
-  const params = new URLSearchParams({ ...point(area), radius_m: String(area.radius) });
+  const params = new URLSearchParams({
+    ...point(area),
+    radius_m: String(area.radius),
+  });
   filters.categories?.forEach((c) => params.append("category", c));
   if (filters.openNow) params.set("open_now", "true");
   if (filters.q) params.set("q", filters.q);
@@ -54,12 +81,44 @@ export function searchPlaces(
   return get<SearchResult>("/places/search", params, signal);
 }
 
+export function getPlace(id: string) {
+  return get<Place>(`/places/${encodeURIComponent(id)}`, new URLSearchParams());
+}
+
+export function getTrending(area: Area, signal?: AbortSignal) {
+  const params = new URLSearchParams({
+    ...point(area),
+    radius_m: String(area.radius),
+  });
+  return get<Place[]>("/places/trending", params, signal);
+}
+
+export async function submitLink(url: string): Promise<void> {
+  const response = await fetch(`${API}/links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    throw new Error(typeof detail === "string" ? detail : "Link không hợp lệ.");
+  }
+}
+
 export function reverseGeocode(at: LatLng, signal?: AbortSignal) {
-  return get<{ address: string | null }>("/geocode/reverse", new URLSearchParams(point(at)), signal);
+  return get<{ address: string | null }>(
+    "/geocode/reverse",
+    new URLSearchParams(point(at)),
+    signal,
+  );
 }
 
 export function searchAddress(q: string, near: LatLng, signal?: AbortSignal) {
-  return get<Suggestion[]>("/geocode/search", new URLSearchParams({ q, ...point(near) }), signal);
+  return get<Suggestion[]>(
+    "/geocode/search",
+    new URLSearchParams({ q, ...point(near) }),
+    signal,
+  );
 }
 
 export function addressLocation(ref: string) {

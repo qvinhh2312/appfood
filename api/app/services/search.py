@@ -6,9 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Place
 from app.routers.places import MIN_RADIUS_M, columns, name_matches, to_out
-from app.schemas import Area, Criteria, Match, RankedResult
+from app.schemas import Area, Criteria, Match, RankedResult, Recommended
 from app.services import ranking
+from app.services.mentions import sources_for
 from app.services.opening_hours import arrival_minute
+from app.tags import dish_tags
 
 TOP = 5
 
@@ -28,23 +30,28 @@ async def search_by_criteria(
     ]
     if criteria.name_query:
         where.append(name_matches(criteria.name_query))
-    rows = await session.execute(
-        select(*columns(arrival_minute(criteria.arrive_at)), distance.label("distance")).where(
-            *where
-        )
-    )
+    minute = arrival_minute(criteria.arrive_at, day=criteria.arrive_date)
+    rows = await session.execute(select(*columns(minute), distance.label("distance")).where(*where))
 
     required = ranking.group_criteria(criteria.category, criteria.required)
     preferred = ranking.group_criteria(criteria.category, criteria.preferred)
     excluded = set(criteria.excluded)
+    dishes = dish_tags(criteria.category) & set(criteria.required + criteria.preferred)
+    other_dish = 0
     ranked: list[Match] = []
     unknown_hours = missing_required = closed = 0
-    for row in rows:
+    candidates = [(row, to_out(row, row.distance)) for row in rows]
+    popular = any(out.recent_sources for _, out in candidates)
+    for row, out in candidates:
         place = row.Place
-        tags = ranking.tag_confidence(
+        own = ranking.tag_confidence(
             place.category, place.name, place.sub_tags, list(row.tags or [])
         )
+        tags = ranking.add_mentions(place.category, own, out.mentions)
         if excluded & tags.keys():
+            continue
+        if dishes and not dishes & tags.keys():
+            other_dish += 1
             continue
         if any(not ranking.best(c, tags) for c in required):
             missing_required += 1
@@ -61,17 +68,26 @@ async def search_by_criteria(
             "trust": ranking.trust(place.verified_at, place.open_minutes is not None),
             "near": max(0.0, 1 - row.distance / radius),
         }
+        if popular:
+            components["popularity"] = min(out.recent_sources / ranking.POPULAR_SOURCES, 1.0)
         if preferred:
             components["match"] = sum(ranking.best(c, tags) for c in preferred) / len(preferred)
+        recommended = {
+            c.label: count for c in matched if (count := sources_for(out.mentions, c.keys))
+        }
         ranked.append(
             Match(
-                place=to_out(row, row.distance),
+                place=out,
                 score=round(ranking.score(components), 4),
                 matched=[c.label for c in matched],
                 missing=[c.label for c in wanted if c not in matched],
                 guessed=[
-                    c.label for c in matched if ranking.best(c, tags) < ranking.MANUAL_CONFIDENCE
+                    c.label
+                    for c in matched
+                    if c.label not in recommended
+                    and ranking.best(c, own) < ranking.MANUAL_CONFIDENCE
                 ],
+                recommended=[Recommended(label=k, sources=v) for k, v in recommended.items()],
             )
         )
     ranked.sort(key=lambda m: (-m.score, m.place.distance_m, str(m.place.id)))
@@ -79,14 +95,24 @@ async def search_by_criteria(
     notes = []
     if closed:
         when = f"lúc {criteria.arrive_at}" if criteria.arrive_at else "lúc này"
+        if criteria.arrive_date:
+            when += f" ngày {criteria.arrive_date:%d/%m}"
         notes.append(f"Đã loại {closed} quán đóng cửa {when}.")
     if unknown_hours:
         notes.append(f"{unknown_hours} quán bị ẩn vì chưa rõ giờ mở cửa.")
+    if other_dish:
+        notes.append(f"{other_dish} quán chưa có dữ liệu về món bạn chọn nên không được gợi ý.")
     if missing_required:
         notes.append(
             f"{missing_required} quán chưa có dữ liệu đạt tiêu chí bắt buộc "
             "(có thể chỉ vì chưa được gắn tag)."
         )
+    # Đã có quán khớp thì quán không khớp tiêu chí nào chỉ làm nhiễu bản đồ và danh sách.
+    if any(m.matched for m in ranked):
+        hidden = sum(not m.matched for m in ranked)
+        if hidden:
+            ranked = [m for m in ranked if m.matched]
+            notes.append(f"Đã ẩn {hidden} quán không khớp tiêu chí nào.")
     if len(ranked) < limit:
         notes.append("Ít kết quả: thử mở rộng bán kính hoặc chuyển tiêu chí sang ưu tiên.")
     return RankedResult(

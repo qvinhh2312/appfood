@@ -90,3 +90,35 @@ class Message(Base):
     role: Mapped[str] = mapped_column(String(16))
     content: Mapped[list] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SocialLink(Base):
+    """Một bài TikTok hoặc Facebook được gửi vào; chỉ bài đã duyệt mới hiện cho người dùng."""
+
+    __tablename__ = "social_links"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    platform: Mapped[str] = mapped_column(String(16))  # tiktok | facebook
+    url: Mapped[str] = mapped_column(Text, unique=True)
+    author: Mapped[str | None] = mapped_column(Text)
+    caption: Mapped[str | None] = mapped_column(Text)
+    posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    submitted_by: Mapped[str] = mapped_column(String(16))  # admin | public
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Mention(Base):
+    __tablename__ = "mentions"
+
+    link_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("social_links.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Khoá tag người đăng gợi ý quán này cho (ví dụ ngoi_hoc).
+    purposes: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))

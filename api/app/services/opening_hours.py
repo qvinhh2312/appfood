@@ -5,7 +5,7 @@ vì đoán sai giờ mở cửa tệ hơn là không biết.
 """
 
 import re
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.dialects.postgresql import Range
@@ -120,9 +120,17 @@ def week_minute(now: datetime | None = None) -> int:
     return local.weekday() * DAY_MINUTES + local.hour * 60 + local.minute
 
 
-def arrival_minute(arrive_at: str | None, now: datetime | None = None) -> int:
-    """Phút trong tuần của lần "HH:MM" sắp tới; giờ vừa qua chưa tới 1 tiếng vẫn tính hôm nay."""
+def arrival_minute(
+    arrive_at: str | None, now: datetime | None = None, day: date | None = None
+) -> int:
+    """Phút trong tuần của lúc đến.
+
+    Không nói ngày thì lấy lần "HH:MM" sắp tới; giờ vừa qua chưa tới 1 tiếng vẫn tính hôm nay.
+    """
     local = (now or datetime.now(VN_TZ)).astimezone(VN_TZ)
+    if day is not None:
+        hour, minute = map(int, arrive_at.split(":")) if arrive_at else (local.hour, local.minute)
+        return day.weekday() * DAY_MINUTES + hour * 60 + minute
     if arrive_at is None:
         return week_minute(local)
     hour, minute = map(int, arrive_at.split(":"))

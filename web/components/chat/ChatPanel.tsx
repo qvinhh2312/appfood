@@ -13,19 +13,30 @@ import {
 } from "@/lib/chatApi";
 import { emptyCriteria, type Criteria } from "@/lib/criteria";
 import type { Area } from "@/lib/geo";
+import type { Question } from "@/lib/questions";
+import { addResult } from "@/lib/suggestions";
 import { CriteriaForm } from "./CriteriaForm";
+import { QuestionCard } from "./QuestionCard";
 import { ResultCards } from "./ResultCards";
 
 type Item =
   | { kind: "user" | "bot" | "error"; text: string }
   | { kind: "form" }
+  | { kind: "questions"; questions: Question[] }
   | { kind: "places"; result: RankedResult };
 
-const EXAMPLES = ["Cafe yên tĩnh ngồi học gần đây", "Tối nay 4 đứa đi ăn lẩu, đang mở"];
+const GREETING = "Chào bạn, bạn cần thông tin gì?";
+const EXAMPLES = ["Cafe yên tĩnh ngồi học gần đây", "Tối nay đi ăn lẩu, đang mở"];
 
-type Props = { area: Area; onPick: (place: Place) => void };
+type Props = {
+  area: Area;
+  selectedId: string | null;
+  onPick: (place: Place) => void;
+  /** Kết quả của lượt gần nhất, nhiều phần tử khi kế hoạch có nhiều chặng. */
+  onResults: (results: RankedResult[]) => void;
+};
 
-export function ChatPanel({ area, onPick }: Props) {
+export function ChatPanel({ area, selectedId, onPick, onResults }: Props) {
   const [items, setItems] = useState<Item[]>([]);
   const [criteria, setCriteria] = useState<Criteria | null>(null);
   const [text, setText] = useState("");
@@ -33,6 +44,7 @@ export function ChatPanel({ area, onPick }: Props) {
   const conversation = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const turnResults = useRef<RankedResult[]>([]);
   const status = useQuery({ queryKey: ["chat-status"], queryFn: getChatStatus });
   const enabled = status.data?.enabled ?? false;
 
@@ -50,6 +62,13 @@ export function ChatPanel({ area, onPick }: Props) {
         : [...list, { kind: "bot", text: chunk.trimStart() }];
     });
 
+  const showResult = (result: RankedResult) => {
+    setCriteria(result.criteria);
+    push({ kind: "places", result });
+    turnResults.current = addResult(turnResults.current, result);
+    onResults(turnResults.current);
+  };
+
   const showForm = (next: Criteria) => {
     setCriteria(next);
     push({ kind: "form" });
@@ -58,11 +77,9 @@ export function ChatPanel({ area, onPick }: Props) {
   const handle = (event: ChatEvent) => {
     if (event.type === "conversation") conversation.current = event.id;
     else if (event.type === "text") appendText(event.text);
-    else if (event.type === "form") showForm(event.criteria);
-    else if (event.type === "places") {
-      setCriteria(event.result.criteria);
-      push({ kind: "places", result: event.result });
-    } else if (event.type === "error") push({ kind: "error", text: event.message });
+    else if (event.type === "questions") push({ kind: "questions", questions: event.questions });
+    else if (event.type === "places") showResult(event.result);
+    else if (event.type === "error") push({ kind: "error", text: event.message });
   };
 
   const run = async (task: (signal: AbortSignal) => Promise<void>) => {
@@ -85,6 +102,7 @@ export function ChatPanel({ area, onPick }: Props) {
   const send = (message: string) => {
     if (!message.trim() || busy || !enabled) return;
     setText("");
+    turnResults.current = [];
     push({ kind: "user", text: message.trim() });
     run((signal) =>
       streamChat(
@@ -97,10 +115,8 @@ export function ChatPanel({ area, onPick }: Props) {
 
   const search = (next: Criteria) => {
     setCriteria(next);
-    run(async () => {
-      const result = await searchCriteria(area, next);
-      push({ kind: "places", result });
-    });
+    turnResults.current = [];
+    run(async () => showResult(await searchCriteria(area, next)));
   };
 
   const reset = () => {
@@ -111,47 +127,68 @@ export function ChatPanel({ area, onPick }: Props) {
     setItems([]);
     setCriteria(null);
     setBusy(false);
+    turnResults.current = [];
+    onResults([]);
   };
 
+  const lastUser = items.findLastIndex((i) => i.kind === "user");
   const lastForm = items.findLastIndex((i) => i.kind === "form");
 
   return (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 space-y-3 px-4 py-3">
+        <p className="w-fit max-w-[90%] rounded-2xl bg-neutral-100 px-3 py-2 text-sm">
+          {GREETING}
+        </p>
+        {status.isSuccess && !enabled && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Trò chuyện chưa được bật trên máy chủ. Bạn vẫn tìm được bằng bảng tiêu chí.
+          </p>
+        )}
         {items.length === 0 && (
           <div className="space-y-2 text-sm">
-            {status.isSuccess && !enabled && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
-                Trò chuyện chưa được bật trên máy chủ. Bạn vẫn tìm được bằng bảng tiêu chí.
-              </p>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {(["restaurant", "cafe"] as const).map((c) => (
-                <button
-                  key={c}
-                  onClick={() => showForm(emptyCriteria(c))}
-                  className="rounded-full border border-orange-600 px-3 py-1 text-orange-700"
-                >
-                  Chọn tiêu chí {c === "cafe" ? "cafe" : "quán ăn"}
-                </button>
-              ))}
-              {enabled &&
-                EXAMPLES.map((example) => (
+            {enabled && (
+              <div className="flex flex-wrap gap-1.5">
+                {EXAMPLES.map((example) => (
                   <button
                     key={example}
                     onClick={() => send(example)}
-                    className="rounded-full bg-neutral-100 px-3 py-1"
+                    className="rounded-full border border-orange-600 px-3 py-1 text-orange-700"
                   >
                     {example}
                   </button>
                 ))}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-x-3 text-xs text-neutral-500">
+              {(["restaurant", "cafe"] as const).map((c) => (
+                <button key={c} onClick={() => showForm(emptyCriteria(c))} className="underline">
+                  Tự chọn tiêu chí {c === "cafe" ? "cafe" : "quán ăn"}
+                </button>
+              ))}
             </div>
           </div>
         )}
 
         {items.map((item, index) => {
           if (item.kind === "places") {
-            return <ResultCards key={index} result={item.result} onPick={onPick} />;
+            const count = item.result.matches.length;
+            return (
+              <div key={index}>
+                <ResultCards result={item.result} selectedId={selectedId} onPick={onPick} />
+                <p className="hidden text-xs text-neutral-500 min-[1100px]:block">
+                  {count
+                    ? `Đã đưa ${count} quán lên bản đồ và danh sách bên phải.`
+                    : "Không có quán nào khớp trong vùng này."}
+                </p>
+              </div>
+            );
+          }
+          if (item.kind === "questions") {
+            // Câu hỏi đã được trả lời thì ẩn: tin trả lời nhắc lại nội dung.
+            return index > lastUser ? (
+              <QuestionCard key={index} questions={item.questions} busy={busy} onSend={send} />
+            ) : null;
           }
           if (item.kind === "form") {
             return index === lastForm && criteria ? (
@@ -175,12 +212,12 @@ export function ChatPanel({ area, onPick }: Props) {
                     : "bg-neutral-100"
               }`}
             >
-              {item.text}
+              {item.kind === "bot" ? item.text.replaceAll("**", "") : item.text}
             </p>
           );
         })}
-        {busy && <p className="text-sm text-neutral-500">Đang tìm…</p>}
-        <div ref={end} />
+        {busy && <p className="text-sm text-neutral-500">Đang xử lý…</p>}
+        <div ref={end} className="scroll-mb-28" />
       </div>
 
       <div className="sticky bottom-0 border-t border-neutral-100 bg-white px-4 py-2">

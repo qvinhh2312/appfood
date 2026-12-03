@@ -27,11 +27,24 @@ async def _increment(redis: Redis, key: str) -> int:
     return count
 
 
+async def take_link_quota(redis: Redis, ip: str) -> str | None:
+    """Chặn gửi link hàng loạt."""
+    day = datetime.now(VN_TZ).date().isoformat()
+    if await _increment(redis, f"link:{day}:{_who(ip)}") > settings.link_daily_limit:
+        return f"Mỗi ngày chỉ gửi được {settings.link_daily_limit} link."
+    if await _increment(redis, f"link:{day}:total") > settings.link_daily_limit_total:
+        return "Hôm nay đã nhận đủ link, bạn gửi lại vào ngày mai nhé."
+    return None
+
+
+def _who(ip: str) -> str:
+    return hmac.new(_SECRET, ip.encode(), hashlib.sha256).hexdigest()[:32]
+
+
 async def take_chat_quota(redis: Redis, ip: str) -> str | None:
     """Trừ một lượt. Trả về lý do nếu đã hết lượt."""
     day = datetime.now(VN_TZ).date().isoformat()
-    who = hmac.new(_SECRET, ip.encode(), hashlib.sha256).hexdigest()[:32]
-    if await _increment(redis, f"chat:{day}:{who}") > settings.chat_daily_limit:
+    if await _increment(redis, f"chat:{day}:{_who(ip)}") > settings.chat_daily_limit:
         return f"Bạn đã dùng hết {settings.chat_daily_limit} tin nhắn hôm nay."
     if await _increment(redis, f"chat:{day}:total") > settings.chat_daily_limit_total:
         return "Trợ lý đã hết lượt trong hôm nay, bạn dùng bảng tiêu chí nhé."

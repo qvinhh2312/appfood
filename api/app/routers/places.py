@@ -1,13 +1,16 @@
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from geoalchemy2 import Geography, Geometry
 from sqlalchemy import Integer, cast, distinct, exists, func, literal, select
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.models import Place, PlaceAttribute
-from app.schemas import Category, PlaceOut, SearchResult
+from app.models import Mention, Place, PlaceAttribute, SocialLink
+from app.schemas import Category, MentionOut, PlaceOut, SearchResult
+from app.services.mentions import RECENT, recent_sources
 from app.services.opening_hours import week_minute
 
 router = APIRouter(prefix="/places", tags=["places"])
@@ -28,6 +31,33 @@ def _tags():
     )
 
 
+def _posted():
+    return func.coalesce(SocialLink.posted_at, SocialLink.created_at)
+
+
+def _mentions():
+    item = func.jsonb_build_object(
+        "platform",
+        SocialLink.platform,
+        "url",
+        SocialLink.url,
+        "author",
+        SocialLink.author,
+        "purposes",
+        Mention.purposes,
+        "posted_at",
+        _posted(),
+    )
+    return (
+        select(func.jsonb_agg(aggregate_order_by(item, _posted().desc()), type_=JSONB))
+        .select_from(Mention)
+        .join(SocialLink, SocialLink.id == Mention.link_id)
+        .where(Mention.place_id == Place.id, SocialLink.status == "approved")
+        .correlate(Place)
+        .scalar_subquery()
+    )
+
+
 def columns(minute: int):
     point = cast(Place.geom, Geometry)
     return (
@@ -36,12 +66,16 @@ def columns(minute: int):
         func.ST_X(point).label("lng"),
         _open_at(minute).label("is_open"),
         _tags().label("tags"),
+        _mentions().label("mentions"),
     )
 
 
 def to_out(row, distance: float | None = None) -> PlaceOut:
     place: Place = row.Place
+    mentions = [MentionOut.model_validate(m) for m in row.mentions or []]
     return PlaceOut(
+        mentions=mentions,
+        recent_sources=recent_sources(mentions),
         id=place.id,
         name=place.name,
         category=place.category,
@@ -119,6 +153,33 @@ async def search(
         total=total,
         unknown_hours=unknown_hours,
     )
+
+
+@router.get("/trending", response_model=list[PlaceOut])
+async def trending(
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    radius_m: int = Query(DEFAULT_RADIUS_M, ge=MIN_RADIUS_M, le=MAX_RADIUS_M),
+    limit: int = Query(5, ge=1, le=20),
+    session: AsyncSession = Depends(get_session),
+):
+    """Quán trong vùng được nhiều người đăng khác nhau nhắc trong 30 ngày."""
+    origin = cast(func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326), Geography)
+    distance = func.ST_Distance(Place.geom, origin)
+    mentioned = exists().where(
+        Mention.place_id == Place.id,
+        Mention.link_id == SocialLink.id,
+        SocialLink.status == "approved",
+        _posted() >= datetime.now(UTC) - RECENT,
+    )
+    rows = await session.execute(
+        select(*columns(week_minute()), distance.label("distance")).where(
+            Place.status == "open", func.ST_DWithin(Place.geom, origin, radius_m), mentioned
+        )
+    )
+    places = [to_out(row, row.distance) for row in rows]
+    places.sort(key=lambda p: (-p.recent_sources, p.distance_m, str(p.id)))
+    return places[:limit]
 
 
 @router.get("/{place_id}", response_model=PlaceOut)

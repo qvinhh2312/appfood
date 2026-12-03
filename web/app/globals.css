@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 
 html,
 body {
@@ -16,4 +20,171 @@ body {
 
 .no-scrollbar {
   scrollbar-width: none;
+}
+
+@theme inline {
+  --font-heading: var(--font-sign), var(--font-body), sans-serif;
+  --font-sans: var(--font-body), sans-serif;
+  --color-link: var(--link);
+  --color-sign: var(--sign);
+  --color-sign-foreground: var(--sign-foreground);
+  --color-food: var(--food);
+  --color-fuel: var(--fuel);
+  --color-pharmacy: var(--pharmacy);
+  --color-store: var(--store);
+  --color-open: var(--open);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: #EEF2F5;
+  --foreground: #14213D;
+  --card: #FFFFFF;
+  --card-foreground: #14213D;
+  --popover: #FFFFFF;
+  --popover-foreground: #14213D;
+  --primary: #12469B;
+  --primary-foreground: #FFFFFF;
+  --secondary: #E4EAF1;
+  --secondary-foreground: #14213D;
+  --muted: #E4EAF1;
+  --muted-foreground: #47546F;
+  --accent: #E4EAF1;
+  --accent-foreground: #14213D;
+  --destructive: #C62828;
+  --border: #CDD6E2;
+  --input: #CDD6E2;
+  --ring: #12469B;
+  --link: #12469B;
+  --sign: #FFC72C;
+  --sign-foreground: #14213D;
+  --food: #C62828;
+  --fuel: #1565C0;
+  --pharmacy: #1E7A4C;
+  --store: #0E7480;
+  --open: #19683F;
+  --radius: 0.5rem;
+}
+
+.dark {
+  --background: #0E1730;
+  --foreground: #EEF2F5;
+  --card: #172447;
+  --card-foreground: #EEF2F5;
+  --popover: #172447;
+  --popover-foreground: #EEF2F5;
+  --primary: #2A62C9;
+  --primary-foreground: #FFFFFF;
+  --secondary: #22325C;
+  --secondary-foreground: #EEF2F5;
+  --muted: #22325C;
+  --muted-foreground: #B4C0DA;
+  --accent: #22325C;
+  --accent-foreground: #EEF2F5;
+  --destructive: #FF9A8F;
+  --border: #33446F;
+  --input: #33446F;
+  --ring: #9DBDFF;
+  --link: #9DBDFF;
+  --sign: #FFC72C;
+  --sign-foreground: #14213D;
+  --food: #D93A3A;
+  --fuel: #1F6FC4;
+  --pharmacy: #1E7C4E;
+  --store: #0F7A85;
+  --open: #6FD39B;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* Biển men: nền đặc, viền trắng lót trong. */
+@utility enamel {
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 1.5px rgb(255 255 255 / 0.85),
+    0 2px 6px rgb(8 16 36 / 0.35);
+}
+
+/* Mép trên răng cưa của tờ phiếu. */
+@utility ticket-edge {
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 12px 100%;
+}
+
+@keyframes plant {
+  0% { translate: 0 -14px; opacity: 0; }
+  60% { translate: 0 0; opacity: 1; rotate: -3deg; }
+  80% { rotate: 2deg; }
+  100% { translate: 0 0; rotate: 0deg; }
+}
+
+.pin-plant > * {
+  animation: plant 220ms ease-out;
+}
+
+.explore .maplibregl-ctrl-attrib {
+  font-size: 11px;
+}
+
+.dark .maplibregl-ctrl-attrib {
+  background: rgb(23 36 71 / 0.92);
+  color: #eef2f5;
+}
+
+.dark .maplibregl-ctrl-attrib a {
+  color: #eef2f5;
+}
+
+@media (width < 48rem) {
+  .explore .maplibregl-ctrl-top-left {
+    top: 8.5rem;
+  }
+}
+
+@media (width >= 48rem) {
+  .explore .maplibregl-ctrl-bottom-left {
+    left: 25.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }

@@ -1,6 +1,10 @@
 "use client";
 
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
@@ -13,6 +17,7 @@ import {
 } from "@/lib/adminApi";
 import { CATEGORIES } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
+import { LinkQueue } from "./LinkQueue";
 import { PlaceEditor } from "./PlaceEditor";
 
 const TOKEN_KEY = "appfood.adminToken";
@@ -78,7 +83,13 @@ function SignIn({ onSignIn }: { onSignIn: (token: string) => void }) {
   );
 }
 
-function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void }) {
+function Workspace({
+  token,
+  onSignOut,
+}: {
+  token: string;
+  onSignOut: () => void;
+}) {
   const client = useQueryClient();
   const [filter, setFilter] = useState<ListFilter>({
     area: "cau-giay",
@@ -88,6 +99,7 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
     offset: 0,
   });
   const [selection, setSelection] = useState<Selection>(null);
+  const [view, setView] = useState<"places" | "links">("places");
   const [version, setVersion] = useState(0);
   const dirty = useRef(false);
   const q = useDebounced(filter.q, 300);
@@ -126,7 +138,8 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
     client.invalidateQueries({ queryKey: ["places"] });
   };
 
-  const update = (change: Partial<ListFilter>) => setFilter((f) => ({ ...f, offset: 0, ...change }));
+  const update = (change: Partial<ListFilter>) =>
+    setFilter((f) => ({ ...f, offset: 0, ...change }));
 
   const error = list.error;
   const total = list.data?.total ?? 0;
@@ -135,29 +148,67 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
     <main className="flex h-dvh flex-col">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-neutral-200 px-4 py-3">
         <h1 className="font-semibold">Nhập liệu quán</h1>
+        <div
+          className="flex gap-1 rounded-full bg-neutral-100 p-1"
+          role="tablist"
+        >
+          {(
+            [
+              ["places", "Quán"],
+              ["links", "Link mạng xã hội"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={view === key}
+              onClick={() => {
+                if (dirty.current && !confirm("Bỏ thay đổi chưa lưu?")) return;
+                dirty.current = false;
+                setSelection(null);
+                setView(key);
+              }}
+              className={`rounded-full px-3 py-1 text-sm ${view === key ? "bg-white shadow" : "text-neutral-500"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {progress.data?.map((p) => (
           <div key={p.area} className="text-xs text-neutral-600">
             <div>
-              {AREA_NAMES[p.area] ?? p.area}: {p.verified}/{TARGET_PER_AREA} đã kiểm tra
+              {AREA_NAMES[p.area] ?? p.area}: {p.verified}/{TARGET_PER_AREA} đã
+              kiểm tra
             </div>
-            <progress className="h-1.5 w-40 accent-orange-600" max={TARGET_PER_AREA} value={p.verified} />
+            <progress
+              className="h-1.5 w-40 accent-orange-600"
+              max={TARGET_PER_AREA}
+              value={p.verified}
+            />
             <div>
               {p.with_hours}/{p.total} có giờ · {p.with_tags} có tag
             </div>
           </div>
         ))}
-        <button onClick={onSignOut} className="ml-auto text-sm text-neutral-500 underline">
+        <button
+          onClick={onSignOut}
+          className="ml-auto text-sm text-neutral-500 underline"
+        >
           Thoát
         </button>
       </header>
 
       {error ? (
         <div className="p-4 text-sm text-red-700">
-          {error instanceof ApiError ? error.message : "Không kết nối được máy chủ."}{" "}
+          {error instanceof ApiError
+            ? error.message
+            : "Không kết nối được máy chủ."}{" "}
           <button className="underline" onClick={onSignOut}>
             Nhập lại token
           </button>
         </div>
+      ) : view === "links" ? (
+        <LinkQueue token={token} />
       ) : (
         <div className="grid min-h-0 flex-1 grid-rows-2 md:grid-cols-[360px_1fr] md:grid-rows-1">
           <section className="flex min-h-0 flex-col border-neutral-200 md:border-r">
@@ -179,7 +230,9 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
                 aria-label="Loại"
                 className={SELECT}
                 value={filter.category}
-                onChange={(e) => update({ category: e.target.value as ListFilter["category"] })}
+                onChange={(e) =>
+                  update({ category: e.target.value as ListFilter["category"] })
+                }
               >
                 <option value="">Quán ăn và cafe</option>
                 {Object.entries(CATEGORIES).map(([key, c]) => (
@@ -224,12 +277,15 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
                   >
                     <span className="block text-sm font-medium">{p.name}</span>
                     <span className="block text-xs text-neutral-500">
-                      {CATEGORIES[p.category].label} · {p.opening_hours ?? "chưa có giờ"}
+                      {CATEGORIES[p.category].label} ·{" "}
+                      {p.opening_hours ?? "chưa có giờ"}
                       {p.tags.length > 0 && ` · ${p.tags.length} tag`}
                       {p.status !== "open" && " · đã đóng"}
                     </span>
                     {p.address && (
-                      <span className="block truncate text-xs text-neutral-400">{p.address}</span>
+                      <span className="block truncate text-xs text-neutral-400">
+                        {p.address}
+                      </span>
                     )}
                   </button>
                 </li>
@@ -238,18 +294,22 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
             <div className="flex items-center justify-between border-t border-neutral-100 px-4 py-2 text-xs">
               <button
                 disabled={filter.offset === 0}
-                onClick={() => setFilter((f) => ({ ...f, offset: f.offset - PAGE_SIZE }))}
+                onClick={() =>
+                  setFilter((f) => ({ ...f, offset: f.offset - PAGE_SIZE }))
+                }
                 className="disabled:opacity-30"
               >
                 ← Trước
               </button>
               <span>
-                {total === 0 ? 0 : filter.offset + 1}–{Math.min(filter.offset + PAGE_SIZE, total)} /{" "}
-                {total}
+                {total === 0 ? 0 : filter.offset + 1}–
+                {Math.min(filter.offset + PAGE_SIZE, total)} / {total}
               </span>
               <button
                 disabled={filter.offset + PAGE_SIZE >= total}
-                onClick={() => setFilter((f) => ({ ...f, offset: f.offset + PAGE_SIZE }))}
+                onClick={() =>
+                  setFilter((f) => ({ ...f, offset: f.offset + PAGE_SIZE }))
+                }
                 className="disabled:opacity-30"
               >
                 Sau →
@@ -268,7 +328,9 @@ function Workspace({ token, onSignOut }: { token: string; onSignOut: () => void 
                   onDirty={onDirty}
                 />
               ) : (
-                <p className="text-sm text-neutral-500">Chọn một quán trong danh sách để kiểm tra.</p>
+                <p className="text-sm text-neutral-500">
+                  Chọn một quán trong danh sách để kiểm tra.
+                </p>
               )}
             </div>
           </section>

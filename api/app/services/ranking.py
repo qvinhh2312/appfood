@@ -5,13 +5,18 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from app.schemas import MentionOut
+from app.services.mentions import sources_for
 from app.tags import CATALOG
 
-# Trọng số mục 14. Chưa có review nên "điểm cùng gu" và "độ phổ biến" chưa tính được:
-# điểm được chia lại trên các thành phần đang có.
+# Trọng số mục 14. Chưa có review nên "điểm cùng gu" chưa tính được, còn "độ phổ biến" tạm lấy
+# từ lượt được nhắc: điểm được chia lại trên các thành phần đang có.
 WEIGHTS = {"match": 0.40, "taste": 0.25, "trust": 0.15, "near": 0.10, "popularity": 0.10}
 
 MANUAL_CONFIDENCE = 1.0
+# Theo số người đăng khác nhau cùng gợi ý; luôn thấp hơn tag nhập tay vì có thể là quảng cáo.
+MENTION_CONFIDENCE = (0.7, 0.8, 0.9)
+POPULAR_SOURCES = 3  # từ ngần này người đăng trong 30 ngày thì điểm phổ biến tối đa
 CUISINE_CONFIDENCE = 0.6
 NAME_CONFIDENCE = 0.5
 
@@ -79,6 +84,18 @@ def tag_confidence(
             found[tag] = CUISINE_CONFIDENCE
     found.update({tag: MANUAL_CONFIDENCE for tag in manual if tag in allowed})
     return found
+
+
+def add_mentions(
+    category: str, tags: dict[str, float], mentions: list[MentionOut]
+) -> dict[str, float]:
+    allowed = {t["key"] for g in CATALOG.get(category, []) for t in g["tags"]}
+    result = dict(tags)
+    for tag in allowed.intersection(p for m in mentions for p in m.purposes):
+        count = sources_for(mentions, [tag])
+        confidence = MENTION_CONFIDENCE[min(count, len(MENTION_CONFIDENCE)) - 1]
+        result[tag] = max(result.get(tag, 0.0), confidence)
+    return result
 
 
 @dataclass

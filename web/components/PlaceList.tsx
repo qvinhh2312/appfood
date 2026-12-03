@@ -4,9 +4,11 @@ import { useEffect, useRef } from "react";
 import { CATEGORIES, type Place } from "@/lib/api";
 import { formatDistance } from "@/lib/geo";
 import { useTags } from "@/lib/useTags";
+import { Mentions } from "./Mentions";
 
 function status(place: Place) {
-  if (place.is_open === null) return { text: "Chưa rõ giờ mở cửa", style: "text-neutral-500" };
+  if (place.is_open === null)
+    return { text: "Chưa rõ giờ mở cửa", style: "text-neutral-500" };
   return place.is_open
     ? { text: "Đang mở", style: "font-medium text-green-700" }
     : { text: "Đã đóng cửa", style: "font-medium text-red-700" };
@@ -60,18 +62,31 @@ export function PlaceList({ places, selectedId, onSelect }: Props) {
                 {" · "}
                 <span className={open.style}>{open.text}</span>
               </span>
-              {p.address && <span className="block text-xs text-neutral-500">{p.address}</span>}
+              {p.address && (
+                <span className="block text-xs text-neutral-500">
+                  {p.address}
+                </span>
+              )}
               {active && (
                 <span className="mt-1 block text-xs text-neutral-500">
                   {p.tags.length > 0 && (
-                    <span className="block text-neutral-700">{tagLabels(p).join(" · ")}</span>
+                    <span className="block text-neutral-700">
+                      {tagLabels(p).join(" · ")}
+                    </span>
                   )}
-                  {p.opening_hours && <span className="block">Giờ mở cửa: {p.opening_hours}</span>}
+                  {p.opening_hours && (
+                    <span className="block">Giờ mở cửa: {p.opening_hours}</span>
+                  )}
                   Nguồn: {p.source === "osm" ? "OpenStreetMap" : p.source} ·{" "}
                   {updatedAgo(p.data_updated_at)}
                 </span>
               )}
             </button>
+            {p.mentions.length > 0 && (
+              <div className={`px-4 pb-2 ${active ? "bg-orange-50" : ""}`}>
+                <Mentions place={p} />
+              </div>
+            )}
           </li>
         );
       })}

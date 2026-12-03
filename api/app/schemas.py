@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -14,6 +14,19 @@ class Category(StrEnum):
     fuel = "fuel"
     pharmacy = "pharmacy"
     convenience = "convenience"
+
+
+Platform = Literal["tiktok", "facebook"]
+
+
+class MentionOut(BaseModel):
+    """Một bài đăng đã duyệt có gợi ý quán này."""
+
+    platform: Platform
+    url: str
+    author: str | None
+    purposes: list[str]  # khoá trong GET /tags
+    posted_at: datetime
 
 
 class PlaceOut(BaseModel):
@@ -31,6 +44,8 @@ class PlaceOut(BaseModel):
     trust_score: float | None
     source: str
     data_updated_at: datetime
+    mentions: list[MentionOut] = []
+    recent_sources: int = 0  # số người đăng khác nhau trong 30 ngày
 
 
 class SearchResult(BaseModel):
@@ -114,6 +129,7 @@ class Criteria(BaseModel):
     open_now: bool = False  # chỉ quán chắc chắn mở vào giờ đến
     # Giờ dự kiến đến (giờ Việt Nam); trống nghĩa là bây giờ.
     arrive_at: Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")] | None = None
+    arrive_date: date | None = None  # trống nghĩa là lần "arrive_at" sắp tới
     name_query: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None = (
         None
     )
@@ -130,12 +146,33 @@ class Criteria(BaseModel):
         return self
 
 
+Option = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class Question(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=160)]
+    options: list[Option] = Field(min_length=2, max_length=8)
+    multi: bool = False  # được chọn nhiều đáp án
+
+
+class Questions(BaseModel):
+    """Câu hỏi làm rõ, hiện thành các nút chọn trong khung chat."""
+
+    questions: list[Question] = Field(min_length=1, max_length=6)
+
+
+class Recommended(BaseModel):
+    label: str
+    sources: int  # số người đăng khác nhau gợi ý quán cho tiêu chí này
+
+
 class Match(BaseModel):
     place: PlaceOut
     score: float
     matched: list[str]
     missing: list[str]
     guessed: list[str]  # tiêu chí khớp nhờ suy đoán từ tên hoặc dữ liệu OSM
+    recommended: list[Recommended] = []  # tiêu chí khớp nhờ bài đăng gợi ý
 
 
 class RankedResult(BaseModel):
@@ -156,3 +193,65 @@ class ChatRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     area: Area
     criteria: Criteria | None = None  # trạng thái bảng tick hiện tại
+
+
+LinkUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+Caption = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+LinkStatus = Literal["pending", "approved", "rejected"]
+
+
+class LinkSubmit(BaseModel):
+    url: LinkUrl
+
+
+class MentionInput(BaseModel):
+    place_id: uuid.UUID
+    purposes: TagList
+
+
+class LinkReview(BaseModel):
+    status: Literal["approved", "rejected"]
+    caption: Caption | None = None
+    mentions: list[MentionInput] = Field(default_factory=list, max_length=20)
+
+
+class LinkMention(MentionInput):
+    place_name: str
+    category: Category
+
+
+class LinkOut(BaseModel):
+    id: uuid.UUID
+    platform: Platform
+    url: str
+    author: str | None
+    caption: str | None
+    posted_at: datetime | None
+    status: LinkStatus
+    submitted_by: str
+    created_at: datetime
+    mentions: list[LinkMention] = []
+
+
+class LinkList(BaseModel):
+    links: list[LinkOut]
+    total: int
+
+
+class AnalyzeRequest(BaseModel):
+    caption: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=4000)]
+
+
+class Candidate(BaseModel):
+    id: uuid.UUID
+    name: str
+    category: Category
+    address: str | None
+
+
+class Suggested(BaseModel):
+    name: str
+    area: str | None
+    category: Category
+    purposes: list[str]
+    candidates: list[Candidate]

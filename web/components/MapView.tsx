@@ -5,13 +5,15 @@ import {
   LngLatBounds,
   Map as MapLibre,
   Marker,
+  Popup,
   setWorkerUrl,
   type GeoJSONSource,
   type MapGeoJSONFeature,
 } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { CATEGORIES, type Place } from "@/lib/api";
-import { circleRing, type Area, type LatLng } from "@/lib/geo";
+import { circleRing, formatDistance, type Area, type LatLng } from "@/lib/geo";
+import { matchText, type Suggestion } from "@/lib/suggestions";
 
 const STYLE =
   process.env.NEXT_PUBLIC_MAP_STYLE || "https://tiles.openfreemap.org/styles/liberty";
@@ -54,9 +56,60 @@ function placeData(places: Place[]) {
   };
 }
 
+/** Ghim gợi ý: số thứ tự và tên quán. Dựng bằng DOM, tên quán chỉ gán qua textContent. */
+function pinElement({ rank, match }: Suggestion, active: boolean, onClick: () => void) {
+  const element = document.createElement("button");
+  element.type = "button";
+  const look = active
+    ? "z-10 border-yellow-400 bg-neutral-900 text-white"
+    : "border-white bg-white text-neutral-900";
+  element.className = `flex max-w-44 items-center gap-1.5 rounded-full border-2 py-0.5 pr-2.5 pl-0.5 text-xs font-medium shadow-lg ${look}`;
+  const number = document.createElement("span");
+  number.className =
+    "flex size-5 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white";
+  number.textContent = String(rank);
+  const name = document.createElement("span");
+  name.className = "truncate";
+  name.textContent = match.place.name;
+  // Ghim sát nhau thì tên che nhau: chỉ 3 hạng đầu và quán đang chọn hiện tên.
+  const named = active || rank <= 3;
+  if (!named) element.classList.replace("pr-2.5", "pr-0.5");
+  element.title = match.place.name;
+  element.append(number, ...(named ? [name] : []));
+  element.addEventListener("click", (event) => {
+    event.stopPropagation();
+    onClick();
+  });
+  return element;
+}
+
+function popupElement({ match }: Suggestion) {
+  const { place } = match;
+  const box = document.createElement("div");
+  box.className = "space-y-0.5 text-xs text-neutral-900";
+  const lines = [
+    place.name,
+    [formatDistance(place.distance_m ?? 0), matchText(match)].filter(Boolean).join(" · "),
+    match.matched.join(", "),
+    place.recent_sources ? `${place.recent_sources} nguồn nhắc tới trong 30 ngày` : "",
+    "Chưa có điểm đánh giá",
+  ];
+  lines.filter(Boolean).forEach((text, index) => {
+    const line = document.createElement("p");
+    if (index === 0) line.className = "text-sm font-semibold";
+    line.textContent = text;
+    box.append(line);
+  });
+  return box;
+}
+
 type Props = {
   area: Area;
   places: Place[];
+  /** Quán trợ lý gợi ý; khung nhìn tự phóng tới khi danh sách đổi. */
+  pins: Suggestion[];
+  /** Phần bản đồ bị danh sách bên phải che (px). */
+  rightInset: number;
   selected: Place | null;
   /** Tăng lên khi cần đưa khung nhìn về vừa vòng tròn. */
   fitKey: number;
@@ -212,7 +265,7 @@ export default function MapView(props: Props) {
     };
   }, []);
 
-  const { area, places, selected, fitKey, placing } = props;
+  const { area, places, pins, selected, fitKey, placing } = props;
 
   useEffect(() => {
     marker.current?.setLngLat([area.lng, area.lat]);
@@ -231,15 +284,73 @@ export default function MapView(props: Props) {
     if (!ready || !map.current) return;
     map.current
       .getSource<GeoJSONSource>("selected")!
-      .setData(placeData(selected ? [selected] : []));
+      .setData(
+        placeData(
+          selected && !latest.current.pins.some((p) => p.match.place.id === selected.id)
+            ? [selected]
+            : [],
+        ),
+      );
     if (selected) {
       map.current.easeTo({
         center: [selected.lng, selected.lat],
         zoom: Math.max(map.current.getZoom(), 16),
-        padding: { top: 0, left: 0, right: 0, bottom: latest.current.bottomInset },
+        padding: {
+          top: 0,
+          left: 0,
+          right: latest.current.rightInset,
+          bottom: latest.current.bottomInset,
+        },
       });
     }
   }, [selected, ready]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    const markers = pins.map((pin) => {
+      const { place } = pin.match;
+      const element = pinElement(pin, place.id === selected?.id, () =>
+        latest.current.onSelect(place.id),
+      );
+      return new Marker({ element, anchor: "bottom" })
+        .setLngLat([place.lng, place.lat])
+        .addTo(instance);
+    });
+    const chosen = pins.find((p) => p.match.place.id === selected?.id);
+    const popup =
+      chosen &&
+      new Popup({ offset: 32, closeButton: false, closeOnClick: false, focusAfterOpen: false })
+        .setLngLat([chosen.match.place.lng, chosen.match.place.lat])
+        .setDOMContent(popupElement(chosen))
+        .addTo(instance);
+    return () => {
+      markers.forEach((m) => m.remove());
+      popup?.remove();
+    };
+  }, [pins, selected]);
+
+  // Chỉ phóng tới khi bộ gợi ý đổi, không phóng lại mỗi lần chọn một quán.
+  const pinKey = pins.map((p) => p.match.place.id).join();
+  useEffect(() => {
+    const instance = map.current;
+    const { pins, bottomInset, rightInset } = latest.current;
+    if (!instance || !pins.length) return;
+    const bounds = new LngLatBounds();
+    pins.forEach((p) => bounds.extend([p.match.place.lng, p.match.place.lat]));
+    const mobile = window.innerWidth < 768;
+    instance.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    instance.fitBounds(bounds, {
+      padding: {
+        top: mobile ? 150 : 90,
+        left: 70,
+        right: rightInset + 70,
+        bottom: bottomInset + 40,
+      },
+      maxZoom: 17,
+      duration: 800,
+    });
+  }, [pinKey]);
 
   useEffect(() => {
     if (!map.current) return;

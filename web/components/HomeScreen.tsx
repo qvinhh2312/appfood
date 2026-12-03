@@ -2,8 +2,14 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CATEGORIES, reverseGeocode, searchPlaces, type Category, type Place } from "@/lib/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CATEGORIES,
+  reverseGeocode,
+  searchPlaces,
+  type Category,
+  type Place,
+} from "@/lib/api";
 import {
   DEFAULT_RADIUS,
   formatDistance,
@@ -13,12 +19,17 @@ import {
   type Area,
   type LatLng,
 } from "@/lib/geo";
+import type { RankedResult } from "@/lib/chatApi";
 import { addArea, loadAreas, storeAreas, type SavedArea } from "@/lib/history";
+import { toSuggestions } from "@/lib/suggestions";
 import { useDebounced } from "@/lib/useDebounced";
 import { BottomSheet, type Snap } from "./BottomSheet";
 import { ChatPanel } from "./chat/ChatPanel";
 import { PlaceList } from "./PlaceList";
 import { SearchBar } from "./SearchBar";
+import { SubmitLink } from "./SubmitLink";
+import { SuggestionPanel } from "./SuggestionPanel";
+import { Trending } from "./Trending";
 
 const MapView = dynamic(() => import("./MapView"), { ssr: false });
 
@@ -28,6 +39,10 @@ const SEARCH_DELAY_MS = 300;
 // Chỉ ghi lịch sử khi vùng đứng yên, để kéo thanh trượt không sinh hàng loạt dòng.
 const HISTORY_DELAY_MS = 3000;
 const FEW_PLACES = 5;
+const PANEL_WIDTH = 340;
+// Đủ chỗ cho cột chat, danh sách bên phải và bản đồ ở giữa. Khớp lớp min-[1100px] trong thẻ quán.
+const WIDE_PX = 1100;
+const NONE: never[] = [];
 
 export function HomeScreen() {
   const [area, setArea] = useState<Area>(START);
@@ -41,6 +56,9 @@ export function HomeScreen() {
   const [history, setHistory] = useState<SavedArea[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [bottomInset, setBottomInset] = useState(0);
+  const [results, setResults] = useState<RankedResult[]>([]);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [wide, setWide] = useState(false);
   // Chỉ lưu vùng do người dùng chủ động chọn, không lưu vùng mặc định lúc mở app.
   const touched = useRef(false);
 
@@ -48,7 +66,8 @@ export function HomeScreen() {
 
   const result = useQuery({
     queryKey: ["places", settled, categories, openNow],
-    queryFn: ({ signal }) => searchPlaces(settled, { categories, openNow }, signal),
+    queryFn: ({ signal }) =>
+      searchPlaces(settled, { categories, openNow }, signal),
     placeholderData: keepPreviousData,
   });
   const places = result.data?.places ?? [];
@@ -58,7 +77,8 @@ export function HomeScreen() {
     queryFn: ({ signal }) => reverseGeocode(settled, signal),
     staleTime: Infinity,
   });
-  const areaLabel = address.data?.address ?? `${area.lat.toFixed(4)}, ${area.lng.toFixed(4)}`;
+  const areaLabel =
+    address.data?.address ?? `${area.lat.toFixed(4)}, ${area.lng.toFixed(4)}`;
 
   const updateHistory = useCallback((next: SavedArea[]) => {
     setHistory(next);
@@ -70,7 +90,9 @@ export function HomeScreen() {
   useEffect(() => {
     if (!touched.current || address.isPending) return;
     const timer = setTimeout(() => {
-      const label = address.data?.address ?? `${settled.lat.toFixed(4)}, ${settled.lng.toFixed(4)}`;
+      const label =
+        address.data?.address ??
+        `${settled.lat.toFixed(4)}, ${settled.lng.toFixed(4)}`;
       updateHistory(addArea(loadAreas(), settled, label, Date.now()));
     }, HISTORY_DELAY_MS);
     return () => clearTimeout(timer);
@@ -78,6 +100,7 @@ export function HomeScreen() {
 
   useEffect(() => {
     const measure = () => {
+      setWide(window.innerWidth >= WIDE_PX);
       if (window.innerWidth >= 768) return setBottomInset(0);
       setBottomInset(snap === "collapsed" ? 160 : window.innerHeight * 0.5);
     };
@@ -90,6 +113,7 @@ export function HomeScreen() {
     touched.current = true;
     setSelected(null);
     setNotice(null);
+    setResults([]); // gợi ý cũ thuộc vùng cũ
     setArea((current) => ({ ...current, ...next }));
     if (fit) setFitKey((k) => k + 1);
   }, []);
@@ -118,7 +142,10 @@ export function HomeScreen() {
           setFitKey((k) => k + 1);
         },
         () => {
-          if (!silent) setNotice("Không lấy được vị trí. Hãy cho phép định vị hoặc tự ghim.");
+          if (!silent)
+            setNotice(
+              "Không lấy được vị trí. Hãy cho phép định vị hoặc tự ghim.",
+            );
         },
         { enableHighAccuracy: true, timeout: 10_000 },
       );
@@ -128,31 +155,60 @@ export function HomeScreen() {
 
   useEffect(() => locate(true), [locate]);
 
+  const suggestions = useMemo(() => toSuggestions(results), [results]);
+  const assistant = tab === "chat";
+
+  const showResults = useCallback((next: RankedResult[]) => {
+    setResults(next);
+    setSelected(null);
+    setPanelOpen(true);
+    if (next.some((r) => r.matches.length)) setSnap("half"); // để lộ bản đồ trên điện thoại
+  }, []);
+
+  const pick = (place: Place) => {
+    setSelected(place);
+    setPanelOpen(true);
+    setSnap("half");
+  };
+
   const select = (id: string) => {
+    if (assistant) {
+      const suggested = suggestions.find((s) => s.match.place.id === id);
+      if (suggested) pick(suggested.match.place);
+      return;
+    }
     setSelected(places.find((p) => p.id === id) ?? null);
-    setTab("list");
     setSnap("half");
   };
 
   const toggle = (category: Category) => {
     setSelected(null);
     setCategories((list) =>
-      list.includes(category) ? list.filter((c) => c !== category) : [...list, category],
+      list.includes(category)
+        ? list.filter((c) => c !== category)
+        : [...list, category],
     );
   };
 
   // Quán chọn từ ô tìm kiếm có thể nằm ngoài vùng hiện tại, nên vẫn phải có trong danh sách.
   const shown =
-    selected && !places.some((p) => p.id === selected.id) ? [selected, ...places] : places;
+    selected && !places.some((p) => p.id === selected.id)
+      ? [selected, ...places]
+      : places;
   const total = result.data?.total ?? 0;
-  const few = result.isSuccess && !result.isPlaceholderData && total < FEW_PLACES;
+  const panel = assistant && wide && panelOpen && suggestions.length > 0;
+  const few =
+    result.isSuccess && !result.isPlaceholderData && total < FEW_PLACES;
 
   return (
     <main className="relative h-dvh w-full overflow-hidden">
       <div className="absolute inset-0 md:left-[400px]">
         <MapView
           area={area}
-          places={shown}
+          // Ở tab trợ lý, bản đồ chỉ hiện quán được gợi ý.
+          places={assistant ? NONE : shown}
+          pins={assistant ? suggestions : NONE}
+          rightInset={panel ? PANEL_WIDTH : 0}
           selected={selected}
           fitKey={fitKey}
           bottomInset={bottomInset}
@@ -162,6 +218,23 @@ export function HomeScreen() {
         />
       </div>
 
+      {panel && (
+        <div className="absolute top-3 right-3 bottom-8 z-10" style={{ width: PANEL_WIDTH }}>
+          <SuggestionPanel
+            results={results}
+            suggestions={suggestions}
+            selectedId={selected?.id ?? null}
+            onSelect={pick}
+            onClose={() => setPanelOpen(false)}
+          />
+        </div>
+      )}
+      {assistant && wide && !panelOpen && suggestions.length > 0 && (
+        <div className="absolute top-3 right-3 z-10">
+          <MapButton onClick={() => setPanelOpen(true)}>Hiện danh sách gợi ý</MapButton>
+        </div>
+      )}
+
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col md:right-auto md:w-[400px] md:border-r md:border-neutral-200 md:bg-white">
         <div className="pointer-events-auto relative z-20 space-y-2 p-3 pb-0">
           <SearchBar
@@ -169,7 +242,9 @@ export function HomeScreen() {
             areaLabel={areaLabel}
             history={history}
             onHistoryChange={updateHistory}
-            onOpenArea={(a) => moveTo({ lat: a.lat, lng: a.lng, radius: a.radius }, true)}
+            onOpenArea={(a) =>
+              moveTo({ lat: a.lat, lng: a.lng, radius: a.radius }, true)
+            }
             onGoTo={(at) => moveTo(at, true)}
             onPickPlace={(p) => {
               setSelected(p);
@@ -178,7 +253,11 @@ export function HomeScreen() {
           />
           <div className="no-scrollbar flex gap-2 overflow-x-auto pb-2">
             {(Object.keys(CATEGORIES) as Category[]).map((c) => (
-              <Chip key={c} active={categories.includes(c)} onClick={() => toggle(c)}>
+              <Chip
+                key={c}
+                active={categories.includes(c)}
+                onClick={() => toggle(c)}
+              >
                 {CATEGORIES[c].label}
               </Chip>
             ))}
@@ -216,7 +295,10 @@ export function HomeScreen() {
             onSnap={setSnap}
             header={
               <>
-                <div className="mb-2 flex gap-1 rounded-full bg-neutral-100 p-1" role="tablist">
+                <div
+                  className="mb-2 flex gap-1 rounded-full bg-neutral-100 p-1"
+                  role="tablist"
+                >
                   {(
                     [
                       ["list", "Danh sách"],
@@ -229,6 +311,7 @@ export function HomeScreen() {
                       aria-selected={tab === key}
                       onClick={() => {
                         setTab(key);
+                        setSelected(null);
                         setSnap(key === "chat" ? "full" : "half");
                       }}
                       className={`flex-1 rounded-full py-1 text-sm font-medium ${tab === key ? "bg-white shadow" : "text-neutral-500"}`}
@@ -239,33 +322,35 @@ export function HomeScreen() {
                 </div>
                 <div className={tab === "list" ? "" : "hidden"}>
                   <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={MIN_RADIUS}
-                    max={MAX_RADIUS}
-                    step={100}
-                    value={area.radius}
-                    onChange={(e) => moveTo({ radius: Number(e.target.value) }, false)}
-                    onPointerUp={() => setFitKey((k) => k + 1)}
-                    onKeyUp={() => setFitKey((k) => k + 1)}
-                    aria-label="Bán kính tìm kiếm"
-                    className="min-w-0 flex-1 accent-orange-600"
-                  />
-                  <output className="w-14 text-right text-sm font-medium">
-                    {formatDistance(area.radius)}
-                  </output>
-                </div>
-                <div className="no-scrollbar mt-1 flex gap-1.5 overflow-x-auto">
-                  {QUICK_RADII.map((r) => (
-                    <Chip
-                      key={r}
-                      active={area.radius === r}
-                      onClick={() => moveTo({ radius: r }, true)}
-                    >
-                      {formatDistance(r)}
-                    </Chip>
-                  ))}
-                </div>
+                    <input
+                      type="range"
+                      min={MIN_RADIUS}
+                      max={MAX_RADIUS}
+                      step={100}
+                      value={area.radius}
+                      onChange={(e) =>
+                        moveTo({ radius: Number(e.target.value) }, false)
+                      }
+                      onPointerUp={() => setFitKey((k) => k + 1)}
+                      onKeyUp={() => setFitKey((k) => k + 1)}
+                      aria-label="Bán kính tìm kiếm"
+                      className="min-w-0 flex-1 accent-orange-600"
+                    />
+                    <output className="w-14 text-right text-sm font-medium">
+                      {formatDistance(area.radius)}
+                    </output>
+                  </div>
+                  <div className="no-scrollbar mt-1 flex gap-1.5 overflow-x-auto">
+                    {QUICK_RADII.map((r) => (
+                      <Chip
+                        key={r}
+                        active={area.radius === r}
+                        onClick={() => moveTo({ radius: r }, true)}
+                      >
+                        {formatDistance(r)}
+                      </Chip>
+                    ))}
+                  </div>
                 </div>
               </>
             }
@@ -274,18 +359,24 @@ export function HomeScreen() {
             <div className={tab === "chat" ? "h-full" : "hidden"}>
               <ChatPanel
                 area={area}
-                onPick={(p) => {
-                  setSelected(p);
-                  setSnap("half");
-                }}
+                selectedId={selected?.id ?? null}
+                onPick={pick}
+                onResults={showResults}
               />
             </div>
             <div className={tab === "list" ? "" : "hidden"}>
-              {notice && <p className="bg-amber-50 px-4 py-2 text-sm text-amber-900">{notice}</p>}
+              {notice && (
+                <p className="bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                  {notice}
+                </p>
+              )}
               {result.isError ? (
                 <div className="px-4 py-3 text-sm text-red-700">
                   Không tải được danh sách quán.{" "}
-                  <button className="underline" onClick={() => result.refetch()}>
+                  <button
+                    className="underline"
+                    onClick={() => result.refetch()}
+                  >
                     Thử lại
                   </button>
                 </div>
@@ -293,9 +384,20 @@ export function HomeScreen() {
                 <p className="px-4 py-3 text-sm text-neutral-500">Đang tìm…</p>
               ) : (
                 <>
-                  <p className="px-4 py-2 text-xs text-neutral-500" aria-live="polite">
+                  <Trending
+                    area={settled}
+                    onPick={(p) => {
+                      setSelected(p);
+                      setSnap("half");
+                    }}
+                  />
+                  <p
+                    className="px-4 py-2 text-xs text-neutral-500"
+                    aria-live="polite"
+                  >
                     {total} địa điểm trong vùng
-                    {total > places.length && `, hiện ${places.length} nơi gần nhất`}
+                    {total > places.length &&
+                      `, hiện ${places.length} nơi gần nhất`}
                     {openNow &&
                       result.data.unknown_hours > 0 &&
                       `. ${result.data.unknown_hours} nơi bị ẩn vì chưa rõ giờ mở cửa`}
@@ -307,7 +409,10 @@ export function HomeScreen() {
                         <button
                           className="font-medium underline"
                           onClick={() =>
-                            moveTo({ radius: Math.min(area.radius * 2, MAX_RADIUS) }, true)
+                            moveTo(
+                              { radius: Math.min(area.radius * 2, MAX_RADIUS) },
+                              true,
+                            )
                           }
                         >
                           Mở rộng bán kính
@@ -315,7 +420,12 @@ export function HomeScreen() {
                       )}
                     </div>
                   )}
-                  <PlaceList places={shown} selectedId={selected?.id ?? null} onSelect={select} />
+                  <PlaceList
+                    places={shown}
+                    selectedId={selected?.id ?? null}
+                    onSelect={select}
+                  />
+                  <SubmitLink />
                   <p className="px-4 py-4 text-center text-xs text-neutral-400">
                     Dữ liệu địa điểm ©{" "}
                     <a
@@ -338,7 +448,11 @@ export function HomeScreen() {
   );
 }
 
-type ButtonProps = { active?: boolean; onClick: () => void; children: React.ReactNode };
+type ButtonProps = {
+  active?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+};
 
 function Chip({ active, onClick, children }: ButtonProps) {
   return (

@@ -253,7 +253,9 @@ Chat để hiểu ý định, tick để chốt tiêu chí chính xác. Chat m�
 
 Với lịch trình nhiều điểm (16h đến 22h), bảng tick hiện từng chặng: chặng ăn một bộ tiêu chí, chặng cafe một bộ tiêu chí, cộng các tiêu chí chung (số người, tổng ngân sách, phương tiện).
 
-Về kỹ thuật, agent trả bảng tick dưới dạng JSON có schema cố định (tool `build_criteria_form`), frontend vẽ thành checkbox; kết quả tick gửi lại là JSON có cấu trúc nên bước tìm kiếm không phụ thuộc vào LLM đoán ý.
+**Thay đổi ngày 03/12 (mục 18):** trợ lý hỏi vài câu sát nhu cầu thay cho việc bung cả bảng tick; bảng tick chỉ mở khi người dùng muốn tự chọn.
+
+Thiết kế cũ: agent trả bảng tick dưới dạng JSON có schema cố định (tool `build_criteria_form`), frontend vẽ thành checkbox; kết quả tick gửi lại là JSON có cấu trúc nên bước tìm kiếm không phụ thuộc vào LLM đoán ý.
 
 ## 13. Danh mục ưu tiên và bộ tiêu chí
 
@@ -384,3 +386,44 @@ Mở rộng sau MVP: vẽ vùng tự do (đa giác) thay cho vòng tròn, và v�
 - Agent nhận vùng ghim qua tham số `area` (lat, lng, radius\_m) trong mọi tool tìm kiếm; không để LLM tự đoán toạ độ.
 - Riêng tư: lịch sử khu vực giữ tối đa 50 vùng gần nhất, vùng không ghim tự xoá sau 180 ngày, người dùng xoá được từng dòng hoặc tất cả; trong log chỉ giữ toạ độ làm tròn khoảng 1 km.
 - Phân vào giai đoạn 1 của lộ trình (mục 10), vì đây là màn hình đầu tiên người dùng thấy.
+
+## 18. Trợ lý, bản đồ gợi ý và đánh giá (03/12/2026)
+
+Mục này thay phần bảng tick của mục 12 và cách hiện kết quả của mục 17.
+
+### 18.1 Hội thoại với trợ lý
+
+1. Mở tab Trợ lý, câu đầu tiên là "Chào bạn, bạn cần thông tin gì?".
+2. Nhu cầu còn thiếu thông tin thì trợ lý hỏi 2 đến 4 câu sát đúng nhu cầu đó, mỗi câu có nút đáp án, tối đa 2 lượt hỏi. Không hiện các nhóm tiêu chí không liên quan. Luôn có "Gợi ý luôn".
+3. Hướng hỏi cho quán ăn: món hoặc kiểu món (lẩu Việt, Thái, Trung, Hàn, Nhật), số người, ngân sách, bình dân hay sang trọng, trong nhà hay ngoài trời, ăn nhanh hay la cà, giờ đến so với giờ mở cửa.
+4. Hướng hỏi cho cafe: mục đích, yên tĩnh hay sôi động, không gian đẹp hay đồ uống ngon hay cả hai.
+5. Nhóm tuổi và giới tính chỉ hỏi khi giúp ích, luôn được phép không trả lời.
+6. Kế hoạch trong khung giờ rảnh (ví dụ 15h đến 20h ngày mai: ăn một mình rồi cafe đẹp): hỏi chung một lượt, tìm từng chặng theo giờ đến. Thời gian di chuyển và địa điểm vui chơi làm ở mục 8.
+
+### 18.2 Bản đồ và danh sách gợi ý
+
+- Ở tab Trợ lý, bản đồ chỉ hiện vùng ghim và quán được gợi ý. Mỗi con số trên ghim là thứ hạng, trùng với số trong danh sách.
+- Có kết quả thì bản đồ phóng vào các quán đó. Chọn một quán thì bản đồ nhảy tới và hiện khung thông tin ngay trên ghim: tên, khoảng cách, độ khớp, lượt được nhắc, điểm đánh giá.
+- Màn hình rộng: danh sách gợi ý nằm bên phải, cuộn được. Bấm một quán thì mở chi tiết tại chỗ; "Xem chi tiết" mở trang riêng của quán.
+- Khi có review (18.3): danh sách xếp theo điểm đã lọc review ảo; chi tiết tại chỗ hiện ảnh, số lượt đánh giá và 5 bình luận được đồng tình nhiều nhất; trang chi tiết hiện đầy đủ.
+
+### 18.3 Đánh giá và phản hồi
+
+- Người dùng đã đăng nhập viết đánh giá (sao, nội dung, ảnh), người khác bày tỏ đồng tình hoặc trả lời. Người viết được thông báo khi có phản hồi.
+- Đánh giá được đồng tình nhiều hiện trước. Chống bơm lượt: mỗi tài khoản một lượt, áp dụng các tín hiệu ở mục 15.
+- Cạnh mỗi đánh giá hiện nhóm tuổi và gu (hướng nội, hướng ngoại, thích yên tĩnh hay sôi động) để người đọc tự cân nhắc.
+- Điều chỉnh so với mục 14: chỉ hiện nhóm tuổi và gu khi người viết tự bật; không bao giờ hiện với người dưới 18 tuổi; không hiện tuổi chính xác hay giới tính.
+
+### 18.4 Thứ tự làm
+
+| Bước | Nội dung | Phụ thuộc | Trạng thái |
+| --- | --- | --- | --- |
+| A | Hội thoại hỏi đúng nhu cầu, hiểu ngày đến | | Đã làm |
+| B | Ghim đánh số, phóng bản đồ, danh sách bên phải, trang chi tiết quán (dữ liệu hiện có) | A | Đã làm |
+| C | Tài khoản, đăng nhập, giới hạn tuổi | Chọn cách đăng nhập | Chưa |
+| D | Đánh giá, ảnh, đồng tình, trả lời, thông báo, hồ sơ gu | C, nơi lưu ảnh | Chưa |
+| E | Điểm đánh giá, lọc review ảo, xếp hạng theo người cùng gu | D | Chưa |
+| F | Lịch trình có thời gian di chuyển, địa điểm vui chơi | Dữ liệu vui chơi, định tuyến | Chưa |
+
+Cho tới khi xong bước E, app không gọi quán nào là "được đánh giá cao"; giao diện ghi "Chưa có điểm đánh giá".
+

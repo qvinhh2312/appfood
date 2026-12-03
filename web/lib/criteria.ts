@@ -6,6 +6,7 @@ export type Criteria = {
   excluded: string[];
   open_now: boolean;
   arrive_at?: string | null;
+  arrive_date?: string | null;
   name_query?: string | null;
   radius_m?: number | null;
 };

@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import admin, chat, geocode, places, search
+from app.routers import admin, chat, geocode, links, places, search
 from app.tags import CATALOG
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -18,7 +18,7 @@ app = FastAPI(title="appfood API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -52,6 +52,8 @@ app.include_router(geocode.router)
 app.include_router(admin.router)
 app.include_router(search.router)
 app.include_router(chat.router)
+app.include_router(links.router)
+app.include_router(links.admin)
 
 
 @app.get("/tags")

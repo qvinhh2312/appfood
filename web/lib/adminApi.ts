@@ -1,5 +1,6 @@
 import { API, type Category, type Place } from "./api";
 import type { LatLng } from "./geo";
+import type { Mention } from "./mentions";
 
 export type Status = "open" | "closed_temp" | "closed_perm";
 export type AdminPlace = Place & {
@@ -42,7 +43,12 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> {
+async function call<T>(
+  token: string,
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
   const response = await fetch(`${API}/admin${path}`, {
     method,
     headers: {
@@ -53,7 +59,10 @@ async function call<T>(token: string, path: string, method = "GET", body?: unkno
   });
   if (!response.ok) {
     const detail = (await response.json().catch(() => null))?.detail;
-    const message = typeof detail === "string" ? detail : `Dữ liệu không hợp lệ (${response.status})`;
+    const message =
+      typeof detail === "string"
+        ? detail
+        : `Dữ liệu không hợp lệ (${response.status})`;
     throw new ApiError(response.status, message);
   }
   return response.json();
@@ -68,13 +77,72 @@ export function listPlaces(token: string, filter: ListFilter) {
   if (filter.area) params.set("area", filter.area);
   if (filter.category) params.set("category", filter.category);
   if (filter.q) params.set("q", filter.q);
-  return call<{ places: AdminPlace[]; total: number }>(token, `/places?${params}`);
+  return call<{ places: AdminPlace[]; total: number }>(
+    token,
+    `/places?${params}`,
+  );
 }
 
-export const getProgress = (token: string) => call<Progress[]>(token, "/progress");
+export const getProgress = (token: string) =>
+  call<Progress[]>(token, "/progress");
 
 export function savePlace(token: string, id: string | null, input: PlaceInput) {
   return id
     ? call<AdminPlace>(token, `/places/${id}`, "PATCH", input)
     : call<AdminPlace>(token, "/places", "POST", input);
 }
+
+export type LinkStatus = "pending" | "approved" | "rejected";
+export type LinkMention = {
+  place_id: string;
+  place_name: string;
+  category: Category;
+  purposes: string[];
+};
+export type SocialLink = {
+  id: string;
+  platform: Mention["platform"];
+  url: string;
+  author: string | null;
+  caption: string | null;
+  posted_at: string | null;
+  status: LinkStatus;
+  submitted_by: "admin" | "public";
+  created_at: string;
+  mentions: LinkMention[];
+};
+export type Candidate = {
+  id: string;
+  name: string;
+  category: Category;
+  address: string | null;
+};
+export type Suggested = {
+  name: string;
+  area: string | null;
+  category: Category;
+  purposes: string[];
+  candidates: Candidate[];
+};
+
+export const listLinks = (token: string, status: LinkStatus) =>
+  call<{ links: SocialLink[]; total: number }>(
+    token,
+    `/links?status=${status}&limit=100`,
+  );
+
+export const addLink = (token: string, url: string) =>
+  call<SocialLink>(token, "/links", "POST", { url });
+
+export const analyzeLink = (token: string, id: string, caption: string) =>
+  call<Suggested[]>(token, `/links/${id}/analyze`, "POST", { caption });
+
+export const reviewLink = (
+  token: string,
+  id: string,
+  body: {
+    status: "approved" | "rejected";
+    caption: string;
+    mentions: { place_id: string; purposes: string[] }[];
+  },
+) => call<SocialLink>(token, `/links/${id}`, "PUT", body);

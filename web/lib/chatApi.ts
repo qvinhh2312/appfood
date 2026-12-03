@@ -1,6 +1,7 @@
 import { API, type Place } from "./api";
 import type { Criteria } from "./criteria";
 import type { Area } from "./geo";
+import type { Question } from "./questions";
 import { parseSse } from "./sse";
 
 export type Match = {
@@ -9,6 +10,7 @@ export type Match = {
   matched: string[];
   missing: string[];
   guessed: string[];
+  recommended: { label: string; sources: number }[];
 };
 export type RankedResult = {
   criteria: Criteria;
@@ -20,7 +22,7 @@ export type RankedResult = {
 export type ChatEvent =
   | { type: "conversation"; id: string }
   | { type: "text"; text: string }
-  | { type: "form"; criteria: Criteria }
+  | { type: "questions"; questions: Question[] }
   | { type: "places"; result: RankedResult }
   | { type: "error"; message: string }
   | { type: "done" };

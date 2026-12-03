@@ -2,6 +2,7 @@
 
 import { cycle, emptyCriteria, levelOf, type Criteria, type Level } from "@/lib/criteria";
 import { formatDistance } from "@/lib/geo";
+import { arrivalText } from "@/lib/suggestions";
 import { useTags } from "@/lib/useTags";
 
 const STYLE: Record<Level, string> = {
@@ -89,6 +90,15 @@ export function CriteriaForm({ criteria, busy, onChange, onSearch }: Props) {
         />
         <span className="text-xs text-neutral-500">(trống = bây giờ)</span>
       </label>
+      {criteria.arrive_date && (
+        <button
+          type="button"
+          className="mt-1 block text-xs underline"
+          onClick={() => onChange({ ...criteria, arrive_date: null })}
+        >
+          Tìm cho {arrivalText(null, criteria.arrive_date)} (bỏ)
+        </button>
+      )}
       <label className="mt-2 flex items-center gap-2 text-sm">
         <input
           type="checkbox"

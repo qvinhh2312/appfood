@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     chat_effort: str = "low"
     chat_daily_limit: int = 30  # tin nhắn mỗi người mỗi ngày (mục 16)
     chat_daily_limit_total: int = 1000  # trần toàn hệ thống để chặn chi phí tăng vọt
+    link_daily_limit: int = 10  # link mỗi người gửi mỗi ngày
+    link_daily_limit_total: int = 500
     redis_url: str = "redis://127.0.0.1:56379/0"
     ip_hash_secret: str = ""
 

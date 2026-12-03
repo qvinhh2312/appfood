@@ -1,5 +1,5 @@
-import { HomeScreen } from "@/components/HomeScreen";
+import { ExploreScreen } from "@/components/explore/ExploreScreen";
 
 export default function Page() {
-  return <HomeScreen />;
+  return <ExploreScreen />;
 }

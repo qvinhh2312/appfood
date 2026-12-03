@@ -136,17 +136,19 @@ def test_search_then_answer_uses_real_names(client, claude):
     assert claude.requests[0]["model"] == settings.chat_model
 
 
+QUESTION = {"question": "Bạn đi mấy người?", "options": ["1", "2", "3 đến 5"]}
+
+
 def test_next_turn_replays_history_unchanged(client, claude):
     thinking = {"type": "thinking", "thinking": "", "signature": "chu-ky"}
     claude.replies = [
-        reply(
-            thinking, tool("build_criteria_form", {"category": "cafe", "preferred": ["yen_tinh"]})
-        ),
-        reply(text("Bạn tick thêm rồi bấm Tìm.")),
+        reply(thinking, tool("ask_user", {"questions": [QUESTION]})),
+        reply(text("Bạn chọn giúp mình nhé.")),
         reply(text("Được.")),
     ]
     first = chat(client, claude)
-    assert next(e for e in first if e["type"] == "form")["criteria"]["preferred"] == ["yen_tinh"]
+    asked = next(e for e in first if e["type"] == "questions")["questions"]
+    assert asked == [{**QUESTION, "multi": False}]
     conversation = first[0]["id"]
     before = stored(client, conversation)
 
@@ -231,6 +233,21 @@ def test_criteria_search(client):
     assert missing["matches"][0]["missing"] == ["Cay"]
     assert criteria_search(client, required=["pho"], preferred=["pho"]).status_code == 422
     assert criteria_search(client, arrive_at="25:00").status_code == 422
+    dated = criteria_search(client, arrive_at="07:00", arrive_date="2026-12-04")
+    assert names(dated) == ["Phở Sáng"]
+    assert criteria_search(client, arrive_date="mai").status_code == 422
+
+
+def test_places_without_the_chosen_dish_are_not_suggested(client):
+    pho = fake(6, LAT + 0.0005, amenity="restaurant", name="Phở Sáng", opening_hours="24/7")
+    other = fake(7, LAT + 0.0006, amenity="restaurant", name="Quán Khác", opening_hours="24/7")
+    client.portal.call(save, [pho, other])
+    found = criteria_search(client, preferred=["pho"])
+    assert names(found) == ["Phở Sáng"]
+    assert any("chưa có dữ liệu về món bạn chọn" in note for note in found.json()["notes"])
+    assert "Quán Khác" in names(criteria_search(client))  # không chọn tiêu chí thì giữ đủ
+    # Đã chọn món mà không quán nào có thì không lấy quán khác lấp chỗ.
+    assert names(criteria_search(client, preferred=["lau"])) == []
 
 
 def test_openrouter_client_does_not_forward_anthropic_key(monkeypatch):

@@ -52,6 +52,21 @@ docker build -t appfood-db db
 docker compose up -d --wait
 ```
 
+## Lượt được nhắc từ TikTok và Facebook
+
+Nhu cầu khó kiểm chứng như "cafe ngồi học" được trả lời bằng lời gợi ý có nguồn, không phải bằng
+khẳng định của app. App không cào mạng xã hội:
+
+1. Người dùng gửi link ở cuối danh sách quán, hoặc người quản trị dán link ở `/admin`, tab
+   "Link mạng xã hội".
+2. Người duyệt mở bài, chép caption vào. TikTok oEmbed hiện thường không trả caption.
+3. Bấm "Để trợ lý tìm tên quán": Claude đề xuất quán và tiêu chí, hoặc tìm quán bằng tay.
+4. Duyệt thì quán hiện "Được gợi ý: Ngồi học (N nguồn)" kèm link bài đăng.
+
+Nguồn được đếm theo người đăng. "Đang được nhắc" là bài đăng trong 30 ngày (ngày đăng của video
+TikTok suy từ mã video; link khác tính theo ngày gửi). Lượt gợi ý được tính khi xếp hạng, nhẹ hơn
+tag nhập tay. Mỗi người gửi tối đa 10 link một ngày, không link nào hiện ra khi chưa duyệt.
+
 ## Trợ lý chat
 
 Bảng tick tiêu chí và tìm kiếm chạy được ngay, không cần key. Để bật trò chuyện, thêm vào `.env`
@@ -69,6 +84,10 @@ OPENROUTER_API_KEY=...
 CHAT_MODEL=anthropic/claude-haiku-5.5
 IP_HASH_SECRET=chuỗi-ngẫu-nhiên
 ```
+
+Trợ lý chào, hỏi vài câu sát nhu cầu (nút đáp án), rồi đưa quán lên bản đồ với số thứ hạng; màn
+hình rộng từ 1100 px có thêm danh sách bên phải. Mỗi quán có trang riêng `/places/<mã>`. Thiết kế
+ở mục 18.
 
 Mặc định dùng `claude-haiku-5-5` (đổi bằng `CHAT_MODEL`, `CHAT_EFFORT`). Giới hạn 30 tin nhắn mỗi
 người và 1000 tin toàn hệ thống mỗi ngày, đếm bằng Redis; Redis tắt thì chat từ chối phục vụ.
