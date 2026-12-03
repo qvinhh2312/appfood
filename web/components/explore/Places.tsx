@@ -1,22 +1,12 @@
 "use client";
 
-import { ArrowLeft, ImageOff, Star, X } from "lucide-react";
+import { ArrowLeft, ImageOff, Navigation, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Row } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
+import { PLATFORM } from "@/lib/mentions";
 import { KINDS } from "./kinds";
-
-function Stars({ row }: { row: Row }) {
-  if (row.rating === null) return <span className="text-muted-foreground">Chưa có đánh giá</span>;
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Star aria-hidden className="size-3.5 fill-sign text-sign" />
-      <b className="font-semibold">{row.rating.toFixed(1).replace(".", ",")}</b>
-      <span className="text-muted-foreground">({row.reviews} lượt)</span>
-    </span>
-  );
-}
 
 function Opening({ row }: { row: Row }) {
   if (row.isOpen === null) return <span className="text-muted-foreground">Chưa rõ giờ mở cửa</span>;
@@ -24,32 +14,53 @@ function Opening({ row }: { row: Row }) {
   return <span className="font-medium text-open">Đang mở</span>;
 }
 
+/** Dữ liệu đoán phải ghi là đoán. */
+const matchedText = (row: Row) =>
+  row.matched.map((m) => (row.guessed.includes(m) ? `${m} (đoán)` : m)).join(", ");
+
+export type ListState = "loading" | "error" | "ready";
+
 type ListProps = {
   rows: Row[];
+  state: ListState;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onReset: () => void;
-  /** Điểm đang tìm nằm ngoài vùng có dữ liệu. */
-  outside: boolean;
+  onRetry: () => void;
 };
 
-export function PlaceRows({ rows, selectedId, onSelect, onReset, outside }: ListProps) {
-  if (!rows.length) {
-    return (
-      <div className="space-y-2 px-4 py-2 text-center md:py-8">
-        <p className="font-heading text-xl font-semibold">Chưa thấy quán nào</p>
-        <p className="text-sm text-pretty text-muted-foreground">
-          {outside ? "Mình mới có dữ liệu mẫu ở Cầu Giấy." : "Thử gỡ bớt điều đang lọc hoặc chọn vùng rộng hơn."}
-        </p>
-        <Button className="h-11 px-5" onClick={onReset}>
-          {outside ? "Xem Cầu Giấy" : "Bỏ lọc"}
+const SHOWN = 60;
+
+function Notice({ title, text, action, onAction }: { title: string; text: string; action?: string; onAction?: () => void }) {
+  return (
+    <div className="space-y-2 px-4 py-2 text-center md:py-8">
+      <p className="font-heading text-xl font-semibold">{title}</p>
+      <p className="text-sm text-pretty text-muted-foreground">{text}</p>
+      {action && (
+        <Button className="h-11 px-5" onClick={onAction}>
+          {action}
         </Button>
-      </div>
+      )}
+    </div>
+  );
+}
+
+export function PlaceRows({ rows, state, selectedId, onSelect, onReset, onRetry }: ListProps) {
+  if (state === "loading") return <Notice title="Đang tìm quán…" text="Đợi mình một chút." />;
+  if (state === "error")
+    return <Notice title="Không tải được danh sách" text="Kiểm tra mạng, hoặc máy chủ chưa chạy." action="Thử lại" onAction={onRetry} />;
+  if (!rows.length)
+    return (
+      <Notice
+        title="Chưa thấy quán nào"
+        text="Thử gỡ bớt điều đang lọc. Mình mới có dữ liệu ở Cầu Giấy, Đống Đa và Hoàn Kiếm."
+        action="Bỏ lọc"
+        onAction={onReset}
+      />
     );
-  }
   return (
     <ol>
-      {rows.map((row) => {
+      {rows.slice(0, SHOWN).map((row) => {
         const kind = KINDS[row.kind];
         const Icon = kind.icon;
         return (
@@ -69,29 +80,28 @@ export function PlaceRows({ rows, selectedId, onSelect, onReset, outside }: List
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
                   <span className="font-heading truncate text-xl leading-snug font-semibold">{row.name}</span>
-                  {row.distance !== null && (
-                    <span className="shrink-0 text-sm text-muted-foreground">{formatDistance(row.distance)}</span>
-                  )}
+                  {row.distance !== null && <span className="shrink-0 text-sm text-muted-foreground">{formatDistance(row.distance)}</span>}
                 </span>
-                <span className="block text-sm">
-                  <Stars row={row} />
+                <span className="block truncate text-sm text-muted-foreground">
+                  <span className="sr-only">{kind.label}. </span>
+                  {row.address ?? "Chưa có địa chỉ"}
                 </span>
                 <span className="block truncate text-sm">
-                  <span className="sr-only">{kind.label}. </span>
                   <Opening row={row} />
-                  {row.price && <span className="text-muted-foreground">, {row.price}</span>}
+                  {row.sources > 0 && <span className="text-muted-foreground">, {row.sources} nguồn nhắc tới</span>}
                 </span>
-                {row.matched.length > 0 && (
-                  <span className="mt-1 block text-sm font-medium text-open">Hợp: {row.matched.join(", ")}</span>
-                )}
-                {row.missed.length > 0 && (
-                  <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>
-                )}
+                {row.matched.length > 0 && <span className="mt-1 block text-sm font-medium text-open">Hợp: {matchedText(row)}</span>}
+                {row.missed.length > 0 && <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
               </span>
             </button>
           </li>
         );
       })}
+      {rows.length > SHOWN && (
+        <li className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
+          Danh sách hiện {SHOWN} quán đầu. Chọn bán kính nhỏ hơn hoặc lọc theo loại để thấy sát hơn.
+        </li>
+      )}
     </ol>
   );
 }
@@ -110,33 +120,39 @@ export function PlaceDetailView({ row, back, onClose }: DetailProps) {
         <div className={`enamel min-w-0 flex-1 px-3 py-2 ${kind.plate}`}>
           <h2 className="font-heading text-2xl leading-tight font-bold">{row.name}</h2>
           <p className="flex items-center gap-1.5 text-sm font-medium">
-            <Icon aria-hidden className="size-4" /> {kind.label}, hạng {row.rank} trong danh sách
+            <Icon aria-hidden className="size-4" /> {kind.label}
           </p>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-base">
-          <Stars row={row} />
-        </p>
-        <span className="shrink-0 rounded-[2px] bg-sign px-1.5 py-0.5 text-sm font-semibold text-sign-foreground">Dữ liệu mẫu</span>
-      </div>
-      {row.missed.length > 0 && <p className="text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</p>}
+      <Button asChild className="h-12 w-full gap-2 text-base">
+        <a href={`https://www.google.com/maps/dir/?api=1&destination=${row.lat},${row.lng}`} target="_blank" rel="noopener noreferrer">
+          <Navigation className="size-5" /> Chỉ đường
+        </a>
+      </Button>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Mở cửa</dt>
         <dd>
           <Opening row={row} />
           {row.hours && <span>, {row.hours}</span>}
         </dd>
-        <dt className="text-muted-foreground">Giá</dt>
-        <dd>{row.price ?? "Chưa có"}</dd>
         <dt className="text-muted-foreground">Địa chỉ</dt>
-        <dd>
-          {row.address}, {row.district}
-        </dd>
+        <dd>{row.address ?? "Chưa có địa chỉ"}</dd>
         {row.distance !== null && (
           <>
             <dt className="text-muted-foreground">Cách</dt>
-            <dd>{formatDistance(row.distance)} đường chim bay từ điểm của bạn</dd>
+            <dd>{formatDistance(row.distance)} đường chim bay từ tâm vùng đang tìm</dd>
+          </>
+        )}
+        {row.matched.length > 0 && (
+          <>
+            <dt className="text-muted-foreground">Hợp</dt>
+            <dd className="font-medium text-open">{matchedText(row)}</dd>
+          </>
+        )}
+        {row.missed.length > 0 && (
+          <>
+            <dt className="text-muted-foreground">Chưa thấy</dt>
+            <dd>{row.missed.join(", ")}</dd>
           </>
         )}
       </dl>
@@ -144,19 +160,35 @@ export function PlaceDetailView({ row, back, onClose }: DetailProps) {
         <ul className="flex flex-wrap gap-2" aria-label="Đặc điểm">
           {row.tags.map((tag) => (
             <li key={tag}>
-              <Badge variant={row.matched.includes(tag) ? "default" : "secondary"} className="h-7 px-2.5 text-sm">
+              <Badge variant="secondary" className="h-7 px-2.5 text-sm">
                 {tag}
               </Badge>
             </li>
           ))}
         </ul>
       )}
-      <section className="rounded-lg border border-dashed border-border p-4 text-center">
-        <ImageOff aria-hidden className="mx-auto size-6 text-muted-foreground" />
-        <h3 className="mt-1 text-sm font-semibold">Chưa có ảnh và đánh giá tại quán</h3>
-        <p className="text-sm text-muted-foreground">Viết đánh giá kèm ảnh sẽ có ở đợt sau.</p>
-      </section>
-      <p className="text-sm text-muted-foreground">Quán, số sao và lượt đánh giá trên màn này là dữ liệu mẫu.</p>
+      {row.mentions.length > 0 && (
+        <section>
+          <h3 className="font-heading text-lg font-semibold">Bài đăng nhắc tới quán</h3>
+          <ul>
+            {row.mentions.map((m) => (
+              <li key={m.url}>
+                <a href={m.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-sm text-link underline">
+                  {PLATFORM[m.platform]}
+                  {m.author ? `, ${m.author}` : ""}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted-foreground">Ý kiến của người đăng, có thể là quảng cáo.</p>
+        </section>
+      )}
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <ImageOff aria-hidden className="size-4 shrink-0" /> Chưa có ảnh và đánh giá tại quán.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Dữ liệu từ OpenStreetMap và người nhập, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}.
+      </p>
     </article>
   );
 }

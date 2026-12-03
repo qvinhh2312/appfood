@@ -260,3 +260,13 @@ def test_openrouter_client_does_not_forward_anthropic_key(monkeypatch):
         assert client.auth_headers == {"Authorization": "Bearer key-openrouter"}
     finally:
         chat_router._anthropic.cache_clear()
+
+
+def test_naming_a_place_moves_the_search_area(client, claude):
+    claude.replies += [
+        reply(tool("set_area", {"place": "ở ngay hồ Gươm", "radius_m": 1000})),
+        reply(text("Xong nhé.")),
+    ]
+    events = chat(client, claude, "cafe rooftop ở hồ Gươm, bán kính 1km")
+    area = next(e for e in events if e["type"] == "area")
+    assert (area["label"], area["radius_m"]) == ("Hồ Gươm", 1000)

@@ -87,8 +87,8 @@ nảy. Không hiệu ứng xuất hiện hàng loạt.
   Query, MapLibre GL.
 - Dùng **shadcn MCP** (cấu hình ở `.mcp.json`) để tìm, xem ví dụ và lấy lệnh cài component trước khi
   tự viết. Màu và bo góc của shadcn đi theo token ở trên.
-- `/` đang là màn bản đồ mới chạy bằng **dữ liệu mẫu** (`web/lib/samplePlaces.ts`), phải luôn ghi rõ
-  trên màn hình. Màn cũ nối API thật ở `/ban-cu` cho tới khi màn mới nối xong.
+- `/` là màn bản đồ mới, nối API thật (tìm quán, trợ lý). Chưa có điểm đánh giá nên không vẽ sao.
+  Màn cũ (bảng tick đầy đủ, gửi link) còn ở `/ban-cu` cho tới khi màn mới có đủ.
 - Bản đồ dựng DOM bằng tay (ghim): chỉ gán dữ liệu quán qua `textContent`.
 
 ### Thao tác và khả năng tiếp cận

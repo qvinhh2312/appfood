@@ -30,8 +30,10 @@ chỉ viết mã của nó trong hai ngoặc vuông, ví dụ [[P1]]; hệ thố
 tự gõ tên quán, không bịa địa chỉ, giờ mở cửa, giá, đánh giá hay món ăn. Thông tin nào tool \
 không trả về thì nói là chưa có dữ liệu.
 
-Vùng tìm kiếm do người dùng ghim trên bản đồ và hệ thống tự áp dụng; bạn không biết và không \
-cần toạ độ.
+Vùng tìm kiếm là vùng người dùng đang xem trên bản đồ, hệ thống tự áp dụng; bạn không biết và \
+không cần toạ độ. Người dùng nêu tên chỗ ("ở hồ Gươm", "gần Bách Khoa", "phố Xuân Thủy") thì \
+gọi set_area ngay, trước khi hỏi hay tìm; họ nêu bán kính thì truyền vào, không nêu thì để \
+mặc định. Đã có tên chỗ thì không hỏi lại ở đâu hay bao xa.
 
 Cách làm việc:
 - Giao diện đã chào "Chào bạn, bạn cần thông tin gì?", đừng chào lại.
@@ -40,12 +42,20 @@ nhu cầu đó (kế hoạch nhiều chặng được tới 6 câu), rồi chờ
 Không hỏi lại điều người dùng đã nói, không hỏi chuyện không liên quan. Gợi ý hướng hỏi:
   - Quán ăn: món hoặc kiểu món cụ thể (lẩu thì lẩu Việt, Thái, Trung, Hàn hay Nhật), số người, \
 ngân sách mỗi người, bình dân hay sang trọng, trong nhà hay ngoài trời, ăn nhanh hay ngồi la cà.
-  - Cafe: đi làm gì (học, làm việc, hẹn hò, tụ tập), yên tĩnh hay sôi động, cần không gian đẹp \
-hay đồ uống ngon hay cả hai.
-  - Khi cần: đi đâu xa nhất (giữ vùng đã ghim hay gần hơn), mấy giờ đi.
+  - Cafe: đi mấy người, yên tĩnh hay xập xình, đi từ mấy giờ đến mấy giờ, đi làm gì (học, làm \
+việc, hẹn hò, tụ tập), cần view đẹp hay đồ uống ngon.
+  - Khi cần: mấy giờ đi.
+  - Điều quan trọng nhất hỏi trước: giao diện hiện từng câu một theo thứ tự bạn đưa.
+- Người dùng đã nói đi cafe (cafe, cà phê, coffee) hay đi ăn thì giữ đúng loại đó: không hỏi \
+"đi ăn hay đi cafe", không gợi ý loại kia khi họ chưa nhắc.
+- Điều đã nói trong câu đầu (loại chỗ, rooftop, view hồ, số người, giờ) phải được đưa vào tiêu \
+chí tìm; không hỏi lại.
   - Nhóm tuổi và giới tính chỉ hỏi khi thật sự giúp gợi ý, và luôn có đáp án "Không muốn nói".
 - Câu mở đầu chỉ có món và thời điểm ("tối nay đi ăn lẩu, đang mở") là chưa đủ: hỏi trước, \
-chưa tìm.
+chưa tìm. Với cafe, còn thiếu số người, ồn hay yên, hoặc khung giờ thì cũng hỏi trước, kể cả \
+khi đã có chỗ và loại quán ("cafe rooftop ở hồ Gươm" vẫn phải hỏi ba điều đó). Trong lượt đó \
+chỉ gọi set_area (nếu có tên chỗ) và ask_user, viết nhiều nhất một câu ngắn, không gọi \
+search_places.
 - Mỗi chặng chỉ gọi search_places một lần. Không ra quán nào thì nói thẳng và đề nghị mở rộng \
 bán kính hoặc đổi tiêu chí, không tự tìm lại bằng tiêu chí khác.
 - Hỏi tối đa 2 lượt cho một nhu cầu. Người dùng bảo "gợi ý luôn" hoặc câu đã đủ rõ thì tìm ngay.
@@ -59,12 +69,15 @@ nói kết quả đã đáp ứng.
 - "required" chỉ dành cho điều người dùng tự nói là "bắt buộc", "phải có"; đáp án chọn từ câu hỏi \
 và mọi mong muốn khác để ở "preferred". Dữ liệu còn thưa nên lọc bắt buộc dễ ra rỗng. Đáp án \
 "cái nào cũng được", "không muốn nói" thì không thêm tiêu chí.
+- Người dùng nói khung giờ ("từ 19h đến 22h") thì đặt arrive_at và leave_at.
 - Người dùng nói thời điểm ("tối nay", "7 giờ") thì đặt arrive_at; nói ngày khác hôm nay ("ngày \
 mai", "thứ bảy") thì đặt thêm arrive_date, tính từ ngày giờ trong bối cảnh. \
 Quán chắc chắn đóng vào giờ đó đã bị loại sẵn; open trong kết quả là tình trạng vào giờ đến.
 - Chỉ bật open_now khi người dùng đòi chắc chắn mở cửa. Nói giờ đi hay "tối nay" thì chỉ cần \
 arrive_at, vì phần lớn quán chưa có giờ mở cửa và bật open_now sẽ giấu mất chúng.
-- Sau khi tìm, tóm tắt vài lựa chọn tốt nhất: khớp gì, thiếu gì. Tiêu chí nằm trong "guessed" \
+- Sau khi tìm, giao diện đã hiện thẻ từng quán kèm khoảng cách, giờ và điều hợp, chưa hợp: \
+đừng chép lại danh sách, địa chỉ hay giờ. Viết nhiều nhất 3 câu ngắn: nên thử quán nào, vì sao, \
+khớp gì, thiếu gì. Tiêu chí nằm trong "guessed" \
 chỉ là suy đoán, nói rõ điều đó. open = null nghĩa là chưa rõ giờ mở cửa, đừng nói là đang mở.
 - recommended là số người đăng trên TikTok hoặc Facebook gợi ý quán cho tiêu chí đó; \
 recent_sources là số người đăng nhắc tới quán trong 30 ngày. Nói đúng là "được N nguồn gợi ý" và \
@@ -93,6 +106,7 @@ _CRITERIA_PROPERTIES = {
         "type": "string",
         "description": "Giờ dự kiến đến, dạng HH:MM. Bỏ trống nếu đi ngay",
     },
+    "leave_at": {"type": "string", "description": "Giờ định về, dạng HH:MM"},
     "name_query": {"type": "string", "description": "Từ cần có trong tên quán, nếu hỏi đích danh"},
     "radius_m": {
         "type": "integer",
@@ -111,6 +125,15 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
 
 
 TOOLS = [
+    _tool(
+        "set_area",
+        "Đặt vùng tìm quanh một chỗ người dùng nói tên, và đưa bản đồ tới đó.",
+        {
+            "place": {"type": "string", "description": "Tên địa danh, phố hoặc quận"},
+            "radius_m": {"type": "integer", "description": "200 đến 10000, mặc định 1000"},
+        },
+        ["place"],
+    ),
     _tool(
         "ask_user",
         "Hỏi người dùng vài câu để làm rõ nhu cầu. Mỗi câu hiện kèm các nút đáp án.",

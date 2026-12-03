@@ -6,14 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { LatLng } from "@/lib/distance";
-import type { Area, Kind } from "@/lib/explore";
+import { DISTRICTS, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { KINDS } from "./kinds";
 
-const DISTRICTS = ["Cầu Giấy", "Đống Đa", "Hoàn Kiếm"];
 const RADII = [500, 1000, 2000, 3000, 5000];
 
-export type Point = { label: string; at: LatLng };
+export type Point = { from: "me" | "pin"; label: string; at: LatLng };
 
 type Props = {
   open: boolean;
@@ -34,7 +33,11 @@ export function AreaDialog(props: Props) {
   const { open, area, point } = props;
   return (
     <Dialog open={open} onOpenChange={props.onOpenChange}>
-      <DialogContent showCloseButton={false} className="max-h-[88dvh] gap-3 overflow-y-auto rounded-[14px] sm:max-w-md">
+      <DialogContent
+        showCloseButton={false}
+        // Bước bán kính nằm sát đáy để còn thấy cái biển vừa cắm trên bản đồ.
+        className={`max-h-[88dvh] gap-3 overflow-y-auto rounded-[14px] sm:max-w-md ${point ? "top-auto bottom-3 translate-y-0" : ""}`}
+      >
         <div className="flex items-start justify-between gap-2">
           <div>
             <DialogTitle className="font-heading text-2xl font-bold">
@@ -67,16 +70,14 @@ export function AreaDialog(props: Props) {
             )}
             <h3 className="text-sm font-semibold">Hoặc chọn khu vực</h3>
             <div className="grid grid-cols-3 gap-2">
-              {DISTRICTS.map((name) => (
+              {Object.keys(DISTRICTS).map((name) => (
                 <Button
                   key={name}
                   variant={area.type === "district" && area.name === name ? "default" : "outline"}
-                  className="h-14 flex-col gap-0 px-1"
-                  disabled={name !== "Cầu Giấy"}
+                  className="h-12 px-1"
                   onClick={() => props.onDistrict(name)}
                 >
-                  <span>{name}</span>
-                  {name !== "Cầu Giấy" && <span className="text-sm">chưa có mẫu</span>}
+                  {name}
                 </Button>
               ))}
             </div>

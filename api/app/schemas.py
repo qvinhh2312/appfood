@@ -119,6 +119,9 @@ class Area(BaseModel):
 TagList = Annotated[list[str], Field(default_factory=list, max_length=60)]
 
 
+Clock = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
 class Criteria(BaseModel):
     """Bảng tick: bắt buộc, ưu tiên, loại trừ; tag không nằm ở đâu là "không quan tâm"."""
 
@@ -128,7 +131,8 @@ class Criteria(BaseModel):
     excluded: TagList
     open_now: bool = False  # chỉ quán chắc chắn mở vào giờ đến
     # Giờ dự kiến đến (giờ Việt Nam); trống nghĩa là bây giờ.
-    arrive_at: Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")] | None = None
+    arrive_at: Clock | None = None
+    leave_at: Clock | None = None  # giờ định về; quán đóng trước giờ đó bị loại
     arrive_date: date | None = None  # trống nghĩa là lần "arrive_at" sắp tới
     name_query: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] | None = (
         None
@@ -159,6 +163,13 @@ class Questions(BaseModel):
     """Câu hỏi làm rõ, hiện thành các nút chọn trong khung chat."""
 
     questions: list[Question] = Field(min_length=1, max_length=6)
+
+
+class PlaceArea(BaseModel):
+    """Chỗ người dùng nói tên ("hồ Gươm") và bán kính quanh đó."""
+
+    place: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=120)]
+    radius_m: int = Field(1000, ge=200, le=10_000)
 
 
 class Recommended(BaseModel):

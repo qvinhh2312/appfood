@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.refs import Refs
 from app.models import Place
 from app.routers.places import columns, to_out
-from app.schemas import Area, Criteria, Match, Questions
+from app.schemas import Area, Criteria, Match, PlaceArea, Questions
+from app.services.landmarks import locate
 from app.services.mentions import sources_for
 from app.services.opening_hours import week_minute
 from app.services.search import search_by_criteria
@@ -60,6 +61,22 @@ async def run_tool(
             asked = Questions.model_validate(arguments)
             event = {"type": "questions", **asked.model_dump(mode="json")}
             return "Đã hiện câu hỏi cho người dùng. Chờ họ trả lời, đừng lặp lại câu hỏi.", event
+
+        if name == "set_area":
+            wanted = PlaceArea.model_validate(arguments)
+            spot = await locate(session, wanted.place)
+            if spot is None:
+                raise ToolError(
+                    f"Không định vị được {wanted.place!r}. Mời người dùng ghim điểm đó trên bản đồ."
+                )
+            event = {
+                "type": "area",
+                "label": spot.label,
+                "lat": spot.lat,
+                "lng": spot.lng,
+                "radius_m": wanted.radius_m,
+            }
+            return f"Đã đặt vùng tìm quanh {spot.label}, bán kính {wanted.radius_m} m.", event
 
         if name == "search_places":
             criteria = Criteria.model_validate(arguments)

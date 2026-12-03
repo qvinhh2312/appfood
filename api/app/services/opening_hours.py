@@ -138,3 +138,10 @@ def arrival_minute(
     if target < local - timedelta(hours=1):
         target += timedelta(days=1)
     return week_minute(target)
+
+
+def leave_minute(arrive: int, leave_at: str) -> int:
+    """Phút trong tuần ngay trước giờ về; giờ về nhỏ hơn giờ đến nghĩa là qua đêm."""
+    hours, minutes = map(int, leave_at.split(":"))
+    stay = (hours * 60 + minutes - arrive % 1440) % 1440
+    return (arrive + max(stay - 1, 0)) % 10080

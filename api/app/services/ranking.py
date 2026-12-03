@@ -64,6 +64,10 @@ NAME_TAGS = {
     "buffet": "buffet",
     "trà sữa": "tra_sua",
     "chay": "chay",
+    "rooftop": "rooftop",
+    "roof top": "rooftop",
+    "sân thượng": "rooftop",
+    "tầng thượng": "rooftop",
 }
 _NAME_PATTERNS = [(re.compile(rf"(?<!\w){re.escape(k)}(?!\w)"), v) for k, v in NAME_TAGS.items()]
 

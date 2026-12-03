@@ -1,20 +1,23 @@
 "use client";
 
 import { ChevronDown, LocateFixed, MapPin, MessageCircle, Moon, Search, Sun } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { getTags, searchPlaces } from "@/lib/api";
+import { getChatStatus, searchCriteria, type RankedResult } from "@/lib/chatApi";
+import type { Criteria } from "@/lib/criteria";
 import type { LatLng } from "@/lib/distance";
-import { explore, type Area, type Kind } from "@/lib/explore";
+import { browseRows, circleOf, criteriaLines, matchRows, queryKind, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
-import { distanceBetween } from "@/lib/distance";
-import { SAMPLE } from "@/lib/samplePlaces";
 import { AreaDialog, type Point } from "./AreaDialog";
-import { ChatDrawer, NEW_CHAT, type Chat } from "./ChatDrawer";
+import { ChatDrawer } from "./ChatDrawer";
 import { KINDS } from "./kinds";
 import { PlaceDetailView, PlaceRows } from "./Places";
 import { Sheet, sheetHeight, type Snap } from "./Sheet";
 import { Ticket, TicketSummary, type Line } from "./Ticket";
+import { useAssistant } from "./useAssistant";
 import { useTheme } from "./useTheme";
 
 const ExploreMap = dynamic(() => import("./ExploreMap"), { ssr: false });
@@ -26,8 +29,10 @@ const DETAIL_WIDTH = 380;
 export function ExploreScreen() {
   const [area, setArea] = useState<Area>(HOME);
   const [kinds, setKinds] = useState<Kind[]>([]);
-  const [wishes, setWishes] = useState<string[]>([]);
+  /** Gợi ý theo phiếu (từ trợ lý hoặc sau khi gỡ một dòng); null là đang xem tự do. */
+  const [picks, setPicks] = useState<RankedResult[] | null>(null);
   const [query, setQuery] = useState("");
+  const [typed, setTyped] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [snap, setSnap] = useState<Snap>("peek");
   const [fitKey, setFitKey] = useState(0);
@@ -39,7 +44,7 @@ export function ExploreScreen() {
   const [error, setError] = useState<string | null>(null);
   const [me, setMe] = useState<LatLng | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [chat, setChat] = useState<Chat>(NEW_CHAT);
+  const [pickError, setPickError] = useState<string | null>(null);
   const { dark, flip } = useTheme();
 
   useEffect(() => {
@@ -49,21 +54,41 @@ export function ExploreScreen() {
     return () => window.removeEventListener("resize", measure);
   }, []);
 
-  const rows = useMemo(() => explore(SAMPLE, { area, kinds, wishes, query }, me), [area, kinds, wishes, query, me]);
+  // Gõ xong một nhịp mới hỏi máy chủ.
+  useEffect(() => {
+    const timer = setTimeout(() => setTyped(query.trim()), 350);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const circle = circleOf(area);
+  const asKind = queryKind(typed);
+  const categories = asKind ? [asKind] : kinds;
+  const tags = useQuery({ queryKey: ["tags"], queryFn: getTags, staleTime: Infinity });
+  const status = useQuery({ queryKey: ["chat-status"], queryFn: getChatStatus });
+  const browse = useQuery({
+    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed],
+    queryFn: ({ signal }) => searchPlaces(circle, { categories, q: asKind ? undefined : typed, limit: 200 }, signal),
+    placeholderData: keepPreviousData,
+  });
+
+  const rows = useMemo(
+    () =>
+      picks
+        ? matchRows(picks.flatMap((r) => r.matches), area, tags.data)
+        : browseRows(browse.data?.places ?? [], area, tags.data),
+    [picks, browse.data, area, tags.data],
+  );
+  const state = picks || browse.data ? "ready" : browse.isError ? "error" : "loading";
+  const total = picks ? rows.length : (browse.data?.total ?? 0);
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const wide = (size?.w ?? 0) >= 768;
 
-  // Phóng lại khi bộ lọc đổi và khi biết cỡ màn hình.
+  // Phóng lại khi vùng, kết quả hay cỡ màn hình đổi.
   const refit = () => setFitKey((k) => k + 1);
   useEffect(() => {
     const timer = setTimeout(refit, 50);
     return () => clearTimeout(timer);
-  }, [area, kinds, wishes, wide, snap === "full" ? "half" : snap]);
-  // Gõ xong một nhịp thì đưa bản đồ tới kết quả.
-  useEffect(() => {
-    const timer = setTimeout(refit, 400);
-    return () => clearTimeout(timer);
-  }, [query]);
+  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, wide, snap === "full" ? "half" : snap]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -75,12 +100,11 @@ export function ExploreScreen() {
     return () => window.removeEventListener("keydown", onKey);
   }, [areaOpen, chatOpen, placing]);
 
+  const criteria = picks?.[picks.length - 1]?.criteria ?? null;
   const search = query.trim();
-  const filtering = area.type === "point" || kinds.length > 0 || wishes.length > 0 || search !== "";
+  const filtering = area.type === "point" || kinds.length > 0 || search !== "" || picks !== null;
   // Thu gọn vẫn phải thấy số kết quả và quán đầu tiên (hoặc nút gỡ lọc).
-  const peek = (rows.length ? 188 : 248) + (filtering ? 52 : 0) + (rows.length && wishes.length ? 44 : 0);
-  const outside = area.type === "point" && SAMPLE.every((s) => distanceBetween(area.at, s) > 30_000);
-  const nearMe = area.type === "point" && area.label.includes("vị trí");
+  const peek = (rows.length ? 188 : 248) + (filtering ? 52 : 0) + (rows[0]?.matched.length || rows[0]?.missed.length ? 48 : 0);
 
   const padding = !size
     ? { top: 150, bottom: 200, left: 60, right: 60 }
@@ -88,6 +112,38 @@ export function ExploreScreen() {
       ? { top: 90, bottom: 60, left: LIST_WIDTH + 100, right: (selected && size.w >= 1100 ? DETAIL_WIDTH : 0) + 110 }
       : { top: 190, bottom: sheetHeight(snap === "full" ? "half" : snap, size.h, peek) + 70, left: 52, right: 52 };
 
+  const assistant = useAssistant({
+    circle,
+    criteria,
+    onArea: ({ label, lat, lng, radius_m }) => {
+      setArea({ type: "point", from: "name", label, at: { lat, lng }, radius: radius_m });
+      setKinds([]);
+      setPicks(null);
+      setSelectedId(null);
+    },
+    onResults: (results) => {
+      setPicks(results);
+      setKinds([]);
+      setQuery("");
+      setSelectedId(null);
+    },
+  });
+
+  const moveTo = (next: Area) => {
+    setArea(next);
+    setPicks(null);
+    setSelectedId(null);
+  };
+
+  const refine = async (next: Criteria) => {
+    setPickError(null);
+    setSelectedId(null);
+    try {
+      setPicks([await searchCriteria(circle, next)]);
+    } catch {
+      setPickError("Chưa lọc lại được. Bạn thử lần nữa nhé.");
+    }
+  };
 
   const select = (id: string) => {
     setSelectedId(id);
@@ -109,7 +165,7 @@ export function ExploreScreen() {
         const at = { lat: coords.latitude, lng: coords.longitude };
         setMe(at);
         setLocating(false);
-        choosePoint({ label: "Quanh vị trí của bạn", at });
+        choosePoint({ from: "me", label: "Quanh vị trí của bạn", at });
       },
       () => {
         setLocating(false);
@@ -121,44 +177,69 @@ export function ExploreScreen() {
   };
 
   const reset = () => {
-    setArea(HOME);
+    moveTo(HOME);
     setKinds([]);
-    setWishes([]);
     setQuery("");
-    setSelectedId(null);
+    setMe(null);
+    setSnap("peek");
   };
 
-  const areaLabel = area.type === "district" ? area.name : `${area.label}, ${formatDistance(area.radius)}`;
+  const areaTitle = area.type === "district" ? area.name : area.from === "me" ? "Quanh bạn" : area.from === "pin" ? "Quanh ghim" : area.label;
+  const areaLabel = area.type === "district" ? area.name : `${areaTitle}, ${formatDistance(area.radius)}`;
   const lines: Line[] = [
-    {
-      key: "area",
-      label: areaLabel,
-      onRemove: area.type === "point" ? () => setArea(HOME) : undefined,
-    },
-    ...kinds.map((k) => ({ key: k, label: KINDS[k].label, onRemove: () => setKinds((l) => l.filter((x) => x !== k)) })),
-    ...wishes.map((w) => ({ key: `w-${w}`, label: w, onRemove: () => setWishes((l) => l.filter((x) => x !== w)) })),
+    { key: "area", label: areaLabel, onRemove: area.type === "point" ? () => moveTo(HOME) : undefined },
+    ...kinds.map((k) => ({
+      key: k,
+      label: KINDS[k].label,
+      onRemove: () => setKinds((l) => l.filter((x) => x !== k)),
+    })),
+    ...(criteria
+      ? [
+          { key: "category", label: KINDS[criteria.category].label, onRemove: () => setPicks(null) },
+          ...criteriaLines(criteria, tags.data).map((l) => ({ key: l.key, label: l.label, onRemove: () => refine(l.remove) })),
+        ]
+      : []),
     ...(search ? [{ key: "query", label: `Tìm "${search}"`, onRemove: () => setQuery("") }] : []),
   ];
-  const compact = !wide && snap === "peek";
+  const compact = !wide && (snap === "peek" || (snap === "half" && lines.length > 3));
 
   const header = (
     <div className="space-y-2 px-4 pb-2">
-      {filtering && (compact ? <TicketSummary lines={lines} onOpen={() => setSnap("half")} /> : <Ticket lines={lines} onClear={reset} />)}
-      <div className="flex items-baseline justify-between gap-2">
-        <h1 className="font-heading text-xl font-bold" aria-live="polite">
-          {rows.length} địa điểm {area.type === "district" ? `ở ${area.name}` : nearMe ? "quanh bạn" : "quanh ghim"}
-        </h1>
-        <span className="shrink-0 rounded-[2px] bg-sign px-1.5 py-0.5 text-sm font-semibold text-sign-foreground">Dữ liệu mẫu</span>
-      </div>
-      {!compact && (
-        <p className="text-sm text-pretty text-muted-foreground">
-          {wishes.length ? "Xếp theo mức hợp phiếu của bạn, rồi đến đánh giá." : "Quán điểm cao, nhiều lượt đánh giá đứng trước."}
+      {filtering && (compact ? <TicketSummary lines={lines} onOpen={() => setSnap(lines.length > 3 ? "full" : "half")} /> : <Ticket lines={lines} onClear={reset} />)}
+      <h1 className="font-heading text-xl font-bold" aria-live="polite">
+        {state === "ready" ? `${total} ${picks ? "gợi ý" : "địa điểm"}` : "Địa điểm"}{" "}
+        {area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`}
+      </h1>
+      {pickError && (
+        <p role="alert" className="text-sm text-destructive">
+          {pickError}
         </p>
+      )}
+      {!compact && (
+        <div className="space-y-1 text-sm text-pretty text-muted-foreground">
+          {picks ? (
+            <>
+              {picks.flatMap((r) => r.notes).map((note) => (
+                <p key={note}>{note}</p>
+              ))}
+              <button type="button" className="h-11 font-medium text-link underline" onClick={() => setPicks(null)}>
+                Xem mọi quán quanh đây
+              </button>
+            </>
+          ) : (
+            <p>
+              Chưa có điểm đánh giá. Quán được nhắc nhiều đứng trước, rồi tới gần tâm.
+              {total > rows.length && ` Mình đang xếp trong ${rows.length} quán gần tâm nhất.`}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
 
-  const list = <PlaceRows rows={rows} selectedId={selectedId} onSelect={select} onReset={reset} outside={outside} />;
+  const list = (
+    <PlaceRows rows={rows} state={state} selectedId={selectedId} onSelect={select} onReset={reset} onRetry={() => browse.refetch()} />
+  );
 
   return (
     <main className="explore relative h-dvh w-full overflow-hidden bg-background text-foreground">
@@ -173,8 +254,10 @@ export function ExploreScreen() {
             padding={padding}
             fitKey={fitKey}
             me={me}
+            pending={areaOpen ? (point?.at ?? null) : null}
+            fitRows={picks !== null || typed !== ""}
             onSelect={select}
-            onDrop={(at) => choosePoint({ label: "Quanh điểm bạn ghim", at })}
+            onDrop={(at) => choosePoint({ from: "pin", label: "Quanh điểm bạn ghim", at })}
           />
         )}
       </div>
@@ -187,6 +270,7 @@ export function ExploreScreen() {
             value={query}
             onChange={(e) => {
               setSelectedId(null);
+              setPicks(null);
               setQuery(e.target.value);
             }}
             onKeyDown={(e) => {
@@ -211,8 +295,8 @@ export function ExploreScreen() {
             {area.type === "district" ? (
               <span className="font-heading truncate text-lg font-semibold">{area.name}</span>
             ) : (
-              <span className="flex flex-col items-start leading-tight">
-                <span className="text-sm">{nearMe ? "Quanh bạn" : "Quanh ghim"}</span>
+              <span className="flex min-w-0 flex-col items-start leading-tight">
+                <span className="max-w-full truncate text-sm">{areaTitle}</span>
                 <span className="font-heading text-base font-semibold">{formatDistance(area.radius)}</span>
               </span>
             )}
@@ -231,6 +315,7 @@ export function ExploreScreen() {
                 aria-pressed={on}
                 onClick={() => {
                   setSelectedId(null);
+                  setPicks(null);
                   setKinds((l) => (on ? l.filter((x) => x !== k) : [...l, k]));
                 }}
                 className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[6px] border-2 text-sm leading-tight font-medium ${
@@ -327,8 +412,7 @@ export function ExploreScreen() {
           if (!open) setPoint(null);
         }}
         onDistrict={(name) => {
-          setArea({ type: "district", name });
-          setSelectedId(null);
+          moveTo({ type: "district", name });
           setAreaOpen(false);
         }}
         onLocate={locate}
@@ -338,9 +422,8 @@ export function ExploreScreen() {
           setSnap("peek");
         }}
         onConfirm={(next, chosen) => {
-          setArea(next);
+          moveTo(next);
           setKinds(chosen);
-          setSelectedId(null);
           setPoint(null);
           setAreaOpen(false);
           // Vùng mới: để lộ bản đồ, kèm số kết quả và quán đầu tiên.
@@ -350,20 +433,12 @@ export function ExploreScreen() {
       <ChatDrawer
         open={chatOpen}
         side={wide}
-        chat={chat}
+        enabled={status.isPending ? null : (status.data?.enabled ?? false)}
+        assistant={assistant}
         resultCount={rows.length}
         onOpenChange={(open) => {
           setChatOpen(open);
-          if (!open && chat.messages.length > 1 && !wide) setSnap("half");
-        }}
-        onChat={setChat}
-        onTicket={(nextKinds, nextWishes) => {
-          setSelectedId(null);
-          if (nextKinds) {
-            // Nhu cầu mới thì phiếu mới.
-            setKinds(nextKinds);
-            setWishes(nextWishes);
-          } else setWishes((l) => [...new Set([...l, ...nextWishes.filter((w) => w !== "Gợi ý luôn")])]);
+          if (!open && assistant.messages.length > 1 && !wide) setSnap("half");
         }}
       />
     </main>

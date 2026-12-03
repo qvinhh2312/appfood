@@ -3,7 +3,7 @@
 import { AttributionControl, LngLatBounds, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/distance";
-import type { Area, Row } from "@/lib/explore";
+import { circleOf, type Area, type Row } from "@/lib/explore";
 import { circleRing } from "@/lib/geo";
 import { layoutPins, type Pin } from "@/lib/pins";
 import { KINDS } from "./kinds";
@@ -27,6 +27,10 @@ type Props = {
   /** Tăng lên khi cần đưa khung nhìn về vừa các quán. */
   fitKey: number;
   me: LatLng | null;
+  /** Điểm vừa thả, đang chờ chọn bán kính. */
+  pending: LatLng | null;
+  /** Đang xem gợi ý thì khung nhìn vừa các quán, không phải cả vùng. */
+  fitRows: boolean;
   onSelect: (id: string) => void;
   onDrop: (at: LatLng) => void;
 };
@@ -54,12 +58,12 @@ function pinElement(pin: Pin, row: Row, selected: boolean, icon: Node) {
   const mark = el("span", pin.tier === "sign" ? "flex shrink-0 flex-col items-center" : "contents");
   mark.append(rank, icon);
   plate.append(mark);
-  const stars = row.rating === null ? "" : `★ ${row.rating.toFixed(1).replace(".", ",")}`;
+  const note = row.sources ? `${row.sources} nguồn nhắc` : kind.label;
   if (pin.tier === "sign") {
     const words = el("span", "flex min-w-0 flex-col items-start");
     words.append(
       el("span", "font-heading max-w-full truncate text-[15px] leading-tight font-semibold", row.name),
-      el("span", "text-sm leading-tight font-medium", stars || kind.label),
+      el("span", "text-sm leading-tight font-medium", note),
     );
     plate.append(words);
   }
@@ -78,9 +82,37 @@ function pinElement(pin: Pin, row: Row, selected: boolean, icon: Node) {
     "aria-label",
     pin.hidden.length
       ? `${row.name} và ${pin.hidden.length} quán sát bên, chạm để phóng to`
-      : `Hạng ${row.rank}: ${row.name}, ${kind.label}${stars ? `, ${stars}` : ""}`,
+      : `Hạng ${row.rank}: ${row.name}, ${kind.label}`,
   );
   return button;
+}
+
+// Nền tối gốc gần như đen, khó đọc: tô lại theo tông xanh của app.
+const NIGHT = { land: "#131F3D", water: "#0B3A66", green: "#173A35", road: "#46598C", minor: "#31416E", label: "#D5DEF5" };
+
+/** Tên đường, tên khu lấy tên tại chỗ (tiếng Việt) thay vì bản tiếng Anh của nền bản đồ. */
+function restyle(instance: MapLibre, dark: boolean) {
+  for (const layer of instance.getStyle().layers) {
+    const id = layer.id;
+    if (layer.type === "symbol") {
+      const field = JSON.stringify(layer.layout?.["text-field"] ?? "");
+      if (!field.includes("name")) continue;
+      instance.setLayoutProperty(id, "text-field", ["coalesce", ["get", "name:vi"], ["get", "name"]]);
+      if (dark) {
+        instance.setPaintProperty(id, "text-color", NIGHT.label);
+        instance.setPaintProperty(id, "text-halo-color", NIGHT.land);
+        instance.setPaintProperty(id, "text-halo-width", 1.5);
+      }
+    } else if (!dark) continue;
+    else if (layer.type === "background") instance.setPaintProperty(id, "background-color", NIGHT.land);
+    else if (layer.type === "fill") {
+      const color = id.includes("water") ? NIGHT.water : /park|wood/.test(id) ? NIGHT.green : null;
+      if (color) instance.setPaintProperty(id, "fill-color", color);
+      else if (/building|residential/.test(id)) instance.setPaintProperty(id, "fill-color", "#1B2950");
+    } else if (layer.type === "line" && /highway|road/.test(id)) {
+      instance.setPaintProperty(id, "line-color", /major|motorway/.test(id) ? NIGHT.road : NIGHT.minor);
+    }
+  }
 }
 
 export default function ExploreMap(props: Props) {
@@ -138,7 +170,7 @@ export default function ExploreMap(props: Props) {
     };
   }, []);
 
-  const { rows, area, selectedId, dark, placing, fitKey, me } = props;
+  const { rows, area, selectedId, dark, placing, fitKey, me, pending } = props;
 
   const firstDark = useRef(dark);
   useEffect(() => {
@@ -167,6 +199,7 @@ export default function ExploreMap(props: Props) {
     const source = instance.getSource<GeoJSONSource>("radius");
     if (source) source.setData(data);
     else {
+      restyle(instance, latest.current.dark); // chạy một lần cho mỗi style
       instance.addSource("radius", { type: "geojson", data });
       instance.addLayer({
         id: "radius",
@@ -192,6 +225,23 @@ export default function ExploreMap(props: Props) {
       marker.remove();
     };
   }, [area, me]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !pending) return;
+    // Chỉ điểm người dùng vừa thả mới có chuyển động cắm biển; lớp ngoài để MapLibre đặt vị trí.
+    const holder = el("span", "z-40 block");
+    const plate = el("span", "pin-plant block");
+    plate.append(el("span", "enamel font-heading block bg-primary px-3 py-1.5 text-base font-bold text-white", "Ghim ở đây"), el("span", "mx-auto block h-3 w-1 bg-foreground"));
+    holder.append(plate);
+    const marker = new Marker({ element: holder, anchor: "bottom" }).setLngLat([pending.lng, pending.lat]).addTo(instance);
+    // Đưa điểm lên phần trên màn hình, chỗ hộp chọn bán kính không che.
+    instance.setPadding(NO_PADDING);
+    instance.easeTo({ center: [pending.lng, pending.lat], offset: [0, -instance.getContainer().clientHeight * 0.17], duration: 300 });
+    return () => {
+      marker.remove();
+    };
+  }, [pending]);
 
   useEffect(() => {
     const instance = map.current;
@@ -246,12 +296,14 @@ export default function ExploreMap(props: Props) {
 
   useEffect(() => {
     const instance = map.current;
-    const { rows, area, padding } = latest.current;
+    const { rows, area, padding, fitRows } = latest.current;
     if (!instance) return;
     const bounds = new LngLatBounds();
-    if (area.type === "point") circleRing(area.at, area.radius, 16).forEach((c) => bounds.extend(c));
-    else rows.forEach((r) => bounds.extend([r.lng, r.lat]));
-    if (bounds.isEmpty()) return;
+    if (fitRows && rows.length) rows.forEach((r) => bounds.extend([r.lng, r.lat]));
+    else {
+      const circle = circleOf(area);
+      circleRing(circle, circle.radius, 16).forEach((c) => bounds.extend(c));
+    }
     // easeTo trước đó để lại lề trong bản đồ; không xoá thì lề bị cộng dồn.
     instance.setPadding(NO_PADDING);
     instance.fitBounds(bounds, { padding, maxZoom: 16.5, duration: 500 });

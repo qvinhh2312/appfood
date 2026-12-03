@@ -111,6 +111,8 @@ async def run_turn(
                 continue
             results.append(_result(call.id, output))
             if ui_event:
+                if ui_event["type"] == "area":  # các lượt tìm sau dùng vùng mới
+                    area = Area.model_validate(ui_event)
                 yield ui_event
         turn.messages.append({"role": "user", "content": results})
     raise AgentError("Trợ lý cần quá nhiều bước, bạn thử hỏi cụ thể hơn.")

@@ -58,13 +58,14 @@ def _mentions():
     )
 
 
-def columns(minute: int):
+def columns(minute: int, leave: int | None = None):
     point = cast(Place.geom, Geometry)
     return (
         Place,
         func.ST_Y(point).label("lat"),
         func.ST_X(point).label("lng"),
         _open_at(minute).label("is_open"),
+        _open_at(minute if leave is None else leave).label("stays"),
         _tags().label("tags"),
         _mentions().label("mentions"),
     )

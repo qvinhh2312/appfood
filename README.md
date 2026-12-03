@@ -85,12 +85,15 @@ CHAT_MODEL=anthropic/claude-haiku-5.5
 IP_HASH_SECRET=chuỗi-ngẫu-nhiên
 ```
 
-Trợ lý chào, hỏi vài câu sát nhu cầu (nút đáp án), rồi đưa quán lên bản đồ với số thứ hạng; màn
-hình rộng từ 1100 px có thêm danh sách bên phải. Mỗi quán có trang riêng `/places/<mã>`. Thiết kế
-ở mục 18.
+Màn chính `/` theo [CLAUDE.md](CLAUDE.md): trợ lý hỏi từng câu bằng nút, ghi điều đang lọc vào
+"Phiếu của bạn". Nói tên chỗ ("cafe ở hồ Gươm, bán kính 1km") thì bản đồ tự chuyển tới đó; tên chỗ
+tra trong [api/app/services/landmarks.py](api/app/services/landmarks.py), rồi tên đường trong dữ
+liệu, rồi Goong nếu có key. Bảng tick đầy đủ và ô gửi link còn ở `/ban-cu`. Mỗi quán có trang
+riêng `/places/<mã>`. Thiết kế ở mục 18.
 
 Mặc định dùng `claude-haiku-5-5` (đổi bằng `CHAT_MODEL`, `CHAT_EFFORT`). Giới hạn 30 tin nhắn mỗi
-người và 1000 tin toàn hệ thống mỗi ngày, đếm bằng Redis; Redis tắt thì chat từ chối phục vụ.
+người và 1000 tin toàn hệ thống mỗi ngày (đổi bằng `CHAT_DAILY_LIMIT`, `CHAT_DAILY_LIMIT_TOTAL`),
+đếm bằng Redis; Redis tắt thì chat từ chối phục vụ.
 Token và chi phí ước tính của từng cuộc nằm ở bảng `conversations`. Đổi model thì sửa bảng giá
 trong [api/app/agent/loop.py](api/app/agent/loop.py).
 
@@ -159,8 +162,9 @@ Tài liệu tương tác: http://localhost:8000/docs
 - Giờ ngày lễ (`PH`) và cú pháp `opening_hours` phức tạp chưa hỗ trợ; được coi là "chưa rõ".
 - Chưa có tài khoản, nên lịch sử khu vực chỉ lưu trong trình duyệt.
 - Mới giới hạn tần suất cho chat, chưa giới hạn các API khác (cần trước khi mở công khai).
-- Chat chưa chạy thử với Claude API thật, mới kiểm thử bằng client giả. Bộ 50 câu hỏi mẫu
-  (mục 16) chưa có.
+- Chat mới thử tay vài lượt qua OpenRouter; bộ 50 câu hỏi mẫu (mục 16) chưa có.
+- Phần lớn quán chưa có tag, nên mong muốn như "rooftop" hay "sôi động" thường được ghi là chưa
+  thấy trong dữ liệu.
 - Cuộc trò chuyện chỉ được bảo vệ bằng mã ngẫu nhiên; dữ liệu quá 180 ngày bị xoá khi có lượt
   chat mới.
 - `/admin` dùng một token chung, không biết ai đã sửa gì. Thay bằng tài khoản và phân quyền khi

@@ -22,6 +22,7 @@ export type RankedResult = {
 export type ChatEvent =
   | { type: "conversation"; id: string }
   | { type: "text"; text: string }
+  | { type: "area"; label: string; lat: number; lng: number; radius_m: number }
   | { type: "questions"; questions: Question[] }
   | { type: "places"; result: RankedResult }
   | { type: "error"; message: string }

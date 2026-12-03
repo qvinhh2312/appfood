@@ -9,7 +9,7 @@ from app.routers.places import MIN_RADIUS_M, columns, name_matches, to_out
 from app.schemas import Area, Criteria, Match, RankedResult, Recommended
 from app.services import ranking
 from app.services.mentions import sources_for
-from app.services.opening_hours import arrival_minute
+from app.services.opening_hours import arrival_minute, leave_minute
 from app.tags import dish_tags
 
 TOP = 5
@@ -31,7 +31,10 @@ async def search_by_criteria(
     if criteria.name_query:
         where.append(name_matches(criteria.name_query))
     minute = arrival_minute(criteria.arrive_at, day=criteria.arrive_date)
-    rows = await session.execute(select(*columns(minute), distance.label("distance")).where(*where))
+    leave = leave_minute(minute, criteria.leave_at) if criteria.leave_at else None
+    rows = await session.execute(
+        select(*columns(minute, leave), distance.label("distance")).where(*where)
+    )
 
     required = ranking.group_criteria(criteria.category, criteria.required)
     preferred = ranking.group_criteria(criteria.category, criteria.preferred)
@@ -56,7 +59,8 @@ async def search_by_criteria(
         if any(not ranking.best(c, tags) for c in required):
             missing_required += 1
             continue
-        if row.is_open is False:  # chắc chắn đóng vào giờ đến thì loại cứng (mục 14)
+        # Chắc chắn đóng vào giờ đến, hoặc đóng trước giờ về, thì loại cứng (mục 14).
+        if row.is_open is False or row.stays is False:
             closed += 1
             continue
         if criteria.open_now and row.is_open is None:
@@ -95,6 +99,8 @@ async def search_by_criteria(
     notes = []
     if closed:
         when = f"lúc {criteria.arrive_at}" if criteria.arrive_at else "lúc này"
+        if criteria.leave_at:
+            when += f" (hoặc đóng trước {criteria.leave_at})"
         if criteria.arrive_date:
             when += f" ngày {criteria.arrive_date:%d/%m}"
         notes.append(f"Đã loại {closed} quán đóng cửa {when}.")
