@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Place } from "./api.ts";
 import { emptyCriteria } from "./criteria.ts";
-import { browseRows, criteriaLines, fold, queryKind, type Area } from "./explore.ts";
+import { browseRows, criteriaLines, fold, fromMe, queryKind, type Area } from "./explore.ts";
 import { layoutPins } from "./pins.ts";
 
 const place = (id: string, distance: number, sources: number): Place => ({
@@ -21,6 +21,10 @@ const place = (id: string, distance: number, sources: number): Place => ({
   data_updated_at: "2026-12-01T00:00:00Z",
   mentions: [],
   recent_sources: sources,
+  rating: null,
+  review_count: 0,
+  cover: null,
+  review_tags: {},
 });
 
 const places = [place("gan", 50, 0), place("hot", 900, 2), place("xa", 500, 0)];
@@ -57,4 +61,21 @@ test("ghim đè nhau thì gộp vào biển hạng cao hơn", () => {
   assert.equal(layoutPins(near, "p3")[0].id, "p3");
   const apart = [1, 2, 3, 4].map((rank) => ({ id: `p${rank}`, x: rank * 300, y: 100, rank }));
   assert.deepEqual(layoutPins(apart).map((p) => p.tier), ["sign", "sign", "sign", "badge"]);
+});
+
+test("điểm ít lượt không vượt điểm nhiều lượt, điểm thấp đứng sau quán chưa có điểm", () => {
+  const rated = (id: string, rating: number, count: number): Place => ({ ...place(id, 100, 0), rating, review_count: count });
+  const rows = browseRows([rated("te", 1, 8), place("moi", 100, 0), rated("mot", 5, 1), rated("nhieu", 4.6, 30)], point);
+  assert.deepEqual(rows.map((r) => r.id), ["nhieu", "mot", "moi", "te"]);
+});
+
+test("biết vị trí của bạn thì khoảng cách tính từ đó", () => {
+  const rows = fromMe(browseRows(places, { type: "district", name: "Cầu Giấy" }), { lat: 21.001, lng: 105.8 });
+  assert.ok(rows.every((r) => r.fromMe && r.distance! > 100 && r.distance! < 120));
+});
+
+test("biển to không che chấm vị trí của bạn", () => {
+  const candidates = [{ id: "a", x: 100, y: 100, rank: 1 }];
+  assert.equal(layoutPins(candidates)[0].tier, "sign");
+  assert.equal(layoutPins(candidates, null, { x: 160, y: 80 })[0].tier, "badge");
 });

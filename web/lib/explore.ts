@@ -1,9 +1,11 @@
 /** Logic của màn khám phá: vùng tìm, dòng kết quả từ API và những gì ghi lên phiếu. */
 import type { Place, TagCatalog } from "./api.ts";
-import type { Match } from "./chatApi.ts";
+import type { Match, ScorePart } from "./chatApi.ts";
 import type { Criteria } from "./criteria.ts";
-import type { LatLng } from "./distance.ts";
+import { formatDistance } from "./geo.ts";
+import { distanceBetween, type LatLng } from "./distance.ts";
 import type { Mention } from "./mentions.ts";
+import { whyAbove } from "./reasons.ts";
 
 export type Kind = "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
 
@@ -31,8 +33,12 @@ export type Row = {
   address: string | null;
   isOpen: boolean | null;
   hours: string | null;
-  /** Cách tâm vùng; null khi đang xem cả khu vì "tâm quận" không có nghĩa với người dùng. */
+  /** Cách bạn hoặc cách tâm vùng; null khi đang xem cả khu mà chưa biết vị trí của bạn. */
   distance: number | null;
+  fromMe: boolean;
+  rating: number | null;
+  reviews: number;
+  cover: string | null;
   /** Số người đăng khác nhau nhắc tới quán trong 30 ngày. */
   sources: number;
   tags: string[];
@@ -44,6 +50,10 @@ export type Row = {
   mentions: Mention[];
   updatedAt: string;
   rank: number;
+  /** Một câu: vì sao quán đứng ở vị trí này. */
+  why: string;
+  /** Cách ra điểm của một gợi ý; null khi chỉ xem danh sách. */
+  score: { total: number; parts: ScorePart[] } | null;
 };
 
 export function tagLabel(catalog: TagCatalog | undefined, key: string): string {
@@ -67,25 +77,53 @@ function toRow(place: Place, area: Area, catalog: TagCatalog | undefined): Row {
     isOpen: place.is_open,
     hours: place.opening_hours,
     distance: area.type === "point" ? place.distance_m : null,
+    fromMe: false,
+    rating: place.rating,
+    reviews: place.review_count,
+    cover: place.cover,
     sources: place.recent_sources,
-    tags: place.tags.map((key) => tagLabel(catalog, key)),
+    tags: [...new Set([...place.tags, ...Object.keys(place.review_tags)])].map((key) => tagLabel(catalog, key)),
     matched: [],
     missed: [],
     guessed: [],
     mentions: place.mentions,
     updatedAt: place.data_updated_at,
     rank: 0,
+    why: "",
+    score: null,
   };
 }
 
 const ranked = (rows: Row[]) => rows.map((row, index) => ({ ...row, rank: index + 1 }));
 
-/** Xem tự do: chưa có điểm đánh giá nên quán được nhắc nhiều đứng trước, rồi tới gần tâm. */
+// Ít lượt thì điểm bị kéo về mức trung bình, để một đánh giá 5 sao không vượt hàng chục đánh giá.
+const PRIOR = { rating: 3.5, weight: 5 };
+const score = (p: Place) =>
+  ((p.rating ?? 0) * p.review_count + PRIOR.rating * PRIOR.weight) / (p.review_count + PRIOR.weight);
+
+/** Xem tự do: điểm đánh giá, rồi quán được nhắc nhiều, rồi tới gần tâm. */
 export function browseRows(places: Place[], area: Area, catalog?: TagCatalog): Row[] {
   const sorted = [...places].sort(
-    (a, b) => b.recent_sources - a.recent_sources || (a.distance_m ?? 0) - (b.distance_m ?? 0),
+    (a, b) => score(b) - score(a) || b.recent_sources - a.recent_sources || (a.distance_m ?? 0) - (b.distance_m ?? 0),
   );
-  return ranked(sorted.map((p) => toRow(p, area, catalog)));
+  return ranked(
+    sorted.map((p) => ({
+      ...toRow(p, area, catalog),
+      why: p.review_count
+        ? "Xếp theo điểm đánh giá trong app"
+        : p.recent_sources
+          ? `Xếp theo ${p.recent_sources} nguồn nhắc tới trong 30 ngày`
+          : p.distance_m === null
+            ? "Chưa có đánh giá hay lượt nhắc"
+            : `Chưa có đánh giá, xếp theo độ gần: cách tâm ${formatDistance(p.distance_m)}`,
+    })),
+  );
+}
+
+/** Biết vị trí thật thì khoảng cách tính từ chỗ bạn đứng, không phải từ tâm vùng. */
+export function fromMe(rows: Row[], me: LatLng | null): Row[] {
+  if (!me) return rows;
+  return rows.map((row) => ({ ...row, distance: distanceBetween(me, row), fromMe: true }));
 }
 
 /** Gợi ý của trợ lý hoặc phiếu: giữ nguyên thứ tự máy chủ đã xếp, nhiều chặng thì nối tiếp. */
@@ -98,9 +136,17 @@ export function matchRows(matches: Match[], area: Area, catalog?: TagCatalog): R
       matched: match.matched,
       missed: match.missing,
       guessed: match.guessed,
+      score: { total: Math.round(match.score * 100), parts: match.breakdown },
     });
   }
-  return ranked([...seen.values()]);
+  const rows = ranked([...seen.values()]);
+  const byId = new Map(matches.map((m) => [m.place.id, m]));
+  return rows.map((row, i) => {
+    const next = rows[i + 1] && byId.get(rows[i + 1].id);
+    const mine = byId.get(row.id)!;
+    // Kế hoạch nhiều chặng: chỉ so hai quán cùng loại.
+    return { ...row, why: whyAbove(mine, next && next.place.category === mine.place.category ? next : undefined, i + 2) };
+  });
 }
 
 /** Bỏ dấu để so chữ người dùng gõ. */

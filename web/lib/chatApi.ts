@@ -4,9 +4,11 @@ import type { Area } from "./geo";
 import type { Question } from "./questions";
 import { parseSse } from "./sse";
 
+export type ScorePart = { key: string; label: string; value: number; weight: number };
 export type Match = {
   place: Place;
   score: number;
+  breakdown: ScorePart[];
   matched: string[];
   missing: string[];
   guessed: string[];

@@ -4,6 +4,7 @@ from datetime import datetime
 from geoalchemy2 import Geography
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -122,3 +123,24 @@ class Mention(Base):
     )
     # Khoá tag người đăng gợi ý quán này cho (ví dụ ngoi_hoc).
     purposes: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+
+
+class Review(Base):
+    """Đánh giá kèm ảnh của người dùng; chỉ bản đã duyệt mới hiện."""
+
+    __tablename__ = "reviews"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    place_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"))
+    rating: Mapped[int] = mapped_column(SmallInteger)
+    body: Mapped[str | None] = mapped_column("text", Text)
+    author_name: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    photos: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)  # gửi ngay tại quán
+    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    author_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

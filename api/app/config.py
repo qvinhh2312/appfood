@@ -6,6 +6,15 @@ API_DIR = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
+    # Ảnh đánh giá lưu trên đĩa; đưa lên máy chủ thật thì chuyển sang R2 hoặc S3 (mục 4).
+    upload_dir: str = str(API_DIR / "uploads")
+    review_daily_limit: int = 5  # đánh giá mỗi người mỗi ngày (mục 15)
+    review_daily_limit_total: int = 500
+    # Máy chủ Valhalla; để trống thì tắt chỉ đường trong app.
+    routing_url: str = "https://valhalla1.openstreetmap.de"
+    route_daily_limit: int = 100
+    route_daily_limit_total: int = 2000
+
     # Đọc .env ở gốc repo; api/.env (nếu có) ghi đè.
     model_config = SettingsConfigDict(
         env_file=(API_DIR.parent / ".env", API_DIR / ".env"), extra="ignore"

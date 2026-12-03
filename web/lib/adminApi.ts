@@ -1,6 +1,7 @@
 import { API, type Category, type Place } from "./api";
 import type { LatLng } from "./geo";
 import type { Mention } from "./mentions";
+import type { Review } from "./reviews";
 
 export type Status = "open" | "closed_temp" | "closed_perm";
 export type AdminPlace = Place & {
@@ -146,3 +147,29 @@ export const reviewLink = (
     mentions: { place_id: string; purposes: string[] }[];
   },
 ) => call<SocialLink>(token, `/links/${id}`, "PUT", body);
+
+export type AdminReview = Review & {
+  place_id: string;
+  place_name: string;
+  status: LinkStatus;
+};
+
+export const listReviews = (token: string, status: LinkStatus) =>
+  call<{ reviews: AdminReview[]; total: number }>(
+    token,
+    `/reviews?status=${status}&limit=100`,
+  );
+
+export const reviewReview = (
+  token: string,
+  id: string,
+  status: "approved" | "rejected",
+) => call<Review>(token, `/reviews/${id}`, "PUT", { status });
+
+export async function getPendingPhoto(token: string, name: string) {
+  const response = await fetch(`${API}/admin/reviews/photos/${name}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new ApiError(response.status, "Không tải được ảnh");
+  return response.blob();
+}

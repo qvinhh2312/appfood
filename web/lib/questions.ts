@@ -2,16 +2,23 @@ export type Question = { question: string; options: string[]; multi: boolean };
 
 const MAX_MESSAGE = 1000; // khớp giới hạn của API
 
-/** Chọn hoặc bỏ một đáp án; câu một đáp án thì đáp án mới thay đáp án cũ. */
-export function toggle(picked: string[], option: string, multi: boolean): string[] {
+/** Đáp án kiểu "sao cũng được" không đi chung với đáp án khác. */
+const ALONE = /không (muốn nói|quan trọng)|(nào|sao|gì) cũng được|không yêu cầu/i;
+
+/** Chọn hoặc bỏ một đáp án. Câu nào cũng chọn được nhiều đáp án. */
+export function toggle(picked: string[], option: string): string[] {
   if (picked.includes(option)) return picked.filter((o) => o !== option);
-  return multi ? [...picked, option] : [option];
+  if (ALONE.test(option)) return [option];
+  return [...picked.filter((o) => !ALONE.test(o)), option];
 }
 
-/** Ghép đáp án thành tin nhắn gửi trợ lý; câu chưa chọn thì bỏ qua. */
-export function composeAnswers(questions: Question[], picks: string[][]): string {
+/** Ghép đáp án và ý gõ thêm thành tin nhắn gửi trợ lý; câu chưa trả lời thì bỏ qua. */
+export function composeAnswers(questions: Question[], picks: string[][], notes: string[] = []): string {
   return questions
-    .flatMap((q, i) => (picks[i]?.length ? [`${q.question} ${picks[i].join(", ")}`] : []))
+    .flatMap((q, i) => {
+      const answer = [...(picks[i] ?? []), notes[i]?.trim()].filter(Boolean);
+      return answer.length ? [`${q.question} ${answer.join(", ")}`] : [];
+    })
     .join("\n")
     .slice(0, MAX_MESSAGE);
 }

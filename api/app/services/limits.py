@@ -41,6 +41,21 @@ def _who(ip: str) -> str:
     return hmac.new(_SECRET, ip.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def who(ip: str) -> str:
+    """Mã băm của IP, dùng để nhận ra cùng một người mà không lưu IP."""
+    return _who(ip)
+
+
+async def take(redis: Redis, kind: str, ip: str, per_person: int, total: int) -> str | None:
+    """Trừ một lượt của một loại việc. Trả về "person" hoặc "total" nếu đã hết."""
+    day = datetime.now(VN_TZ).date().isoformat()
+    if await _increment(redis, f"{kind}:{day}:{_who(ip)}") > per_person:
+        return "person"
+    if await _increment(redis, f"{kind}:{day}:total") > total:
+        return "total"
+    return None
+
+
 async def take_chat_quota(redis: Redis, ip: str) -> str | None:
     """Trừ một lượt. Trả về lý do nếu đã hết lượt."""
     day = datetime.now(VN_TZ).date().isoformat()

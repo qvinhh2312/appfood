@@ -22,13 +22,19 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 
 | Thành phần | Yêu cầu |
 | --- | --- |
+| Màn đầu | Chưa ai hỏi gì thì không bày danh sách hay ghim: chỉ ô tìm kiếm và khung dưới "Bạn đang tìm gì?" (5 loại, "Quanh tôi", "Chọn khu vực", "Hỏi trợ lý") |
+| Hỏi trước | Chọn vùng, quán ăn hay cafe mà chưa nói nhu cầu thì chưa bày quán: hỏi trước, "Tự xem cả danh sách" là lựa chọn phụ. Loại khác (xăng, thuốc, tiện lợi) hiện luôn |
+| Lý do gợi ý | Mỗi gợi ý nói vì sao đứng ở đó (điểm từng phần, so với quán dưới). Không khớp gì thì nói thẳng |
+| Lối vào trợ lý | Luôn có ở đáy khung danh sách, kể cả khi xem chi tiết quán |
+| Chỉ đường | Trong app, không đẩy sang Google Maps. Chỉ hỏi quyền vị trí khi người dùng bấm; bị từ chối thì cho đi từ điểm ghim hoặc giữa khu. Nói rõ vị trí được gửi tới đâu |
+| Đánh giá | Ảnh tại quán và số sao kèm số lượt; chờ duyệt mới hiện |
 | Bản đồ | Full màn hình, MapLibre GL. Nền sáng và nền tối riêng (đổi qua `NEXT_PUBLIC_MAP_STYLE`; nền Goong cần key bản đồ, hiện dùng OpenFreeMap). Ghi nguồn luôn nhìn thấy được |
 | Thanh tìm kiếm | Nổi trên bản đồ, tìm tên không dấu, cho biết đang xem vùng nào |
 | Chọn vùng | Không có thanh trượt hay vòng bán kính thường trực. Người dùng chọn vị trí của mình, một quận, hoặc ghim một điểm; chỉ khi dùng vị trí hoặc ghim mới chọn bán kính, kèm loại nơi muốn đi |
 | Ghim | Long-press để thả (chuột phải trên máy tính), luôn có nút "Ghim" thay thế |
 | Bottom sheet | Danh sách quán, 3 nấc: thu gọn, nửa màn hình, toàn màn hình. Không che thanh tìm kiếm |
 | Chi tiết quán | Điện thoại: hiện trong sheet. Máy tính: khung bên phải. Chọn quán thì bản đồ nhảy tới |
-| Drawer chat | Mở bằng nút "Hỏi trợ lý". Mở đầu "Chào bạn, bạn cần thông tin gì?", hỏi 3 đến 4 câu sát nhu cầu, đáp án là nút chạm |
+| Drawer chat | Mở bằng nút "Hỏi trợ lý". Mở đầu "Chào bạn, bạn cần thông tin gì?", hỏi 3 đến 4 câu sát nhu cầu, đáp án là nút chạm, chọn được nhiều và có ô gõ thêm |
 | Phiếu của bạn | Gom mọi điều đang lọc (vùng, loại, mong muốn) thành một tờ phiếu, gỡ được từng dòng. Luôn thấy được khi có điều đang lọc |
 | Form tick tiêu chí | Chỉ mở khi người dùng muốn tự chọn (hoặc khi chat chưa bật). Danh sách tag lấy từ `GET /tags` |
 
@@ -36,7 +42,9 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 
 - Màu theo loại: quán ăn đỏ, cafe vàng, trạm xăng xanh dương, hiệu thuốc xanh lá, tiện lợi xanh
   mòng két. Luôn kèm biểu tượng và chữ. Hàng chip loại vừa là bộ lọc vừa là **chú thích**.
-- Khi người dùng chưa nói nhu cầu, quán điểm cao và nhiều lượt đánh giá nổi hơn: biển to có tên và
+- Số trên biển chỉ có ở gợi ý đã xếp thứ tự. Xem tự do thì biển mang biểu tượng loại (và điểm nếu
+  có); "+N" là còn N quán gộp ngay đó.
+- Khi người dùng đã chọn loại hoặc vùng mà chưa nói nhu cầu, quán điểm cao và nhiều lượt đánh giá nổi hơn: biển to có tên và
   số sao, quán còn lại là biển nhỏ. Điểm ít lượt bị kéo về trung bình. Chưa có đánh giá thì không
   vẽ sao.
 - Vùng đông: ghim che nhau thì quán thấp hơn gộp vào biển cao hơn thành "+N"; chạm để phóng to.
@@ -87,8 +95,9 @@ nảy. Không hiệu ứng xuất hiện hàng loạt.
   Query, MapLibre GL.
 - Dùng **shadcn MCP** (cấu hình ở `.mcp.json`) để tìm, xem ví dụ và lấy lệnh cài component trước khi
   tự viết. Màu và bo góc của shadcn đi theo token ở trên.
-- `/` là màn bản đồ mới, nối API thật (tìm quán, trợ lý). Chưa có điểm đánh giá nên không vẽ sao.
-  Màn cũ (bảng tick đầy đủ, gửi link) còn ở `/ban-cu` cho tới khi màn mới có đủ.
+- `/` là màn bản đồ mới, nối API thật (tìm quán, trợ lý, đánh giá, chỉ đường). Quán chưa có đánh
+  giá thì không vẽ sao. Màn cũ (bảng tick đầy đủ, gửi link) còn ở `/ban-cu` cho tới khi màn mới có
+  đủ.
 - Bản đồ dựng DOM bằng tay (ghim): chỉ gán dữ liệu quán qua `textContent`.
 
 ### Thao tác và khả năng tiếp cận

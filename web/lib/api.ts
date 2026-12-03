@@ -30,6 +30,12 @@ export type Place = {
   data_updated_at: string;
   mentions: Mention[];
   recent_sources: number;
+  /** Trung bình đánh giá đã duyệt trong app; null là chưa có. */
+  rating: number | null;
+  review_count: number;
+  /** Tên ảnh đại diện lấy từ đánh giá. */
+  cover: string | null;
+  review_tags: Record<string, number>;
 };
 
 export type SearchResult = {

@@ -19,7 +19,6 @@ export function QuestionCard({ questions, busy, onSend }: Props) {
         <fieldset key={q.question}>
           <legend className="text-sm font-medium">
             {q.question}
-            {q.multi && <span className="font-normal text-neutral-500"> (chọn nhiều)</span>}
           </legend>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {q.options.map((option) => {
@@ -31,7 +30,7 @@ export function QuestionCard({ questions, busy, onSend }: Props) {
                   aria-pressed={active}
                   onClick={() =>
                     setPicks((all) =>
-                      all.map((p, j) => (j === i ? toggle(p, option, q.multi) : p)),
+                      all.map((p, j) => (j === i ? toggle(p, option) : p)),
                     )
                   }
                   className={`rounded-full border px-2.5 py-1 text-sm ${

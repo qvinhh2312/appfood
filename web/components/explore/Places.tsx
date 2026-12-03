@@ -1,12 +1,17 @@
 "use client";
 
-import { ArrowLeft, ImageOff, Navigation, X } from "lucide-react";
+import { ArrowLeft, Navigation, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import type { TagCatalog } from "@/lib/api";
+import type { LatLng } from "@/lib/distance";
 import type { Row } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { PLATFORM } from "@/lib/mentions";
+import { photoUrl } from "@/lib/reviews";
 import { KINDS } from "./kinds";
+import { Reviews } from "./Reviews";
+import { Rating } from "./Stars";
 
 function Opening({ row }: { row: Row }) {
   if (row.isOpen === null) return <span className="text-muted-foreground">Chưa rõ giờ mở cửa</span>;
@@ -24,6 +29,8 @@ type ListProps = {
   rows: Row[];
   state: ListState;
   selectedId: string | null;
+  /** Chỉ gợi ý có thứ tự mới đánh số. */
+  numbered: boolean;
   onSelect: (id: string) => void;
   onReset: () => void;
   onRetry: () => void;
@@ -45,7 +52,7 @@ function Notice({ title, text, action, onAction }: { title: string; text: string
   );
 }
 
-export function PlaceRows({ rows, state, selectedId, onSelect, onReset, onRetry }: ListProps) {
+export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset, onRetry }: ListProps) {
   if (state === "loading") return <Notice title="Đang tìm quán…" text="Đợi mình một chút." />;
   if (state === "error")
     return <Notice title="Không tải được danh sách" text="Kiểm tra mạng, hoặc máy chủ chưa chạy." action="Thử lại" onAction={onRetry} />;
@@ -74,8 +81,8 @@ export function PlaceRows({ rows, state, selectedId, onSelect, onReset, onRetry 
               }`}
             >
               <span className={`enamel flex w-11 shrink-0 flex-col items-center justify-center gap-0.5 self-stretch py-1.5 ${kind.plate}`}>
-                <span className="font-heading text-2xl leading-none font-bold">{row.rank}</span>
-                <Icon aria-hidden className="size-4" />
+                {numbered && <span className="font-heading text-2xl leading-none font-bold">{row.rank}</span>}
+                <Icon aria-hidden className={numbered ? "size-4" : "size-6"} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
@@ -86,13 +93,20 @@ export function PlaceRows({ rows, state, selectedId, onSelect, onReset, onRetry 
                   <span className="sr-only">{kind.label}. </span>
                   {row.address ?? "Chưa có địa chỉ"}
                 </span>
+                {row.rating !== null && (
+                  <span className="block text-sm">
+                    <Rating value={row.rating} count={row.reviews} />
+                  </span>
+                )}
                 <span className="block truncate text-sm">
                   <Opening row={row} />
                   {row.sources > 0 && <span className="text-muted-foreground">, {row.sources} nguồn nhắc tới</span>}
                 </span>
                 {row.matched.length > 0 && <span className="mt-1 block text-sm font-medium text-open">Hợp: {matchedText(row)}</span>}
                 {row.missed.length > 0 && <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
+                <span className="mt-1 block text-sm text-pretty text-muted-foreground">{row.why}</span>
               </span>
+              {row.cover && <img src={photoUrl(row.cover)} alt="" loading="lazy" className="size-20 shrink-0 self-center rounded-[6px] object-cover" />}
             </button>
           </li>
         );
@@ -106,9 +120,43 @@ export function PlaceRows({ rows, state, selectedId, onSelect, onReset, onRetry 
   );
 }
 
-type DetailProps = { row: Row; back: boolean; onClose: () => void };
+/** Điểm hợp được tính từ đâu, để người dùng tự cân. */
+function Why({ row }: { row: Row }) {
+  return (
+    <section aria-label="Vì sao gợi ý" className="space-y-2 rounded-lg bg-muted p-3">
+      <h3 className="font-heading text-lg font-semibold">
+        Vì sao gợi ý: hạng {row.rank}, điểm hợp {row.score!.total}/100
+      </h3>
+      <p className="text-sm">{row.why}</p>
+      <ul className="space-y-1.5">
+        {row.score!.parts.map((part) => (
+          <li key={part.key} className="text-sm">
+            <span className="flex justify-between gap-2">
+              <span>
+                {part.label} <span className="text-muted-foreground">(tính {Math.round(part.weight * 100)}%)</span>
+              </span>
+              <span className="font-semibold">{Math.round(part.value * 100)}/100</span>
+            </span>
+            <span aria-hidden className="block h-1.5 rounded-full bg-border">
+              <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.round(part.value * 100)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
-export function PlaceDetailView({ row, back, onClose }: DetailProps) {
+type DetailProps = {
+  row: Row;
+  back: boolean;
+  catalog: TagCatalog | undefined;
+  locate: () => Promise<LatLng>;
+  onDirections: () => void;
+  onClose: () => void;
+};
+
+export function PlaceDetailView({ row, back, catalog, locate, onDirections, onClose }: DetailProps) {
   const kind = KINDS[row.kind];
   const Icon = kind.icon;
   return (
@@ -124,11 +172,14 @@ export function PlaceDetailView({ row, back, onClose }: DetailProps) {
           </p>
         </div>
       </div>
-      <Button asChild className="h-12 w-full gap-2 text-base">
-        <a href={`https://www.google.com/maps/dir/?api=1&destination=${row.lat},${row.lng}`} target="_blank" rel="noopener noreferrer">
+      {row.cover && <img src={photoUrl(row.cover)} alt={`Ảnh tại ${row.name}`} className="h-44 w-full rounded-[6px] object-cover" />}
+      <div className="space-y-1">
+        <Button className="enamel h-12 w-full gap-2 text-base font-semibold" onClick={onDirections}>
           <Navigation className="size-5" /> Chỉ đường
-        </a>
-      </Button>
+        </Button>
+        <p className="text-sm text-muted-foreground">Đi từ vị trí của bạn, xem ngay trên bản đồ này.</p>
+      </div>
+      {row.score && <Why row={row} />}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-muted-foreground">Mở cửa</dt>
         <dd>
@@ -140,7 +191,9 @@ export function PlaceDetailView({ row, back, onClose }: DetailProps) {
         {row.distance !== null && (
           <>
             <dt className="text-muted-foreground">Cách</dt>
-            <dd>{formatDistance(row.distance)} đường chim bay từ tâm vùng đang tìm</dd>
+            <dd>
+              {formatDistance(row.distance)} đường chim bay từ {row.fromMe ? "chỗ bạn đứng" : "tâm vùng đang tìm"}
+            </dd>
           </>
         )}
         {row.matched.length > 0 && (
@@ -183,9 +236,7 @@ export function PlaceDetailView({ row, back, onClose }: DetailProps) {
           <p className="text-sm text-muted-foreground">Ý kiến của người đăng, có thể là quảng cáo.</p>
         </section>
       )}
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <ImageOff aria-hidden className="size-4 shrink-0" /> Chưa có ảnh và đánh giá tại quán.
-      </p>
+      <Reviews row={row} catalog={catalog} locate={locate} />
       <p className="text-sm text-muted-foreground">
         Dữ liệu từ OpenStreetMap và người nhập, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}.
       </p>

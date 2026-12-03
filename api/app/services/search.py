@@ -45,12 +45,14 @@ async def search_by_criteria(
     unknown_hours = missing_required = closed = 0
     candidates = [(row, to_out(row, row.distance)) for row in rows]
     popular = any(out.recent_sources for _, out in candidates)
+    reviewed = any(out.review_count for _, out in candidates)
     for row, out in candidates:
         place = row.Place
         own = ranking.tag_confidence(
             place.category, place.name, place.sub_tags, list(row.tags or [])
         )
         tags = ranking.add_mentions(place.category, own, out.mentions)
+        tags = ranking.add_reviews(place.category, tags, out.review_tags)
         if excluded & tags.keys():
             continue
         if dishes and not dishes & tags.keys():
@@ -72,6 +74,8 @@ async def search_by_criteria(
             "trust": ranking.trust(place.verified_at, place.open_minutes is not None),
             "near": max(0.0, 1 - row.distance / radius),
         }
+        if reviewed:
+            components["rating"] = ranking.rating_value(out.rating, out.review_count)
         if popular:
             components["popularity"] = min(out.recent_sources / ranking.POPULAR_SOURCES, 1.0)
         if preferred:
@@ -83,6 +87,7 @@ async def search_by_criteria(
             Match(
                 place=out,
                 score=round(ranking.score(components), 4),
+                breakdown=ranking.breakdown(components),
                 matched=[c.label for c in matched],
                 missing=[c.label for c in wanted if c not in matched],
                 guessed=[
@@ -90,6 +95,7 @@ async def search_by_criteria(
                     for c in matched
                     if c.label not in recommended
                     and ranking.best(c, own) < ranking.MANUAL_CONFIDENCE
+                    and not any(k in out.review_tags for k in c.keys)
                 ],
                 recommended=[Recommended(label=k, sources=v) for k, v in recommended.items()],
             )

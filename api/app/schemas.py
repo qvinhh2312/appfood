@@ -46,6 +46,10 @@ class PlaceOut(BaseModel):
     data_updated_at: datetime
     mentions: list[MentionOut] = []
     recent_sources: int = 0  # số người đăng khác nhau trong 30 ngày
+    rating: float | None = None  # trung bình đánh giá đã duyệt trong app
+    review_count: int = 0
+    cover: str | None = None  # tên ảnh mới nhất, xem ở /photos/{tên}
+    review_tags: dict[str, int] = {}  # đặc điểm và số đánh giá xác nhận
 
 
 class SearchResult(BaseModel):
@@ -177,9 +181,19 @@ class Recommended(BaseModel):
     sources: int  # số người đăng khác nhau gợi ý quán cho tiêu chí này
 
 
+class ScorePart(BaseModel):
+    """Một thành phần của điểm xếp hạng; điểm chung là tổng value * weight."""
+
+    key: str
+    label: str
+    value: float  # 0 đến 1
+    weight: float  # phần của thành phần này trong điểm, cộng lại bằng 1
+
+
 class Match(BaseModel):
     place: PlaceOut
     score: float
+    breakdown: list[ScorePart] = []
     matched: list[str]
     missing: list[str]
     guessed: list[str]  # tiêu chí khớp nhờ suy đoán từ tên hoặc dữ liệu OSM
@@ -266,3 +280,51 @@ class Suggested(BaseModel):
     category: Category
     purposes: list[str]
     candidates: list[Candidate]
+
+
+ReviewStatus = Literal["pending", "approved", "rejected"]
+
+
+class ReviewOut(BaseModel):
+    id: uuid.UUID
+    rating: int
+    text: str | None
+    author_name: str | None
+    tags: list[str]
+    photos: list[str]
+    verified: bool
+    created_at: datetime
+
+
+class AdminReview(ReviewOut):
+    place_id: uuid.UUID
+    place_name: str
+    status: ReviewStatus
+
+
+class AdminReviewList(BaseModel):
+    reviews: list[AdminReview]
+    total: int
+
+
+class ReviewDecision(BaseModel):
+    status: Literal["approved", "rejected"]
+
+
+class RouteRequest(BaseModel):
+    start: LatLng
+    end: LatLng
+    mode: Literal["motorbike", "walk", "car"] = "motorbike"
+
+
+class RouteStep(BaseModel):
+    text: str
+    distance_m: int
+    at: tuple[float, float]  # [kinh độ, vĩ độ]
+
+
+class RouteOut(BaseModel):
+    distance_m: int
+    duration_s: int
+    points: list[tuple[float, float]]
+    steps: list[RouteStep]

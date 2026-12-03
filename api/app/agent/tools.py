@@ -33,6 +33,9 @@ def _place_data(ref: str, place) -> dict:
         "distance_m": place.distance_m,
         "open": place.is_open,
         "opening_hours": place.opening_hours,
+        # Chỉ gửi con số; nội dung đánh giá không đưa vào model.
+        "app_rating": place.rating,
+        "app_reviews": place.review_count,
     }
 
 

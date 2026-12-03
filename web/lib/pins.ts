@@ -6,7 +6,7 @@ export type Pin = { id: string; tier: Tier; hidden: string[] };
 
 export const SIZE: Record<Tier, { width: number; height: number }> = {
   sign: { width: 156, height: 52 },
-  badge: { width: 60, height: 44 },
+  badge: { width: 66, height: 44 },
 };
 const SIGN_RANKS = 3;
 const GAP = 4;
@@ -24,7 +24,13 @@ const overlaps = (a: Box, b: Box) =>
   a.top < b.bottom + GAP &&
   b.top < a.bottom + GAP;
 
-export function layoutPins(candidates: Candidate[], selectedId: string | null = null): Pin[] {
+export function layoutPins(
+  candidates: Candidate[],
+  selectedId: string | null = null,
+  /** Chấm vị trí của bạn: biển to không được che nó. */
+  me: { x: number; y: number } | null = null,
+): Pin[] {
+  const dot: Box | null = me && { left: me.x - 14, right: me.x + 14, top: me.y - 14, bottom: me.y + 14 };
   const order = [...candidates].sort(
     (a, b) => Number(b.id === selectedId) - Number(a.id === selectedId) || a.rank - b.rank,
   );
@@ -32,7 +38,11 @@ export function layoutPins(candidates: Candidate[], selectedId: string | null = 
   for (const candidate of order) {
     const wanted: Tier[] =
       candidate.id === selectedId || candidate.rank <= SIGN_RANKS ? ["sign", "badge"] : ["badge"];
-    const tier = wanted.find((t) => !placed.some((p) => overlaps(p.box, box(candidate, t))));
+    const tier = wanted.find(
+      (t) =>
+        !placed.some((p) => overlaps(p.box, box(candidate, t))) &&
+        !(t === "sign" && candidate.id !== selectedId && dot && overlaps(dot, box(candidate, t))),
+    );
     if (tier) {
       placed.push({ pin: { id: candidate.id, tier, hidden: [] }, box: box(candidate, tier) });
     } else {

@@ -5,13 +5,22 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from app.schemas import MentionOut
+from app.schemas import MentionOut, ScorePart
 from app.services.mentions import sources_for
 from app.tags import CATALOG
 
-# Trọng số mục 14. Chưa có review nên "điểm cùng gu" chưa tính được, còn "độ phổ biến" tạm lấy
-# từ lượt được nhắc: điểm được chia lại trên các thành phần đang có.
-WEIGHTS = {"match": 0.40, "taste": 0.25, "trust": 0.15, "near": 0.10, "popularity": 0.10}
+# Trọng số mục 14. "Điểm cùng gu" chưa tính được vì chưa có tài khoản; chỗ của nó tạm cho điểm đánh
+# giá chung. "Độ phổ biến" lấy từ lượt được nhắc. Điểm được chia lại trên các thành phần đang có.
+WEIGHTS = {"match": 0.40, "rating": 0.25, "trust": 0.15, "near": 0.10, "popularity": 0.10}
+PART_LABELS = {
+    "match": "Khớp điều bạn cần",
+    "rating": "Đánh giá trong app",
+    "trust": "Dữ liệu đáng tin",
+    "near": "Gần chỗ bạn tìm",
+    "popularity": "Được nhắc trên mạng",
+}
+# Ít lượt thì điểm bị kéo về mức trung bình: (điểm giả định, số lượt giả định).
+RATING_PRIOR = (3.5, 5)
 
 MANUAL_CONFIDENCE = 1.0
 # Theo số người đăng khác nhau cùng gợi ý; luôn thấp hơn tag nhập tay vì có thể là quảng cáo.
@@ -102,6 +111,16 @@ def add_mentions(
     return result
 
 
+def add_reviews(category: str, tags: dict[str, float], counts: dict[str, int]) -> dict[str, float]:
+    """Đặc điểm người đánh giá xác nhận (đã duyệt) tính nặng như lời gợi ý cùng số người."""
+    allowed = {t["key"] for g in CATALOG.get(category, []) for t in g["tags"]}
+    result = dict(tags)
+    for tag in allowed & counts.keys():
+        confidence = MENTION_CONFIDENCE[min(counts[tag], len(MENTION_CONFIDENCE)) - 1]
+        result[tag] = max(result.get(tag, 0.0), confidence)
+    return result
+
+
 @dataclass
 class Criterion:
     label: str
@@ -133,6 +152,26 @@ def trust(verified_at: datetime | None, has_hours: bool, now: datetime | None = 
     return 1.0 - 0.5 * min(max(days, 0) / 365, 1.0)
 
 
+def rating_value(rating: float | None, count: int) -> float:
+    prior, weight = RATING_PRIOR
+    return ((rating or 0.0) * count + prior * weight) / (count + weight) / 5
+
+
 def score(components: dict[str, float]) -> float:
     total = sum(WEIGHTS[name] for name in components)
     return sum(WEIGHTS[name] * value for name, value in components.items()) / total
+
+
+def breakdown(components: dict[str, float]) -> list[ScorePart]:
+    """Cách ra điểm, để giao diện nói được vì sao quán này đứng trên quán kia."""
+    total = sum(WEIGHTS[name] for name in components)
+    return [
+        ScorePart(
+            key=name,
+            label=PART_LABELS[name],
+            value=round(components[name], 3),
+            weight=round(WEIGHTS[name] / total, 3),
+        )
+        for name in WEIGHTS
+        if name in components
+    ]

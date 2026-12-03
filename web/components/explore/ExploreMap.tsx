@@ -1,6 +1,7 @@
 "use client";
 
 import { AttributionControl, LngLatBounds, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
+import { Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/distance";
 import { circleOf, type Area, type Row } from "@/lib/explore";
@@ -27,6 +28,14 @@ type Props = {
   /** Tăng lên khi cần đưa khung nhìn về vừa các quán. */
   fitKey: number;
   me: LatLng | null;
+  /** Màn đầu: chưa tìm gì thì không vẽ vùng, chỉ quanh chỗ bạn đứng. */
+  home: boolean;
+  /** Gợi ý có thứ tự thì ghim mang số; xem tự do thì không. */
+  numbered: boolean;
+  /** Tuyến đang chỉ đường, dạng [kinh độ, vĩ độ]. */
+  route: [number, number][] | null;
+  /** Chỗ cần đưa tới giữa bản đồ (một chặng, hoặc vị trí của bạn). */
+  focus: LatLng | null;
   /** Điểm vừa thả, đang chờ chọn bán kính. */
   pending: LatLng | null;
   /** Đang xem gợi ý thì khung nhìn vừa các quán, không phải cả vùng. */
@@ -42,7 +51,7 @@ function el(tag: string, className: string, text = "") {
   return node;
 }
 
-function pinElement(pin: Pin, row: Row, selected: boolean, icon: Node) {
+function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean, icon: Node, star: Node) {
   const kind = KINDS[row.kind];
   const button = el("button", "block cursor-pointer") as HTMLButtonElement;
   button.type = "button";
@@ -51,21 +60,25 @@ function pinElement(pin: Pin, row: Row, selected: boolean, icon: Node) {
     "span",
     `enamel relative flex items-center gap-1.5 ${kind.plate} ${
       selected ? "outline-3 outline-offset-1 outline-foreground" : ""
-    } ${pin.tier === "sign" ? "h-11 max-w-[156px] px-2" : "h-9 min-w-11 justify-center gap-1! px-2"}`,
+    } ${pin.tier === "sign" ? "h-11 max-w-[156px] px-2" : "h-9 min-w-11 justify-center gap-0.5! px-1.5"}`,
   );
-  const rank = el("span", "font-heading text-xl leading-none font-bold", String(row.rank));
+  const rating = row.rating === null ? null : row.rating.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  const rank = numbered ? el("span", "font-heading text-xl leading-none font-bold", String(row.rank)) : null;
   // Loại quán luôn có biểu tượng, không chỉ dựa vào màu.
   const mark = el("span", pin.tier === "sign" ? "flex shrink-0 flex-col items-center" : "contents");
-  mark.append(rank, icon);
+  if (rank) mark.append(rank);
+  mark.append(icon);
   plate.append(mark);
-  const note = row.sources ? `${row.sources} nguồn nhắc` : kind.label;
+  const note = rating ? `${rating} (${row.reviews})` : row.sources ? `${row.sources} nguồn nhắc` : kind.label;
   if (pin.tier === "sign") {
     const words = el("span", "flex min-w-0 flex-col items-start");
-    words.append(
-      el("span", "font-heading max-w-full truncate text-[15px] leading-tight font-semibold", row.name),
-      el("span", "text-sm leading-tight font-medium", note),
-    );
+    const line = el("span", "flex items-center gap-1 text-sm leading-tight font-medium");
+    if (rating) line.append(star.cloneNode(true));
+    line.append(note);
+    words.append(el("span", "font-heading max-w-full truncate text-[15px] leading-tight font-semibold", row.name), line);
     plate.append(words);
+  } else if (rating) {
+    plate.append(star.cloneNode(true), el("span", "font-heading text-base leading-none font-bold", rating));
   }
   if (pin.hidden.length) {
     plate.append(
@@ -82,7 +95,7 @@ function pinElement(pin: Pin, row: Row, selected: boolean, icon: Node) {
     "aria-label",
     pin.hidden.length
       ? `${row.name} và ${pin.hidden.length} quán sát bên, chạm để phóng to`
-      : `Hạng ${row.rank}: ${row.name}, ${kind.label}`,
+      : [numbered && `Gợi ý ${row.rank}`, row.name, kind.label, rating && `${rating} sao, ${row.reviews} đánh giá`].filter(Boolean).join(", "),
   );
   return button;
 }
@@ -146,6 +159,12 @@ export default function ExploreMap(props: Props) {
       if (instance.isStyleLoaded() && !instance.getSource("radius")) bump();
     });
     instance.on("load", bump);
+    // Điện thoại có thể thu hồi đồ hoạ; mất lúc style chưa tải xong thì bản đồ trắng luôn.
+    instance.on("webglcontextrestored", () => {
+      setTimeout(() => {
+        if (map.current === instance && !instance.style?.loaded()) instance.setStyle(styleFor(latest.current.dark), { diff: false });
+      });
+    });
 
     instance.on("click", (event) => {
       if (latest.current.placing) latest.current.onDrop(event.lngLat);
@@ -170,7 +189,7 @@ export default function ExploreMap(props: Props) {
     };
   }, []);
 
-  const { rows, area, selectedId, dark, placing, fitKey, me, pending } = props;
+  const { rows, area, selectedId, dark, placing, fitKey, me, pending, home, numbered, route, focus } = props;
 
   const firstDark = useRef(dark);
   useEffect(() => {
@@ -186,7 +205,7 @@ export default function ExploreMap(props: Props) {
     const data = {
       type: "FeatureCollection" as const,
       features:
-        area.type === "point"
+        area.type === "point" && !home && !route
           ? [
               {
                 type: "Feature" as const,
@@ -196,9 +215,15 @@ export default function ExploreMap(props: Props) {
             ]
           : [],
     };
+    const line = {
+      type: "FeatureCollection" as const,
+      features: route ? [{ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: route } }] : [],
+    };
     const source = instance.getSource<GeoJSONSource>("radius");
-    if (source) source.setData(data);
-    else {
+    if (source) {
+      source.setData(data);
+      instance.getSource<GeoJSONSource>("route")?.setData(line);
+    } else {
       restyle(instance, latest.current.dark); // chạy một lần cho mỗi style
       instance.addSource("radius", { type: "geojson", data });
       instance.addLayer({
@@ -207,24 +232,43 @@ export default function ExploreMap(props: Props) {
         source: "radius",
         paint: { "line-color": dark ? "#FFC72C" : "#12469B", "line-width": 2, "line-dasharray": [2, 2] },
       });
+      instance.addSource("route", { type: "geojson", data: line });
+      const round = { "line-cap": "round" as const, "line-join": "round" as const };
+      instance.addLayer({ id: "route-edge", type: "line", source: "route", layout: round, paint: { "line-color": dark ? "#0E1730" : "#FFFFFF", "line-width": 10 } });
+      instance.addLayer({ id: "route", type: "line", source: "route", layout: round, paint: { "line-color": dark ? "#FFC72C" : "#12469B", "line-width": 6 } });
     }
-  }, [area, dark, view]);
+  }, [area, dark, view, home, route]);
 
-  // Điểm đã ghim hoặc vị trí của tôi.
+  // Điểm người dùng ghim hoặc chỗ họ nói tên.
   useEffect(() => {
     const instance = map.current;
-    if (!instance) return;
-    const at = area.type === "point" ? area.at : me;
-    if (!at) return;
-    // Chỉ điểm người dùng thả mới có chuyển động cắm biển; lớp ngoài để MapLibre đặt vị trí.
+    if (!instance || home || route || area.type !== "point" || (area.from === "me" && me)) return;
+    // Lớp ngoài để MapLibre đặt vị trí, lớp trong chạy chuyển động cắm biển.
     const dot = el("span", "z-40 block");
     dot.append(el("span", "pin-plant block size-6 rounded-full border-4 border-white bg-primary shadow-lg outline-2 outline-foreground"));
-    dot.setAttribute("aria-label", area.type === "point" ? area.label : "Vị trí của bạn");
-    const marker = new Marker({ element: dot }).setLngLat([at.lng, at.lat]).addTo(instance);
+    dot.setAttribute("aria-label", area.label);
+    const marker = new Marker({ element: dot }).setLngLat([area.at.lng, area.at.lat]).addTo(instance);
     return () => {
       marker.remove();
     };
-  }, [area, me]);
+  }, [area, me, home, route]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !me) return;
+    const dot = el("span", "z-40 block");
+    dot.append(el("span", "me-dot block size-5 rounded-full border-[3px] border-white bg-[#2A7BFF] shadow-lg"));
+    const marker = new Marker({ element: dot }).setLngLat([me.lng, me.lat]).addTo(instance);
+    dot.setAttribute("aria-label", "Vị trí của bạn");
+    return () => {
+      marker.remove();
+    };
+  }, [me]);
+
+  useEffect(() => {
+    if (!focus || !map.current) return;
+    map.current.easeTo({ center: [focus.lng, focus.lat], zoom: 17, padding: latest.current.padding, duration: 400 });
+  }, [focus]);
 
   useEffect(() => {
     const instance = map.current;
@@ -250,6 +294,7 @@ export default function ExploreMap(props: Props) {
     const pins = layoutPins(
       rows.map((r) => ({ id: r.id, rank: r.rank, ...instance.project([r.lng, r.lat]) })),
       selectedId,
+      me ? instance.project([me.lng, me.lat]) : null,
     );
     const keep = new Set(pins.map((p) => p.id));
     for (const [id, { marker }] of markers.current) {
@@ -261,11 +306,12 @@ export default function ExploreMap(props: Props) {
     for (const pin of pins) {
       const row = byId.get(pin.id)!;
       const selected = pin.id === selectedId;
-      const key = [pin.tier, pin.hidden.join(), selected, row.rank].join("|");
+      const key = [pin.tier, pin.hidden.join(), selected, numbered, row.rank, row.rating, row.reviews].join("|");
       if (markers.current.get(pin.id)?.key === key) continue;
       markers.current.get(pin.id)?.marker.remove();
       const icon = icons.current!.querySelector(`[data-kind="${row.kind}"] svg`)!.cloneNode(true);
-      const element = pinElement(pin, row, selected, icon);
+      const star = icons.current!.querySelector('[data-kind="star"] svg')!;
+      const element = pinElement(pin, row, selected, numbered, icon, star);
       element.addEventListener("click", (event) => {
         event.stopPropagation();
         if (!pin.hidden.length) return latest.current.onSelect(pin.id);
@@ -292,16 +338,23 @@ export default function ExploreMap(props: Props) {
       element.removeAttribute("role");
       markers.current.set(pin.id, { marker, key });
     }
-  }, [rows, selectedId, view]);
+  }, [rows, selectedId, numbered, me, view]);
 
   useEffect(() => {
     const instance = map.current;
-    const { rows, area, padding, fitRows } = latest.current;
+    const { rows, area, padding, fitRows, home, me, route, selectedId } = latest.current;
     if (!instance) return;
+    // Đang xem một quán thì sheet đổi cỡ không được kéo khung nhìn ra khỏi quán đó.
+    const chosen = route ? undefined : rows.find((r) => r.id === selectedId);
+    if (chosen) {
+      instance.easeTo({ center: [chosen.lng, chosen.lat], zoom: Math.max(instance.getZoom(), 16), padding, duration: 500 });
+      return;
+    }
     const bounds = new LngLatBounds();
-    if (fitRows && rows.length) rows.forEach((r) => bounds.extend([r.lng, r.lat]));
+    if (route) route.forEach((c) => bounds.extend(c));
+    else if (fitRows && rows.length) rows.forEach((r) => bounds.extend([r.lng, r.lat]));
     else {
-      const circle = circleOf(area);
+      const circle = home && me ? { ...me, radius: 800 } : circleOf(area);
       circleRing(circle, circle.radius, 16).forEach((c) => bounds.extend(c));
     }
     // easeTo trước đó để lại lề trong bản đồ; không xoá thì lề bị cộng dồn.
@@ -336,6 +389,9 @@ export default function ExploreMap(props: Props) {
             <Icon aria-hidden className="size-3.5 shrink-0" />
           </span>
         ))}
+        <span data-kind="star">
+          <Star aria-hidden className="size-3 shrink-0 fill-current" />
+        </span>
       </div>
     </>
   );

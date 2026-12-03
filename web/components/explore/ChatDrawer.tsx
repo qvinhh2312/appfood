@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { composeAnswers, toggle, type Question } from "@/lib/questions";
+import type { Row } from "@/lib/explore";
+import { KINDS } from "./kinds";
 import type { Assistant } from "./useAssistant";
 
 const EXAMPLES = ["Cafe rooftop ở hồ Gươm, bán kính 1km", "Tối nay đi ăn lẩu quanh Cầu Giấy"];
@@ -16,20 +18,27 @@ type Props = {
   /** null khi còn đang hỏi máy chủ xem trợ lý có bật không. */
   enabled: boolean | null;
   assistant: Assistant;
-  resultCount: number;
+  /** Gợi ý đang hiện trong danh sách; rỗng là chưa có. */
+  picks: Row[];
+  onPlace: (id: string) => void;
   onOpenChange: (open: boolean) => void;
 };
 
-export function ChatDrawer({ open, side, enabled, assistant, resultCount, onOpenChange }: Props) {
+export function ChatDrawer({ open, side, enabled, assistant, picks, onPlace, onOpenChange }: Props) {
   const { messages, questions, busy, send, restart } = assistant;
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
+  const reply = useRef<HTMLParagraphElement>(null);
   const opener = useRef<HTMLElement | null>(null);
 
+  // Có gợi ý thì đưa lời giải thích lên đầu khung, đọc từ trên xuống; còn lại cuộn tới cuối.
+  const explained = !busy && !questions.length && picks.length > 0 && messages.length > 1;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [messages, questions, busy, open]);
+    if (explained) reply.current?.scrollIntoView({ block: "start" });
+    else end.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, questions, busy, open, explained]);
 
+  const asking = !busy && questions.length > 0;
   const idle = !busy && !questions.length;
 
   return (
@@ -67,6 +76,7 @@ export function ChatDrawer({ open, side, enabled, assistant, resultCount, onOpen
           {messages.map((m, i) => (
             <p
               key={i}
+              ref={m.from === "bot" && i === messages.length - 1 ? reply : undefined}
               role={m.from === "error" ? "alert" : undefined}
               className={`w-fit max-w-[88%] rounded-lg px-3 py-2 text-[15px] leading-relaxed whitespace-pre-line ${
                 m.from === "me"
@@ -94,16 +104,35 @@ export function ChatDrawer({ open, side, enabled, assistant, resultCount, onOpen
             </div>
           )}
           {busy && <p className="text-sm text-muted-foreground">Mình đang tìm, đợi chút…</p>}
-          {!busy && questions.length > 0 && <Stepper key={messages.length} questions={questions} onDone={send} />}
-          {idle && messages.length > 1 && (
-            <DrawerClose asChild>
-              <Button className="h-11 px-4">Xem {resultCount} quán trên bản đồ</Button>
-            </DrawerClose>
+          {asking && <Stepper key={messages.length} questions={questions} onDone={send} />}
+          {idle && messages.length > 1 && picks.length > 0 && (
+            <section aria-label="Vì sao gợi ý" className="space-y-1 rounded-lg border border-border p-3">
+              <h3 className="font-heading text-lg font-semibold">Vì sao mình gợi ý mấy quán này</h3>
+              <ol>
+                {picks.slice(0, 5).map((row) => (
+                  <li key={row.id} className="border-t border-border first:border-t-0">
+                    <button type="button" onClick={() => onPlace(row.id)} className="flex min-h-11 w-full gap-3 py-2 text-left hover:bg-muted">
+                      <span className={`enamel font-heading flex size-8 shrink-0 items-center justify-center text-lg font-bold ${KINDS[row.kind].plate}`}>{row.rank}</span>
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span className="font-heading block truncate text-lg leading-snug font-semibold">{row.name}</span>
+                        <span className="block text-pretty">{row.why}</span>
+                        {row.missed.length > 0 && <span className="block text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <DrawerClose asChild>
+                <Button className="h-12 w-full text-base">Xem danh sách {picks.length} quán</Button>
+              </DrawerClose>
+            </section>
           )}
           <div ref={end} />
         </div>
+        {/* Đang trả lời câu hỏi thì ô gõ nằm ngay trong câu hỏi, tránh gửi nhầm làm mất đáp án. */}
         <form
-          className="flex gap-2 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+          hidden={asking}
+          className="flex gap-2 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [&[hidden]]:hidden"
           onSubmit={(e) => {
             e.preventDefault();
             if (busy || !enabled) return;
@@ -121,39 +150,47 @@ export function ChatDrawer({ open, side, enabled, assistant, resultCount, onOpen
   );
 }
 
-/** Hỏi từng câu một: chạm đáp án là sang câu kế, câu chọn nhiều thì bấm "Tiếp". */
+/** Hỏi từng câu một: tick một hay nhiều đáp án, gõ thêm nếu muốn, rồi bấm "Tiếp". */
 function Stepper({ questions, onDone }: { questions: Question[]; onDone: (message: string) => void }) {
   const [step, setStep] = useState(0);
   const [picks, setPicks] = useState<string[][]>(() => questions.map(() => []));
+  const [notes, setNotes] = useState<string[]>(() => questions.map(() => ""));
   const question = questions[step];
   const last = step === questions.length - 1;
+  const answered = picks[step].length > 0 || notes[step].trim() !== "";
 
-  const finish = (all: string[][]) => onDone(composeAnswers(questions, all) || "Gợi ý luôn");
-  const next = (all: string[][]) => (last ? finish(all) : setStep(step + 1));
-
-  const choose = (option: string) => {
-    const all = picks.map((p, i) => (i === step ? toggle(p, option, question.multi) : p));
-    setPicks(all);
-    if (!question.multi && all[step].length) next(all);
+  const finish = () => onDone(composeAnswers(questions, picks, notes) || "Gợi ý luôn");
+  const next = () => (last ? finish() : setStep(step + 1));
+  const skip = () => {
+    const nextPicks = picks.map((p, i) => (i === step ? [] : p));
+    const nextNotes = notes.map((n, i) => (i === step ? "" : n));
+    setPicks(nextPicks);
+    setNotes(nextNotes);
+    if (last) onDone(composeAnswers(questions, nextPicks, nextNotes) || "Gợi ý luôn");
+    else setStep(step + 1);
   };
 
   return (
-    <div className="space-y-3 rounded-lg border border-border p-3">
+    <form
+      className="space-y-3 rounded-lg border border-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (answered) next();
+      }}
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           Câu {step + 1}/{questions.length}
         </p>
         {step > 0 && (
-          <Button variant="ghost" className="-my-2 h-11 gap-1 px-2" onClick={() => setStep(step - 1)}>
+          <Button type="button" variant="ghost" className="-my-2 h-11 gap-1 px-2" onClick={() => setStep(step - 1)}>
             <ArrowLeft className="size-4" /> Câu trước
           </Button>
         )}
       </div>
       <fieldset key={question.question}>
-        <legend className="text-base font-semibold">
-          {question.question}
-          {question.multi && <span className="font-normal text-muted-foreground"> (chọn nhiều)</span>}
-        </legend>
+        <legend className="text-base font-semibold">{question.question}</legend>
+        <p className="text-sm text-muted-foreground">Chọn một hoặc nhiều.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {question.options.map((option) => {
             const on = picks[step].includes(option);
@@ -164,7 +201,7 @@ function Stepper({ questions, onDone }: { questions: Question[]; onDone: (messag
                 variant={on ? "default" : "outline"}
                 aria-pressed={on}
                 className="h-auto min-h-11 gap-1.5 px-3 py-2 whitespace-normal"
-                onClick={() => choose(option)}
+                onClick={() => setPicks(picks.map((p, i) => (i === step ? toggle(p, option) : p)))}
               >
                 {on && <Check aria-hidden className="size-4" />}
                 {option}
@@ -173,19 +210,27 @@ function Stepper({ questions, onDone }: { questions: Question[]; onDone: (messag
           })}
         </div>
       </fieldset>
-      <div className="flex flex-wrap gap-2">
-        {question.multi && (
-          <Button className="h-11 px-4" disabled={!picks[step].length} onClick={() => next(picks)}>
-            {last ? "Tìm quán" : "Tiếp"}
-          </Button>
-        )}
-        <Button variant="ghost" className="h-11 px-3 underline" onClick={() => next(picks.map((p, i) => (i === step ? [] : p)))}>
+      <label className="block space-y-1 text-sm font-semibold">
+        Ý khác hoặc nói rõ hơn
+        <Input
+          value={notes[step]}
+          onChange={(e) => setNotes(notes.map((n, i) => (i === step ? e.target.value : n)))}
+          maxLength={200}
+          placeholder="Ví dụ: có chỗ đỗ ô tô"
+          className="h-11 text-base font-normal"
+        />
+      </label>
+      <Button type="submit" className="h-12 w-full text-base" disabled={!answered}>
+        {last ? "Tìm quán" : "Tiếp"}
+      </Button>
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button type="button" variant="ghost" className="h-11 px-2 underline" onClick={skip}>
           Bỏ qua câu này
         </Button>
-        <Button variant="ghost" className="h-11 px-3 underline" onClick={() => finish(picks)}>
+        <Button type="button" variant="ghost" className="h-11 px-2 underline" onClick={finish}>
           Gợi ý luôn
         </Button>
       </div>
-    </div>
+    </form>
   );
 }

@@ -19,10 +19,12 @@ type Props = {
   /** Chiều cao lúc thu gọn: đủ cho số kết quả và quán đầu tiên. */
   peek: number;
   onSnap: (snap: Snap) => void;
+  /** Luôn nằm ở đáy sheet, không cuộn theo danh sách. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 };
 
-export function Sheet({ snap, viewport, peek, onSnap, children }: Props) {
+export function Sheet({ snap, viewport, peek, onSnap, footer, children }: Props) {
   const start = useRef<number | null>(null);
   const [drag, setDrag] = useState(0);
   const move = (step: number) => {
@@ -70,9 +72,10 @@ export function Sheet({ snap, viewport, peek, onSnap, children }: Props) {
       >
         <span className="h-1.5 w-11 rounded-full bg-muted-foreground/70" />
       </button>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+      <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${footer ? "" : "pb-[env(safe-area-inset-bottom)]"}`}>
         {children}
       </div>
+      {footer && <div className="shrink-0 border-t border-border pb-[env(safe-area-inset-bottom)]">{footer}</div>}
     </section>
   );
 }

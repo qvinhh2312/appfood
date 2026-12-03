@@ -4,9 +4,11 @@ import time
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import admin, chat, geocode, links, places, search
+from app.routers import admin, chat, geocode, links, places, reviews, route, search
+from app.services import photos
 from app.tags import CATALOG
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -15,6 +17,20 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("appfood")
 
 app = FastAPI(title="appfood API", version="0.1.0")
+MAX_UPLOAD = reviews.MAX_PHOTOS * photos.MAX_BYTES + 100_000
+
+
+@app.middleware("http")
+async def upload_limit(request: Request, call_next):
+    """Chặn tải lên quá lớn trước khi đọc thân yêu cầu."""
+    if request.method == "POST" and request.url.path.endswith("/reviews"):
+        length = request.headers.get("content-length", "")
+        if not length.isdigit() or int(length) > MAX_UPLOAD:
+            return JSONResponse({"detail": "Ảnh gửi lên quá lớn."}, status_code=413)
+    return await call_next(request)
+
+
+# Thêm sau cùng để lời từ chối ở trên vẫn có tiêu đề CORS.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
@@ -54,6 +70,9 @@ app.include_router(search.router)
 app.include_router(chat.router)
 app.include_router(links.router)
 app.include_router(links.admin)
+app.include_router(reviews.router)
+app.include_router(reviews.admin)
+app.include_router(route.router)
 
 
 @app.get("/tags")

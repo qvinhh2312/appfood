@@ -1,4 +1,5 @@
 import uuid
+from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,7 +9,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.models import Mention, Place, PlaceAttribute, SocialLink
+from app.models import Mention, Place, PlaceAttribute, Review, SocialLink
 from app.schemas import Category, MentionOut, PlaceOut, SearchResult
 from app.services.mentions import RECENT, recent_sources
 from app.services.opening_hours import week_minute
@@ -58,6 +59,25 @@ def _mentions():
     )
 
 
+def _approved(*what):
+    return (
+        select(*what)
+        .where(Review.place_id == Place.id, Review.status == "approved")
+        .correlate(Place)
+    )
+
+
+def _cover():
+    """Ảnh đầu tiên của đánh giá đáng tin nhất, mới nhất."""
+    return (
+        _approved(Review.photos[1])
+        .where(func.cardinality(Review.photos) > 0)
+        .order_by(Review.verified.desc(), Review.created_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
 def columns(minute: int, leave: int | None = None):
     point = cast(Place.geom, Geometry)
     return (
@@ -68,6 +88,12 @@ def columns(minute: int, leave: int | None = None):
         _open_at(minute if leave is None else leave).label("stays"),
         _tags().label("tags"),
         _mentions().label("mentions"),
+        _approved(func.avg(Review.rating)).scalar_subquery().label("rating"),
+        _approved(func.count()).scalar_subquery().label("review_count"),
+        _approved(func.jsonb_agg(func.to_jsonb(Review.tags), type_=JSONB))
+        .scalar_subquery()
+        .label("review_tags"),
+        _cover().label("cover"),
     )
 
 
@@ -75,6 +101,10 @@ def to_out(row, distance: float | None = None) -> PlaceOut:
     place: Place = row.Place
     mentions = [MentionOut.model_validate(m) for m in row.mentions or []]
     return PlaceOut(
+        rating=None if row.rating is None else round(float(row.rating), 1),
+        review_count=row.review_count,
+        review_tags=Counter(tag for tags in row.review_tags or [] for tag in tags),
+        cover=row.cover,
         mentions=mentions,
         recent_sources=recent_sources(mentions),
         id=place.id,

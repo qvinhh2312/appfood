@@ -19,6 +19,7 @@ import { CATEGORIES } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { LinkQueue } from "./LinkQueue";
 import { PlaceEditor } from "./PlaceEditor";
+import { ReviewQueue } from "./ReviewQueue";
 
 const TOKEN_KEY = "appfood.adminToken";
 const AREA_NAMES: Record<string, string> = {
@@ -99,7 +100,7 @@ function Workspace({
     offset: 0,
   });
   const [selection, setSelection] = useState<Selection>(null);
-  const [view, setView] = useState<"places" | "links">("places");
+  const [view, setView] = useState<"places" | "links" | "reviews">("places");
   const [version, setVersion] = useState(0);
   const dirty = useRef(false);
   const q = useDebounced(filter.q, 300);
@@ -156,6 +157,7 @@ function Workspace({
             [
               ["places", "Quán"],
               ["links", "Link mạng xã hội"],
+              ["reviews", "Đánh giá"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -209,6 +211,8 @@ function Workspace({
         </div>
       ) : view === "links" ? (
         <LinkQueue token={token} />
+      ) : view === "reviews" ? (
+        <ReviewQueue token={token} />
       ) : (
         <div className="grid min-h-0 flex-1 grid-rows-2 md:grid-cols-[360px_1fr] md:grid-rows-1">
           <section className="flex min-h-0 flex-col border-neutral-200 md:border-r">

@@ -88,9 +88,11 @@ body {
   --store: #0E7480;
   --open: #19683F;
   --radius: 0.5rem;
+  color-scheme: light;
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0E1730;
   --foreground: #EEF2F5;
   --card: #172447;
@@ -129,6 +131,18 @@ body {
   html {
     @apply font-sans;
   }
+}
+
+/* Thanh cuộn mảnh, theo màu giao diện (không còn dải trắng trong nền tối). */
+.explore *,
+[data-slot="dialog-content"] {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Chấm vị trí của bạn: một vòng lan nhẹ để khác ghim quán. */
+.me-dot {
+  outline: 8px solid rgb(42 123 255 / 0.22);
 }
 
 /* Biển men: nền đặc, viền trắng lót trong. */
@@ -171,6 +185,13 @@ body {
 @media (width < 48rem) {
   .explore .maplibregl-ctrl-top-left {
     top: 8.5rem;
+  }
+}
+
+/* Không có hàng chip loại thì ghi nguồn lên sát thanh tìm kiếm. */
+@media (width < 48rem) {
+  .explore[data-bare] .maplibregl-ctrl-top-left {
+    top: 4.5rem;
   }
 }
 

@@ -27,14 +27,16 @@ test("chữ mô tả độ khớp và giờ đến", () => {
 });
 
 test("chọn đáp án và ghép tin trả lời", () => {
-  assert.deepEqual(toggle(["1"], "2", false), ["2"]);
-  assert.deepEqual(toggle(["1"], "2", true), ["1", "2"]);
-  assert.deepEqual(toggle(["1"], "1", true), []);
+  assert.deepEqual(toggle(["1"], "2"), ["1", "2"]);
+  assert.deepEqual(toggle(["1"], "1"), []);
+  assert.deepEqual(toggle(["1", "2"], "Không muốn nói"), ["Không muốn nói"]);
+  assert.deepEqual(toggle(["Cái nào cũng được"], "Thái"), ["Thái"]);
   const questions = [
     { question: "Mấy người?", options: ["1", "2"], multi: false },
     { question: "Lẩu gì?", options: ["Thái", "Trung"], multi: true },
   ];
   assert.equal(composeAnswers(questions, [[], ["Thái", "Trung"]]), "Lẩu gì? Thái, Trung");
+  assert.equal(composeAnswers(questions, [["2"], []], ["", "  ít cay  "]), "Mấy người? 2\nLẩu gì? ít cay");
 });
 
 test("tìm lại cùng chặng thì thay, khác chặng thì thêm", () => {

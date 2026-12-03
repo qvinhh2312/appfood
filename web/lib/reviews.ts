@@ -1,0 +1,73 @@
+/** Đánh giá kèm ảnh. */
+import { API } from "./api";
+import type { LatLng } from "./distance";
+
+export const MAX_PHOTOS = 4;
+const MAX_SIDE = 1600;
+
+export type Review = {
+  id: string;
+  rating: number;
+  text: string | null;
+  author_name: string | null;
+  tags: string[];
+  photos: string[];
+  verified: boolean;
+  created_at: string;
+};
+
+export type ReviewInput = {
+  rating: number;
+  text: string;
+  author: string;
+  tags: string[];
+  photos: Blob[];
+  /** Chỉ gửi khi người dùng bảo đang ở quán; máy chủ so khoảng cách rồi bỏ, không lưu. */
+  at: LatLng | null;
+};
+
+export const photoUrl = (name: string) => `${API}/photos/${name}`;
+
+export async function failure(response: Response, fallback: string): Promise<Error> {
+  const detail = (await response.json().catch(() => null))?.detail;
+  return new Error(typeof detail === "string" ? detail : fallback);
+}
+
+export async function getReviews(placeId: string): Promise<Review[]> {
+  const response = await fetch(`${API}/places/${encodeURIComponent(placeId)}/reviews`);
+  if (!response.ok) throw await failure(response, "Chưa tải được đánh giá.");
+  return response.json();
+}
+
+/** Thu nhỏ ảnh ngay trên máy: gửi nhanh hơn và toạ độ chụp trong ảnh không rời điện thoại. */
+export async function shrink(file: File): Promise<Blob> {
+  try {
+    const image = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+    return blob ?? file;
+  } catch {
+    return file; // máy chủ vẫn kiểm tra và xoá thông tin ẩn
+  }
+}
+
+export async function sendReview(placeId: string, input: ReviewInput): Promise<{ verified: boolean }> {
+  const form = new FormData();
+  form.set("rating", String(input.rating));
+  form.set("text", input.text);
+  form.set("author_name", input.author);
+  input.tags.forEach((tag) => form.append("tags", tag));
+  input.photos.forEach((photo, i) => form.append("photos", photo, `anh-${i + 1}.jpg`));
+  if (input.at) {
+    form.set("lat", String(input.at.lat));
+    form.set("lng", String(input.at.lng));
+  }
+  const response = await fetch(`${API}/places/${encodeURIComponent(placeId)}/reviews`, { method: "POST", body: form });
+  if (!response.ok) throw await failure(response, "Chưa gửi được đánh giá, bạn thử lại nhé.");
+  return response.json();
+}

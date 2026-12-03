@@ -104,9 +104,36 @@ Cách agent bị ràng buộc:
 - Toạ độ ghim không gửi cho model. Agent không có tool ghi dữ liệu.
 - Mỗi câu hỏi tối đa 6 lượt tool.
 
-Xếp hạng theo mục 14 nhưng chưa có review, nên chỉ tính độ khớp, độ tin cậy dữ liệu và khoảng
-cách. Quán chưa được gắn tag có thể được đoán tag từ tên hoặc dữ liệu OSM, và giao diện ghi rõ
+Xếp hạng theo mục 14: độ khớp, điểm đánh giá trong app, độ tin cậy dữ liệu, khoảng cách và lượt
+được nhắc ("điểm cùng gu" chưa có vì chưa có tài khoản). Giao diện hiện từng phần điểm và nói vì
+sao quán này đứng trên quán kia. Quán chưa được gắn tag có thể được đoán tag từ tên hoặc dữ liệu OSM, và giao diện ghi rõ
 là đoán.
+
+## Đánh giá kèm ảnh
+
+Trên thẻ quán bấm "Viết đánh giá, gửi ảnh": chấm sao, tối đa 4 ảnh, đặc điểm của quán. Chưa có
+đăng nhập (thiết kế mục 15 dùng tài khoản Google, cần OAuth client của chủ app), nên **mọi đánh giá
+chờ duyệt** ở `/admin`, tab "Đánh giá". Từ chối thì xoá hẳn ảnh.
+
+- Ảnh được thu nhỏ trên máy người gửi, máy chủ ghi lại thành JPEG nên không giữ EXIF và toạ độ
+  chụp. Ảnh lưu ở `api/uploads/` (đổi bằng `UPLOAD_DIR`); sao lưu cùng database.
+- Chọn "Mình đang ở quán" và đứng trong 150 m thì có nhãn "Gửi tại quán"; toạ độ không được lưu.
+- Mỗi người một đánh giá cho một quán, tối đa 5 đánh giá một ngày (`REVIEW_DAILY_LIMIT`), nhận
+  theo mã băm của IP.
+- Đặc điểm trong đánh giá đã duyệt được tính khi xếp hạng. Nội dung đánh giá không gửi cho model.
+
+## Chỉ đường trong app
+
+"Chỉ đường" lấy vị trí thật (khi người dùng cho phép), vẽ tuyến trên bản đồ kèm từng chặng tiếng
+Việt cho xe máy, đi bộ hoặc ô tô, tự tính lại khi đi lệch. Không cho phép vị trí thì đi từ điểm
+ghim hoặc giữa khu đang xem.
+
+Tuyến do máy chủ Valhalla công cộng của FOSSGIS tính (`ROUTING_URL`), gọi qua `POST /route`. Điểm
+đi và đến được gửi tới máy chủ đó; app không ghi toạ độ vào log. Bản công cộng chỉ dành cho dùng
+nhẹ: mở rộng thì tự chạy Valhalla. Thời gian chưa tính tắc đường, chưa có chỉ đường bằng giọng nói.
+
+Trình duyệt chỉ cho lấy vị trí trên `localhost` hoặc HTTPS, nên mở trên điện thoại qua địa chỉ IP
+trong mạng nhà sẽ không định vị được.
 
 ## Nhập liệu tay (`/admin`)
 
@@ -149,7 +176,9 @@ npm run build
 | `POST /search/criteria` | Tìm và xếp hạng theo bảng tick |
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
-| `/admin/places`, `/admin/progress` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
+| `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh |
+| `POST /route` | Chỉ đường (`start`, `end`, `mode`: `motorbike`, `walk`, `car`) |
+| `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
 | `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key |
 
 Tài liệu tương tác: http://localhost:8000/docs
@@ -161,7 +190,8 @@ Tài liệu tương tác: http://localhost:8000/docs
 - Vùng nhập là 3 khung chữ nhật gần đúng, vì cấp quận đã bỏ từ 01/07/2025.
 - Giờ ngày lễ (`PH`) và cú pháp `opening_hours` phức tạp chưa hỗ trợ; được coi là "chưa rõ".
 - Chưa có tài khoản, nên lịch sử khu vực chỉ lưu trong trình duyệt.
-- Mới giới hạn tần suất cho chat, chưa giới hạn các API khác (cần trước khi mở công khai).
+- Mới giới hạn tần suất cho chat, link, đánh giá và chỉ đường; chưa giới hạn các API đọc (cần
+  trước khi mở công khai).
 - Chat mới thử tay vài lượt qua OpenRouter; bộ 50 câu hỏi mẫu (mục 16) chưa có.
 - Phần lớn quán chưa có tag, nên mong muốn như "rooftop" hay "sôi động" thường được ghi là chưa
   thấy trong dữ liệu.
