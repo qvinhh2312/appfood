@@ -254,6 +254,12 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
 - Người nhận báo cáo được danh sách; báo cáo tính cho người chia sẻ, xử lý ở `/admin` ("Chuyển hồ sơ
   về kín" tắt luôn các link).
 
+## So sánh quán
+
+Trong danh sách (gợi ý, "Gu của bạn", danh sách đã lưu) bấm "So sánh quán", chạm 2 đến 3 quán rồi
+"So sánh": loại, khoảng cách, giờ mở cửa, điểm đánh giá, mức đã trả, nguồn nhắc, khen chê theo tiêu
+chí. Ô nào chưa có số liệu thì ghi là chưa có; không chấm quán nào hơn.
+
 ## Log lượt tìm và số đo pilot
 
 - Mỗi lượt tìm (ô tìm, bảng tick, trợ lý) ghi câu tìm hoặc tiêu chí, vùng làm tròn khoảng 100 m, số kết
@@ -348,6 +354,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET`, `POST /me/lists`, `GET`, `PUT`, `DELETE /me/lists/{id}` | Danh sách của mình (`?place_id=` cho biết quán đã nằm trong đâu); `PUT` đổi tên, bật tắt link (`shared`) |
 | `POST /me/lists/{id}/items`, `DELETE /me/lists/{id}/items/{place_id}` | Thêm, bỏ quán trong danh sách tự đặt |
 | `GET /lists/{mã}`, `POST /lists/{mã}/report` | Xem danh sách được chia sẻ (không cần đăng nhập); báo cáo thì cần |
+| `POST /compare` | 2 đến 3 quán (`place_ids`) cạnh nhau, đúng thứ tự chọn, kèm khen chê theo tiêu chí và mức đã trả |
 | `GET /admin/data-check?area=cau-giay` | Chỗ trong dữ liệu quán cần xem lại (`area` trống là mọi khu) |
 | `POST /admin/places/near` | Quán ăn và cafe trong 200 m quanh người đang nhập liệu |
 | `GET`, `PUT /admin/reports`, `GET /admin/actions` | Hàng chờ báo cáo và nhật ký thao tác quản trị |

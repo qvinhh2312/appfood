@@ -1,12 +1,13 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bookmark, Check, Flag, ImageOff, Navigation, Newspaper, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, Columns2, Flag, ImageOff, Navigation, Newspaper, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/lib/account";
 import type { TagCatalog } from "@/lib/api";
+import { MAX_COMPARE, MIN_COMPARE, togglePick } from "@/lib/compare";
 import type { LatLng } from "@/lib/distance";
 import type { Row } from "@/lib/explore";
 import { SOURCE_SHOWN } from "@/lib/field";
@@ -17,6 +18,7 @@ import { DID, placePeople } from "@/lib/people";
 import { getReviews, photoUrl } from "@/lib/reviews";
 import { logTouch } from "@/lib/searchLog";
 import { Avatar } from "./Avatar";
+import { CompareDialog } from "./Compare";
 import { ReportDialog } from "./ReportDialog";
 import { KINDS } from "./kinds";
 import { KeptNote } from "./Note";
@@ -66,6 +68,11 @@ function Notice({ title, text, action, onAction }: { title: string; text: string
 }
 
 export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset, onRetry, below }: ListProps) {
+  /** Đang chọn quán để so sánh; null là xem danh sách bình thường. */
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [comparing, setComparing] = useState(false);
+  // Lọc lại danh sách thì quán không còn thấy cũng thôi được chọn.
+  const chosen = (picked ?? []).flatMap((id) => rows.find((r) => r.id === id) ?? []);
   if (state === "loading") return <Notice title="Đang tìm quán…" text="Đợi mình một chút." />;
   if (state === "error")
     return <Notice title="Không tải được danh sách" text="Kiểm tra mạng, hoặc máy chủ chưa chạy." action="Thử lại" onAction={onRetry} />;
@@ -78,70 +85,114 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
         onAction={onReset}
       />
     );
+  const picking = picked !== null;
+  const ids = chosen.map((r) => r.id);
   return (
-    <ol>
-      {rows.slice(0, SHOWN).map((row) => {
-        const kind = KINDS[row.kind];
-        return (
-          <li key={row.id} className="border-t border-border first:border-t-0">
-            <button
-              type="button"
-              aria-current={row.id === selectedId || undefined}
-              onClick={() => onSelect(row.id)}
-              className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-muted focus-visible:bg-muted ${
-                row.id === selectedId ? "bg-muted" : ""
-              }`}
-            >
-              <span className="relative mt-0.5 flex size-12 shrink-0 items-center justify-center rounded-full bg-muted">
-                <img src={icon3d(iconKey(row.kind, row.name))} alt="" width={34} height={34} loading="lazy" className="icon3d size-[34px]" />
-                {numbered ? (
-                  <span className="font-heading absolute -top-1 -left-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-pink px-1.5 text-sm leading-none font-bold text-pink-foreground">{row.rank}</span>
-                ) : (
-                  <span aria-hidden className={`absolute top-0 right-0 size-3.5 rounded-full border-2 border-card ${kind.plate}`} />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-heading line-clamp-2 text-lg font-semibold">{row.name}</span>
-                  {row.distance !== null && <span className="shrink-0 text-sm text-muted-foreground">{formatDistance(row.distance)}</span>}
-                </span>
-                {/* Một dòng để quyết nhanh: sao, đang mở hay không; địa chỉ xuống dưới. */}
-                <span className="flex flex-wrap items-center gap-x-3 text-sm">
-                  {row.rating !== null && <Rating value={row.rating} count={row.reviews} />}
-                  <Opening row={row} />
-                  {row.sources > 0 && <span className="text-muted-foreground">{row.sources} nguồn nhắc tới</span>}
-                </span>
-                <span className="block truncate text-sm text-muted-foreground">
-                  <span className="sr-only">{kind.label}. </span>
-                  {row.address ?? "Chưa có địa chỉ"}
-                </span>
-                {row.matched.length > 0 && <span className="mt-1 block text-sm font-medium text-open">Hợp: {matchedText(row)}</span>}
-                {row.missed.length > 0 && <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
-                {row.friend && (
-                  <span className="mt-1 block text-sm font-medium italic">
-                    {row.friend.name} {DID[row.friend.did]}
-                  </span>
-                )}
-                {row.honour && <Honour row={row} />}
-                {[...row.because, ...row.notes].map((line) => (
-                  <span key={line} className="mt-1 block text-sm font-medium text-pretty">
-                    {line}
-                  </span>
-                ))}
-                {row.why && <span className="mt-1 block text-sm text-pretty text-muted-foreground">{row.why}</span>}
-              </span>
-              {row.cover && <img src={photoUrl(row.cover)} alt="" loading="lazy" className="size-20 shrink-0 self-center rounded-xl object-cover" />}
+    <>
+      {picking ? (
+        <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-border bg-card py-1.5 pr-3 pl-4">
+          <p role="status" className="min-w-0 flex-1 text-sm font-medium">
+            {chosen.length < MIN_COMPARE ? `Chạm ${MIN_COMPARE} đến ${MAX_COMPARE} quán` : `Đã chọn ${chosen.length}${chosen.length === MAX_COMPARE ? ", tối đa" : ""}`}
+          </p>
+          <Button variant="ghost" className="h-11 px-3" onClick={() => setPicked(null)}>
+            Thôi
+          </Button>
+          <Button className="h-11 rounded-full px-4" disabled={chosen.length < MIN_COMPARE} onClick={() => setComparing(true)}>
+            So sánh
+          </Button>
+        </div>
+      ) : (
+        rows.length >= MIN_COMPARE && (
+          <div className="flex justify-end px-4">
+            <button type="button" onClick={() => setPicked([])} className="flex h-11 items-center gap-1.5 text-sm font-semibold text-link">
+              <Columns2 aria-hidden className="size-4" /> So sánh quán
             </button>
-            {below?.(row)}
-          </li>
-        );
-      })}
-      {rows.length > SHOWN && (
-        <li className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
-          Danh sách hiện {SHOWN} quán đầu. Chọn bán kính nhỏ hơn hoặc lọc theo loại để thấy sát hơn.
-        </li>
+          </div>
+        )
       )}
-    </ol>
+      {comparing && chosen.length >= MIN_COMPARE && (
+        <CompareDialog
+          rows={chosen}
+          onClose={() => setComparing(false)}
+          onOpen={(id) => {
+            setComparing(false);
+            setPicked(null);
+            onSelect(id);
+          }}
+        />
+      )}
+      <ol>
+        {rows.slice(0, SHOWN).map((row) => {
+          const kind = KINDS[row.kind];
+          const on = ids.includes(row.id);
+          const full = !on && ids.length === MAX_COMPARE;
+          return (
+            <li key={row.id} className="border-t border-border first:border-t-0">
+              <button
+                type="button"
+                aria-current={(!picking && row.id === selectedId) || undefined}
+                aria-pressed={picking ? on : undefined}
+                aria-disabled={full || undefined}
+                onClick={() => (picking ? setPicked(togglePick(ids, row.id)) : onSelect(row.id))}
+                className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-muted focus-visible:bg-muted ${
+                  (picking ? on : row.id === selectedId) ? "bg-muted" : ""
+                } ${full ? "opacity-60" : ""}`}
+              >
+                <span className="relative mt-0.5 flex size-12 shrink-0 items-center justify-center rounded-full bg-muted">
+                  <img src={icon3d(iconKey(row.kind, row.name))} alt="" width={34} height={34} loading="lazy" className="icon3d size-[34px]" />
+                  {picking ? (
+                    <span aria-hidden className={`absolute -top-1 -left-1 flex size-6 items-center justify-center rounded-full border-2 ${on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground bg-card"}`}>
+                      {on && <Check className="size-4" />}
+                    </span>
+                  ) : numbered ? (
+                    <span className="font-heading absolute -top-1 -left-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-pink px-1.5 text-sm leading-none font-bold text-pink-foreground">{row.rank}</span>
+                  ) : (
+                    <span aria-hidden className={`absolute top-0 right-0 size-3.5 rounded-full border-2 border-card ${kind.plate}`} />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="font-heading line-clamp-2 text-lg font-semibold">{row.name}</span>
+                    {row.distance !== null && <span className="shrink-0 text-sm text-muted-foreground">{formatDistance(row.distance)}</span>}
+                  </span>
+                  {/* Một dòng để quyết nhanh: sao, đang mở hay không; địa chỉ xuống dưới. */}
+                  <span className="flex flex-wrap items-center gap-x-3 text-sm">
+                    {row.rating !== null && <Rating value={row.rating} count={row.reviews} />}
+                    <Opening row={row} />
+                    {row.sources > 0 && <span className="text-muted-foreground">{row.sources} nguồn nhắc tới</span>}
+                  </span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    <span className="sr-only">{kind.label}. </span>
+                    {row.address ?? "Chưa có địa chỉ"}
+                  </span>
+                  {row.matched.length > 0 && <span className="mt-1 block text-sm font-medium text-open">Hợp: {matchedText(row)}</span>}
+                  {row.missed.length > 0 && <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
+                  {row.friend && (
+                    <span className="mt-1 block text-sm font-medium italic">
+                      {row.friend.name} {DID[row.friend.did]}
+                    </span>
+                  )}
+                  {row.honour && <Honour row={row} />}
+                  {[...row.because, ...row.notes].map((line) => (
+                    <span key={line} className="mt-1 block text-sm font-medium text-pretty">
+                      {line}
+                    </span>
+                  ))}
+                  {row.why && <span className="mt-1 block text-sm text-pretty text-muted-foreground">{row.why}</span>}
+                </span>
+                {row.cover && <img src={photoUrl(row.cover)} alt="" loading="lazy" className="size-20 shrink-0 self-center rounded-xl object-cover" />}
+              </button>
+              {!picking && below?.(row)}
+            </li>
+          );
+        })}
+        {rows.length > SHOWN && (
+          <li className="border-t border-border px-4 py-3 text-sm text-muted-foreground">
+            Danh sách hiện {SHOWN} quán đầu. Chọn bán kính nhỏ hơn hoặc lọc theo loại để thấy sát hơn.
+          </li>
+        )}
+      </ol>
+    </>
   );
 }
 

@@ -687,3 +687,12 @@ Câu hỏi chỉ đọc, chạy khi người quản trị bấm; chưa cần b�
   quán đụng nhau, số đánh giá.
 - Chưa đưa % hợp gu vào xếp hạng quán; khi đưa vào phải có trần để vài người hợp gu không lấn hết
   điểm chung.
+
+## 35. So sánh quán (04/12/2026)
+
+- Chọn ngay trên danh sách đang xem, tối đa 3 quán: đủ cho màn 375 px mà không phải cuộn ngang.
+- `POST /compare` trả quán và hồ sơ tiêu chí từ đánh giá đã duyệt; mỗi loại quán chỉ đọc bằng chứng
+  một lần. Chỉ liệt kê tiêu chí đã có ít nhất một quán được chấm.
+- Khoảng cách và "Hợp, Chưa thấy" lấy từ danh sách đang xem nên không gửi thêm vị trí đi đâu.
+- Chỉ ghi "Gần nhất" khi mọi quán đều có khoảng cách. Không tính điểm hơn thua giữa các quán: ít đánh
+  giá thì kết luận sẽ sai.

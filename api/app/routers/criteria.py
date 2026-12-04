@@ -1,16 +1,26 @@
-"""Bộ tiêu chí đánh giá theo loại quán (đọc từ database nên sửa được không cần deploy), và hồ sơ
-tiêu chí của một quán."""
+"""Bộ tiêu chí đánh giá theo loại quán (đọc từ database nên sửa được không cần deploy), hồ sơ tiêu
+chí của một quán, và so sánh vài quán."""
 
 import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.models import Place
-from app.schemas import CriteriaSet, PlaceProfile
+from app.routers.places import columns, to_out
+from app.schemas import (
+    CompareItem,
+    CompareRequest,
+    CompareResult,
+    CriteriaSet,
+    CriterionRef,
+    PlaceProfile,
+)
 from app.services import criteria as taxonomy
+from app.services.opening_hours import week_minute
 
 router = APIRouter(tags=["reviews"])
 
@@ -54,3 +64,28 @@ async def place_profile(place_id: uuid.UUID, session: AsyncSession = Depends(get
     if place is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")
     return PlaceProfile.model_validate(await taxonomy.profile(session, place.id, place.category))
+
+
+@router.post("/compare", response_model=CompareResult)
+async def compare(body: CompareRequest, session: AsyncSession = Depends(get_session)):
+    """2 đến 3 quán cạnh nhau, đúng thứ tự được chọn. Chỉ số liệu đã có, không chấm hơn thua."""
+    rows = await session.execute(
+        select(*columns(week_minute())).where(Place.id.in_(body.place_ids))
+    )
+    found = {row.Place.id: to_out(row) for row in rows}
+    if len(found) < len(body.place_ids):
+        raise HTTPException(404, "Có quán không còn trong dữ liệu")
+    places = [found[i] for i in body.place_ids]
+    profiles = await taxonomy.profiles(session, {p.id: p.category for p in places})
+    voted = {row["code"] for profile in profiles.values() for row in profile["criteria"]}
+    criteria: dict[str, CriterionRef] = {}
+    for category in dict.fromkeys(p.category for p in places):
+        for row in await taxonomy.current(session, category):
+            if row.code in voted:
+                criteria.setdefault(
+                    row.code, CriterionRef(code=row.code, group=row.group_label, label=row.label)
+                )
+    return CompareResult(
+        places=[CompareItem(place=p, profile=profiles[p.id]) for p in places],
+        criteria=list(criteria.values()),
+    )

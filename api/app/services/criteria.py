@@ -26,10 +26,23 @@ async def current(session: AsyncSession, category: str) -> list[ReviewCriterion]
 
 async def profile(session: AsyncSession, place: uuid.UUID, category: str) -> dict:
     """Mỗi tiêu chí: bao nhiêu người khen, chê, và tỷ lệ khen có tính độ mới và độ tin."""
-    criteria = await current(session, category)
-    found = await quality.evidence_for(session, category) if criteria else []
-    quality.set_trust(found)
-    mine = [r for r in found if r.place == place]
+    return (await profiles(session, {place: category}))[place]
+
+
+async def profiles(session: AsyncSession, places: dict[uuid.UUID, str]) -> dict[uuid.UUID, dict]:
+    """Như `profile` cho nhiều quán (`id: loại`); bằng chứng mỗi loại chỉ đọc một lần."""
+    found = {}
+    for category in set(places.values()):
+        criteria = await current(session, category)
+        evidence = await quality.evidence_for(session, category) if criteria else []
+        quality.set_trust(evidence)
+        for place, kind in places.items():
+            if kind == category:
+                found[place] = _tally(criteria, [r for r in evidence if r.place == place], kind)
+    return found
+
+
+def _tally(criteria: list[ReviewCriterion], mine: list, category: str) -> dict:
     rows = []
     for criterion in criteria:
         votes = [

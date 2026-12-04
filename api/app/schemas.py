@@ -884,3 +884,29 @@ class PlaceProfile(BaseModel):
     reviews: int
     criteria: list[CriterionShare]
     paid: list[PaidBand]
+
+
+class CompareRequest(BaseModel):
+    place_ids: list[uuid.UUID] = Field(min_length=2, max_length=3)
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if len(set(self.place_ids)) < len(self.place_ids):
+            raise ValueError("Mỗi quán chỉ chọn một lần")
+        return self
+
+
+class CompareItem(BaseModel):
+    place: PlaceOut
+    profile: PlaceProfile
+
+
+class CriterionRef(BaseModel):
+    code: str
+    group: str
+    label: str
+
+
+class CompareResult(BaseModel):
+    places: list[CompareItem]
+    criteria: list[CriterionRef]  # tiêu chí có ít nhất một quán được chấm, theo thứ tự form
