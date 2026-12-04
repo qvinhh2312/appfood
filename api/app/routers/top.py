@@ -18,7 +18,7 @@ from app.db import get_session
 from app.models import Place, PlaceCount
 from app.routers.chat import get_redis
 from app.schemas import Area, BestOut, Hit, TopOut
-from app.services import limits
+from app.services import identity, limits
 from app.services.opening_hours import VN_TZ
 from app.services.top import BEST_DAYS, MIN_GOOD, PERIODS, Group, Period, honored, ranking
 
@@ -37,7 +37,7 @@ async def hit(
     session: AsyncSession = Depends(get_session),
     redis: Redis = Depends(get_redis),
 ):
-    ip = request.client.host if request.client else "unknown"
+    ip = identity.client_ip(request)
     day = datetime.now(VN_TZ).date()
     if await session.get(Place, place_id) is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")

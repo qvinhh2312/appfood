@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "phase-*"]
   pull_request:
 
 permissions:
@@ -24,9 +24,18 @@ jobs:
         working-directory: api
       - run: ruff check . && ruff format --check .
         working-directory: api
-      - run: alembic upgrade head && python -m pytest
+      # Database trống: dựng lên, gỡ hết rồi dựng lại để biết đường lùi còn dùng được.
+      - run: alembic upgrade head && alembic downgrade base && alembic upgrade head
+        working-directory: api
+      - run: python -m pytest
         working-directory: api
       - run: docker build -t appfood-api api
+      - name: Image phải từ chối chạy khi thiếu khoá băm
+        run: |
+          if docker run --rm appfood-api python -c "import app.config"; then exit 1; fi
+          docker run --rm -e IP_HASH_SECRET=ci-ip-secret-0123456789 \
+            -e DEVICE_HASH_SECRET=ci-device-secret-0123456789 \
+            appfood-api sh -c 'python -c "import app.main" && touch uploads/ghi-duoc'
 
   web:
     runs-on: ubuntu-latest

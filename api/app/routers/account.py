@@ -42,7 +42,7 @@ from app.schemas import (
     RegisterRequest,
     SignedIn,
 )
-from app.services import accounts, google, limits, photos, recommend
+from app.services import accounts, google, identity, limits, photos, recommend
 from app.services.accounts import bearer, current_user
 
 router = APIRouter(prefix="/account", tags=["account"])
@@ -70,7 +70,7 @@ async def _quota(redis: Redis, kind: str, who: str, per_person: int, total: int,
 
 async def _login_quota(redis: Redis, request: Request, email: str):
     """Đếm theo mạng và theo email, để đổi một trong hai cũng không dò được mật khẩu."""
-    ip = request.client.host if request.client else "unknown"
+    ip = identity.client_ip(request)
     message = "Thử đăng nhập quá nhiều lần, bạn quay lại vào ngày mai nhé."
     per, total = settings.login_daily_limit, settings.login_daily_limit_total
     await _quota(redis, "login", ip, per, total, message)
@@ -98,7 +98,7 @@ async def register(
     session: AsyncSession = Depends(get_session),
     redis: Redis = Depends(get_redis),
 ):
-    ip = request.client.host if request.client else "unknown"
+    ip = identity.client_ip(request)
     await _quota(
         redis,
         "signup",
@@ -170,7 +170,7 @@ async def google_sign_in(
         await _quota(
             redis,
             "signup",
-            request.client.host if request.client else "unknown",
+            identity.client_ip(request),
             settings.signup_daily_limit,
             settings.signup_daily_limit_total,
             "Hôm nay mạng này đã tạo đủ tài khoản, bạn thử lại vào ngày mai.",

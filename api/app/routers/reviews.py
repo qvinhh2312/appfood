@@ -19,7 +19,7 @@ from app.models import Place, Review, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_optional_client, get_redis
 from app.schemas import AdminReview, AdminReviewList, ReviewDecision, ReviewOut, ReviewStatus
-from app.services import aspects, limits, photos
+from app.services import aspects, identity, limits, photos
 from app.services.accounts import current_user
 from app.tags import allowed_tags
 
@@ -91,7 +91,7 @@ async def submit(
     if len(chosen) > MAX_TAGS or set(chosen) - allowed_tags(place.category):
         raise HTTPException(422, "Đặc điểm đã chọn không dùng cho quán này.")
 
-    ip = request.client.host if request.client else "unknown"
+    ip = identity.client_ip(request)
     try:
         reason = await limits.take(
             redis, "review", ip, settings.review_daily_limit, settings.review_daily_limit_total

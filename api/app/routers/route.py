@@ -7,7 +7,7 @@ from redis.exceptions import RedisError
 from app.config import settings
 from app.routers.chat import get_redis
 from app.schemas import RouteOut, RouteRequest
-from app.services import limits, routing
+from app.services import identity, limits, routing
 
 router = APIRouter(tags=["route"])
 log = logging.getLogger("appfood.route")
@@ -26,7 +26,7 @@ async def find_route(body: RouteRequest, request: Request, redis: Redis = Depend
         reason = await limits.take(
             redis,
             "route",
-            request.client.host if request.client else "unknown",
+            identity.client_ip(request),
             settings.route_daily_limit,
             settings.route_daily_limit_total,
         )

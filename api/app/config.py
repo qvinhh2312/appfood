@@ -1,8 +1,12 @@
+import ipaddress
 from pathlib import Path
+from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[1]
+MIN_SECRET = 16
 
 
 class Settings(BaseSettings):
@@ -22,6 +26,9 @@ class Settings(BaseSettings):
     routing_url: str = "https://valhalla1.openstreetmap.de"
     route_daily_limit: int = 100
     route_daily_limit_total: int = 2000
+    # Chỉ lượt phải hỏi Goong mới bị đếm; câu đã nhớ trong Redis thì không.
+    geocode_daily_limit: int = 200
+    geocode_daily_limit_total: int = 5000
 
     # Đọc .env ở gốc repo; api/.env (nếu có) ghi đè.
     model_config = SettingsConfigDict(
@@ -45,7 +52,31 @@ class Settings(BaseSettings):
     link_daily_limit: int = 10  # link mỗi người gửi mỗi ngày
     link_daily_limit_total: int = 500
     redis_url: str = "redis://127.0.0.1:56379/0"
+    # Khoá băm IP (đếm lượt) và khoá băm mã máy (quán đã lưu, gu). Production bắt buộc đặt cả hai.
     ip_hash_secret: str = ""
+    device_hash_secret: str = ""
+    app_env: Literal["development", "production"] = "development"
+    # Dải IP của reverse proxy của mình, cách nhau bằng dấu phẩy (ví dụ "172.18.0.0/16").
+    # Chỉ kết nối từ đây mới được tin tiêu đề X-Forwarded-For.
+    trusted_proxies: str = ""
+
+    @model_validator(mode="after")
+    def safe_to_run(self):
+        self.proxy_networks  # noqa: B018  dải IP viết sai thì dừng ngay khi khởi động
+        if self.app_env == "production":
+            missing = [
+                name.upper()
+                for name in ("ip_hash_secret", "device_hash_secret")
+                if len(getattr(self, name)) < MIN_SECRET
+            ]
+            if missing:
+                raise ValueError(f"Production cần {', '.join(missing)} dài từ {MIN_SECRET} ký tự.")
+        return self
+
+    @property
+    def proxy_networks(self) -> list:
+        parts = (p.strip() for p in self.trusted_proxies.split(","))
+        return [ipaddress.ip_network(p) for p in parts if p]
 
     @property
     def chat_enabled(self) -> bool:

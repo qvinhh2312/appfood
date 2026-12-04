@@ -27,7 +27,7 @@ from app.schemas import (
     SuggestOut,
     SuggestRequest,
 )
-from app.services import limits, recommend
+from app.services import identity, limits, recommend
 from app.services.opening_hours import week_minute
 from app.services.search import search_by_criteria
 from app.tags import label_of
@@ -42,7 +42,7 @@ SUGGESTIONS = 10
 
 
 async def _quota(redis: Redis, request: Request) -> str:
-    ip = request.client.host if request.client else "unknown"
+    ip = identity.client_ip(request)
     try:
         over = await limits.take(
             redis, "event", ip, settings.event_daily_limit, settings.event_daily_limit_total

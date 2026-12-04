@@ -20,7 +20,7 @@ from app.db import SessionLocal, get_session
 from app.models import Conversation, Message, User
 from app.people import age_group, age_of, describe
 from app.schemas import ChatRequest
-from app.services import limits, recommend
+from app.services import identity, limits, recommend
 from app.services.accounts import optional_user
 from app.services.opening_hours import DAYS, VN_TZ
 
@@ -207,9 +207,7 @@ async def chat(
     user: User | None = Depends(optional_user),
 ):
     try:
-        reason = await limits.take_chat_quota(
-            redis, request.client.host if request.client else "unknown"
-        )
+        reason = await limits.take_chat_quota(redis, identity.client_ip(request))
     except RedisError as error:  # không đếm được thì không gọi LLM
         log.error("Redis lỗi: %s", type(error).__name__)
         raise HTTPException(503, "Chat tạm thời không dùng được") from error

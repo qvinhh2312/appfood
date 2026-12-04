@@ -26,7 +26,7 @@ from app.schemas import (
     LinkSubmit,
     Suggested,
 )
-from app.services import limits, social
+from app.services import identity, limits, social
 from app.services.extract import ExtractError, extract_places
 from app.tags import allowed_tags
 
@@ -68,9 +68,7 @@ async def submit(
     if social.parse(body.url) is None:
         raise HTTPException(422, BAD_LINK)
     try:
-        reason = await limits.take_link_quota(
-            redis, request.client.host if request.client else "unknown"
-        )
+        reason = await limits.take_link_quota(redis, identity.client_ip(request))
     except RedisError as error:
         log.error("Redis lỗi: %s", type(error).__name__)
         raise HTTPException(503, "Tạm thời không nhận được link") from error

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Interaction, Place
 from app.routers.places import columns, to_out
-from app.services import limits, ranking
+from app.services import identity, ranking
 from app.services.opening_hours import week_minute
 
 # Mức thích suy từ hành vi: mở xem là tín hiệu yếu, lưu và chấm sao cao là mạnh.
@@ -30,7 +30,7 @@ TOP_FEATURES = 3
 
 
 def user_hash(device: uuid.UUID) -> str:
-    return limits.who(f"device:{device}")
+    return identity.device_hash(device)
 
 
 def preference(events: Iterable[tuple[str, int | None]]) -> float:
