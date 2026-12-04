@@ -19,6 +19,7 @@ from app.models import Place, PlaceCount
 from app.routers.chat import get_redis
 from app.schemas import Area, BestOut, Hit, TopOut
 from app.services import identity, limits
+from app.services import top as top_rules
 from app.services.opening_hours import VN_TZ
 from app.services.top import BEST_DAYS, MIN_GOOD, PERIODS, Group, Period, honored, ranking
 
@@ -84,7 +85,11 @@ async def top(
     session: AsyncSession = Depends(get_session),
 ):
     days = PERIODS[period]
-    return TopOut(days=days, entries=await ranking(session, group, days, area))
+    return TopOut(
+        days=days,
+        min_score=top_rules.MIN_SCORE,
+        entries=await ranking(session, group, days, area),
+    )
 
 
 @router.get("/top/best", response_model=BestOut)

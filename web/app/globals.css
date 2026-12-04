@@ -338,6 +338,19 @@ body {
     top: 3.75rem;
     max-width: calc(100% - 4.5rem);
   }
+  /* Chữ nhỏ trên nền mờ, không thành mảng trắng che bản đồ. */
+  .explore .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib {
+    margin: 0 0 0 0.75rem;
+    padding: 1px 6px;
+    border-radius: 8px;
+    font-size: 9.5px;
+    line-height: 1.35;
+    background: rgb(255 255 255 / 0.72);
+  }
+  .dark.explore .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib,
+  .dark .explore .maplibregl-ctrl-top-left .maplibregl-ctrl-attrib {
+    background: rgb(27 27 32 / 0.72);
+  }
   /* Chú thích chấm vinh danh chiếm thêm một hàng. */
   .explore[data-honour] .maplibregl-ctrl-top-left {
     top: 6.5rem;

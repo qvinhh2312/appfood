@@ -19,18 +19,24 @@ export const PERIODS = [
 ] as const;
 export type Period = (typeof PERIODS)[number]["key"];
 
-/** Khoá quận khớp với máy chủ (app/services/top.py). */
+/** Khoá khu khớp với máy chủ (app/areas.py). */
 export const TOP_DISTRICTS = [
   { key: "cau_giay", name: "Cầu Giấy" },
   { key: "dong_da", name: "Đống Đa" },
   { key: "hoan_kiem", name: "Hoàn Kiếm" },
+  { key: "ba_dinh", name: "Ba Đình" },
+  { key: "hai_ba_trung", name: "Hai Bà Trưng" },
+  { key: "tay_ho", name: "Tây Hồ" },
+  { key: "thanh_xuan", name: "Thanh Xuân" },
+  { key: "long_bien", name: "Long Biên" },
+  { key: "gia_lam", name: "Gia Lâm" },
 ] as const;
 
 /** here: vùng điểm đang xem (quanh ghim, quanh bạn). */
 export type Scope = "ha_noi" | "here" | (typeof TOP_DISTRICTS)[number]["key"];
 
-/** Khung bản đồ khi xem cả Hà Nội: ôm ba quận đang có dữ liệu. */
-export const CITY = { lat: 21.025, lng: 105.822, radius: 4500 };
+/** Khung bản đồ khi xem cả Hà Nội: ôm các khu đang có trong danh sách chọn. */
+export const CITY = { lat: 21.028, lng: 105.855, radius: 8000 };
 
 /** Vùng cần lọc theo phạm vi đã chọn; null là cả Hà Nội. */
 export function scopeArea(scope: Scope, current: Area): Area | null {
@@ -55,7 +61,7 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const getTop = (group: Group, period: Period, circle: Circle | null) =>
-  get<{ days: number | null; entries: TopEntry[] }>(`/top?group=${group}&period=${period}&${query(circle)}`);
+  get<{ days: number | null; min_score: number; entries: TopEntry[] }>(`/top?group=${group}&period=${period}&${query(circle)}`);
 
 export const getBest = (circle: Circle | null) =>
   get<{ days: number; min_good: number; entries: BestEntry[] }>(`/top/best?${query(circle)}`);

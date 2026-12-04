@@ -79,7 +79,7 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
     return (
       <Notice
         title="Chưa thấy quán nào"
-        text="Thử gỡ bớt điều đang lọc. Mình mới có dữ liệu ở Cầu Giấy, Đống Đa và Hoàn Kiếm."
+        text="Thử gỡ bớt điều đang lọc, hoặc chọn khu khác ở thanh tìm kiếm."
         action="Bỏ lọc"
         onAction={onReset}
       />

@@ -744,3 +744,14 @@ Trước khi mời bạn bè, đi thử như người mới và gỡ những ch�
   tạo tài khoản dính đáy. Nội dung đầy đủ vẫn ở `/rieng-tu`.
 - Chưa làm: lấy lại mật khẩu; đăng nhập Google chờ OAuth client ID.
 
+## 40. Cảm giác dùng trên điện thoại và thêm khu (05/12/2026)
+
+- **Phiếu một hàng:** sheet chưa mở hết thì phiếu nằm một hàng cuộn ngang, quán đầu tiên thấy được.
+- **Ghi nguồn:** điện thoại để chữ nhỏ trên nền mờ, vẫn luôn hiện, không thành mảng trắng lớn.
+- **Hộp đồng ý khi bấm Thích:** rút ngắn, giữ đủ ý (nhớ gì, gắn mã máy, ai thấy, xoá ở đâu).
+- **Xếp hạng:** quán đủ 5 điểm mới lên bảng (`MIN_SCORE`); vài lượt lẻ không nói lên điều gì. Sửa
+  câu giải thích còn ghi điểm cho lượt lưu đã bỏ.
+- **Khu:** thêm Long Biên, Gia Lâm; mọi khu chọn được ở bản đồ, bảng xếp hạng, trang quản trị và
+  lệnh thu thập bằng chứng. Danh sách khu ở [api/app/areas.py](api/app/areas.py) và `DISTRICTS`
+  trong [web/lib/explore.ts](web/lib/explore.ts). Khung là gần đúng, không phải ranh giới.
+

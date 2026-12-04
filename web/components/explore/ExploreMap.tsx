@@ -209,7 +209,8 @@ export default function ExploreMap(props: Props) {
       attributionControl: false,
     });
     const narrow = window.innerWidth < 768;
-    instance.addControl(new AttributionControl({ compact: narrow, customAttribution: "Overture Maps" }), narrow ? "top-left" : "bottom-left");
+    // compact: false để chữ ghi nguồn luôn hiện, không thành nút bấm mới mở; điện thoại thu nhỏ bằng CSS.
+    instance.addControl(new AttributionControl({ compact: false, customAttribution: "Overture Maps" }), narrow ? "top-left" : "bottom-left");
     map.current = instance;
     const bump = () => setView((v) => v + 1);
     instance.on("moveend", bump);

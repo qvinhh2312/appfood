@@ -11,6 +11,7 @@ from geoalchemy2 import Geography
 from sqlalchemy import cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.areas import SPOTS
 from app.models import Place, PlaceCount, Review
 from app.routers.places import columns, to_out
 from app.schemas import Area, BestEntry, TopEntry
@@ -21,6 +22,8 @@ Group = Literal["cafe", "quan_an", "nha_hang", "photobooth"]
 Period = Literal["week", "month", "all"]
 PERIODS: dict[str, int | None] = {"week": 7, "month": 30, "all": None}
 SIZE = 20
+# Dưới mức này mới là vài lượt lẻ, chưa nói lên điều gì: không lên bảng.
+MIN_SCORE = 5
 # Một lượt xem 1 điểm; hỏi đường, lưu, đánh giá từ 4 sao là quan tâm thật hơn.
 WEIGHTS = {"views": 1, "directions": 2, "good_reviews": 4}  # lượt thích là riêng tư, không đếm
 # Dữ liệu không tách nhà hàng với quán ăn, nên chia theo tên quán.
@@ -33,11 +36,9 @@ GROUPS = {
     "nha_hang": [Place.category == "restaurant", RESTAURANT_NAME],
     "photobooth": [Place.category == "photobooth"],
 }
-# Vòng tròn gần đúng của ba quận đã có dữ liệu, khớp với DISTRICTS bên web (lib/explore.ts).
 DISTRICTS: dict[str, tuple[str, Area]] = {
-    "cau_giay": ("Cầu Giấy", Area(lat=21.034, lng=105.79, radius_m=2500)),
-    "dong_da": ("Đống Đa", Area(lat=21.016, lng=105.825, radius_m=2200)),
-    "hoan_kiem": ("Hoàn Kiếm", Area(lat=21.029, lng=105.852, radius_m=1700)),
+    key: (name, Area(lat=lat, lng=lng, radius_m=radius))
+    for key, (name, lat, lng, radius) in SPOTS.items()
 }
 
 # Vinh danh: đủ nhiều người khác nhau chấm từ 4 sao, và trung bình cả kỳ cũng từ 4.
@@ -84,7 +85,7 @@ async def ranking(
         "good_reviews": func.coalesce(good.c.good_reviews, 0),
     }
     score = sum(WEIGHTS[name] * value for name, value in parts.items())
-    where = [Place.status == "open", score > 0, *GROUPS[group]]
+    where = [Place.status == "open", score >= MIN_SCORE, *GROUPS[group]]
     if area:
         where.append(_within(area))
     rows = await session.execute(

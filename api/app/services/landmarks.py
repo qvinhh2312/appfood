@@ -51,6 +51,12 @@ LANDMARKS = (
     _spot("Quận Hoàn Kiếm", 21.0295, 105.8520, "hoàn kiếm"),
     _spot("Quận Cầu Giấy", 21.0340, 105.7900, "cầu giấy"),
     _spot("Quận Đống Đa", 21.0160, 105.8250, "đống đa"),
+    _spot("Khu Ba Đình", 21.0370, 105.8270, "ba đình"),
+    _spot("Khu Hai Bà Trưng", 21.0080, 105.8550, "hai bà trưng"),
+    _spot("Khu Tây Hồ", 21.0650, 105.8220, "tây hồ"),
+    _spot("Khu Thanh Xuân", 20.9960, 105.8100, "thanh xuân"),
+    _spot("Khu Long Biên", 21.0450, 105.8900, "long biên"),
+    _spot("Khu Gia Lâm", 21.0200, 105.9380, "gia lâm"),
 )
 
 

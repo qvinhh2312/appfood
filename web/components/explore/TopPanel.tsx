@@ -18,6 +18,8 @@ type Props = {
   here: string | null;
   rows: Row[];
   state: ListState;
+  /** Điểm tối thiểu để lên bảng, máy chủ quyết. */
+  minScore?: number;
   selectedId: string | null;
   onGroup: (group: Group | null) => void;
   onPeriod: (period: Period) => void;
@@ -98,7 +100,7 @@ function Ranks({ rows, selectedId, onSelect }: Pick<Props, "rows" | "selectedId"
 
 /** Chọn mục trước, rồi mới xem bảng theo thời gian và khu vực. */
 export function TopPanel(props: Props) {
-  const { group, period, scope, here, rows, state, selectedId, onGroup, onPeriod, onScope, onSelect, onRetry } = props;
+  const { group, period, scope, here, rows, state, minScore, selectedId, onGroup, onPeriod, onScope, onSelect, onRetry } = props;
   if (!group) return <Categories onGroup={onGroup} />;
   const current = GROUPS.find((g) => g.key === group)!;
   const { plate, icon: Icon } = KINDS[current.kind];
@@ -139,10 +141,9 @@ export function TopPanel(props: Props) {
         <details className="text-sm text-muted-foreground">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium text-link">Điểm tính thế nào?</summary>
           <p className="text-pretty">
-            Tính {span}: mỗi lượt xem 1, hỏi đường 2, lưu 3, đánh giá từ 4 sao 4.
-            {period === "all" && " Lượt lưu chỉ được giữ 180 ngày."}
+            Tính {span}: mỗi lượt xem 1, hỏi đường 2, đánh giá từ 4 sao 4. Quán đủ {minScore ?? 5} điểm mới lên bảng.
             {current.note && " Nhà hàng và quán ăn đang chia theo tên quán."}
-            {scope === "ha_noi" ? " Dữ liệu hiện mới có Cầu Giấy, Đống Đa, Hoàn Kiếm." : scope !== "here" && " Ranh quận là vòng tròn gần đúng."}
+            {scope !== "ha_noi" && scope !== "here" && " Ranh khu là vòng tròn gần đúng."}
           </p>
           <p className="mt-2 text-pretty">Chấm phát sáng trên bản đồ là quán được từ 3 người chấm 4 sao trở lên trong 30 ngày.</p>
         </details>
@@ -162,7 +163,7 @@ export function TopPanel(props: Props) {
         <div className="space-y-1 border-t border-border px-4 py-4">
           <p className="font-heading text-xl font-semibold">Bảng này chưa có quán nào</p>
           <p className="text-pretty text-muted-foreground">
-            Chưa đủ dữ liệu cho {current.label} {where}, tính {span}. Bảng đếm dần khi mọi người mở xem, hỏi đường, lưu và đánh giá quán.
+            Chưa quán nào đủ điểm cho {current.label} {where}, tính {span}. Bảng đếm dần khi mọi người mở xem, hỏi đường và đánh giá quán.
           </p>
         </div>
       )}

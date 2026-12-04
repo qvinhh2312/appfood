@@ -8,6 +8,12 @@ const AREAS: [string, string][] = [
   ["cau-giay", "Cầu Giấy"],
   ["dong-da", "Đống Đa"],
   ["hoan-kiem", "Hoàn Kiếm"],
+  ["ba-dinh", "Ba Đình"],
+  ["hai-ba-trung", "Hai Bà Trưng"],
+  ["tay-ho", "Tây Hồ"],
+  ["thanh-xuan", "Thanh Xuân"],
+  ["long-bien", "Long Biên"],
+  ["gia-lam", "Gia Lâm"],
   ["", "Mọi khu vực"],
 ];
 

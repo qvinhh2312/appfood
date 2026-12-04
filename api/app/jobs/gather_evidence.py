@@ -19,6 +19,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from app.areas import SPOTS
 from app.config import settings
 from app.db import SessionLocal, engine
 from app.jobs.import_overture import fold, same_name, words
@@ -27,17 +28,9 @@ from app.tags import CATALOG, allowed_tags
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 BLOCKED = ("google.", "goo.gl", "maps.app", "exa.ai")  # exa.ai là trang gom, không phải bài viết
-# Tâm và bán kính gần đúng, khớp web/lib/explore.ts.
-AREAS = {
-    "Cầu Giấy": (21.034, 105.79, 2500),
-    "Phố cổ": (21.0345, 105.851, 900),
-    "Đống Đa": (21.016, 105.825, 2200),
-    "Hoàn Kiếm": (21.029, 105.852, 1700),
-    "Ba Đình": (21.037, 105.827, 2000),
-    "Hai Bà Trưng": (21.008, 105.855, 2200),
-    "Tây Hồ": (21.065, 105.822, 2500),
-    "Thanh Xuân": (20.996, 105.81, 2000),
-}
+# Tâm và bán kính gần đúng, thêm "Phố cổ" hẹp hơn Hoàn Kiếm.
+AREAS = {name: (lat, lng, radius) for name, lat, lng, radius in SPOTS.values()}
+AREAS["Phố cổ"] = (21.0345, 105.851, 900)
 
 
 def instructions(category: str) -> str:

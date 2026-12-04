@@ -203,7 +203,19 @@ class TopAsk(BaseModel):
 
     group: Literal["cafe", "quan_an", "nha_hang", "photobooth"]
     period: Literal["week", "month", "all"] = "month"
-    scope: Literal["dang_xem", "ha_noi", "cau_giay", "dong_da", "hoan_kiem"] = "dang_xem"
+    scope: Literal[
+        "dang_xem",
+        "ha_noi",
+        "cau_giay",
+        "dong_da",
+        "hoan_kiem",
+        "ba_dinh",
+        "hai_ba_trung",
+        "tay_ho",
+        "thanh_xuan",
+        "long_bien",
+        "gia_lam",
+    ] = "dang_xem"
 
 
 class Recommended(BaseModel):
@@ -765,6 +777,7 @@ class TopEntry(BaseModel):
 
 class TopOut(BaseModel):
     days: int | None  # None: tính từ trước tới nay
+    min_score: int  # dưới mức này chưa lên bảng
     entries: list[TopEntry]
 
 

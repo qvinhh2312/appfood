@@ -11,7 +11,7 @@ from sqlalchemy import delete
 from app.db import SessionLocal
 from app.jobs.import_osm import save, to_row
 from app.models import PlaceCount, Review
-from app.services import limits, peers
+from app.services import limits, peers, top
 from app.services.opening_hours import VN_TZ
 
 needs_db = pytest.mark.skipif(not os.getenv("RUN_DB_TESTS"), reason="cần Postgres và Redis")
@@ -42,6 +42,9 @@ def test_hits_are_counted_once_per_network_and_ranked_by_group(client, monkeypat
     place = next(p for p in found.json()["places"] if p["name"] == "Booth Thử")
 
     url = f"/places/{place['id']}/hit"
+    quiet = client.get("/top", params={"group": "photobooth"}).json()
+    assert quiet["min_score"] == top.MIN_SCORE == 5
+    monkeypatch.setattr(top, "MIN_SCORE", 1)  # bài này đếm vài lượt lẻ
     for kind in ("view", "view", "directions"):
         assert client.post(url, json={"kind": kind}).status_code == 204
     entries = client.get("/top", params={"group": "photobooth"}).json()["entries"]

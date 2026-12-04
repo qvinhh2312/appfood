@@ -43,7 +43,7 @@ export function AreaDialog(props: Props) {
             <DialogTitle className="font-heading text-2xl font-bold">
               {point ? "Tìm quanh đó bao xa?" : "Bạn muốn tìm ở đâu?"}
             </DialogTitle>
-            <DialogDescription>{point ? point.label : "Chọn vị trí của bạn, một quận, hoặc ghim một điểm."}</DialogDescription>
+            <DialogDescription>{point ? point.label : "Chọn vị trí của bạn, một khu, hoặc ghim một điểm."}</DialogDescription>
           </div>
           <DialogClose asChild>
             <Button variant="ghost" className="-mt-1 -mr-1 size-11" aria-label="Đóng">

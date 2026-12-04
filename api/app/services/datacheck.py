@@ -22,6 +22,12 @@ HANOI = (20.55, 105.28, 21.39, 106.02)  # nam, tây, bắc, đông: khung bao g�
 PHONE = r"(\+84|0)([ .-]?[0-9]){8,10}"
 CAFE_WORDS = r"(^| )(cafe|café|cà phê|coffee)( |$)"
 FOOD_WORDS = r"^(phở|bún|cơm|miến|lẩu|nhà hàng|quán ăn)( |$)"
+# Chữ trong tên cho thấy có thể không phải nơi ăn uống. Chỉ để người xem lại, vẫn có báo nhầm.
+NOT_FOOD_WORDS = (
+    r"(rèm|cửa lưới|laptop|mobile|điện thoại|đồ da|2hand|thuê xe|cho thuê|sửa chữa|bất động sản"
+    r"|nội thất|máy chiếu|máy tính|thời trang|giày|túi xách|mỹ phẩm|thẩm mỹ|massage|(^| )spa( |$)"
+    r"|công ty|vật tư|thiết bị|phụ tùng|du học|bảo hiểm)"
+)
 
 
 def _inside(alias: str, area: str) -> tuple[str, dict]:
@@ -112,6 +118,14 @@ async def report(session: AsyncSession, area: str) -> DataReport:
             "((p.category = 'restaurant' AND lower(p.name) ~ :cafe) "
             f"OR (p.category = 'cafe' AND lower(p.name) ~ :food)) AND {inside}",
             values | {"cafe": CAFE_WORDS, "food": FOOD_WORDS},
+            "CASE p.category WHEN 'cafe' THEN 'Đang ghi là cafe' ELSE 'Đang ghi là quán ăn' END",
+        ),
+        await _check(
+            session,
+            "not_food",
+            "Có vẻ không phải nơi ăn uống",
+            f"lower(p.name) ~ :junk AND {inside}",
+            values | {"junk": NOT_FOOD_WORDS},
             "CASE p.category WHEN 'cafe' THEN 'Đang ghi là cafe' ELSE 'Đang ghi là quán ăn' END",
         ),
         await _check(

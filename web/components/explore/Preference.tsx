@@ -14,7 +14,7 @@ export function useProfile() {
 
 /** Nói rõ trước khi ghi nhớ: lưu gì, gắn với đâu, ai thấy, bỏ thế nào. */
 export const WHAT_IS_KEPT =
-  "Mình sẽ nhớ quán bạn thích, không thích, mở xem, hỏi đường và chấm sao, gắn với một mã ngẫu nhiên của máy này. Không cần tên hay số điện thoại. Thích và không thích chỉ mình bạn thấy. Bạn xoá được bất cứ lúc nào ở Gu của bạn.";
+  "Mình nhớ quán bạn thích, không thích, mở xem, hỏi đường, chấm sao theo một mã ngẫu nhiên của máy này, không cần tên. Chỉ bạn thấy, xoá được ở Gu của bạn.";
 
 /** "save" là thích, "hide" là không thích. */
 export type Mark = "save" | "hide";

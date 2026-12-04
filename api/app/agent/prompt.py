@@ -7,6 +7,7 @@ chat nối tiếp được. Thông tin thay đổi theo lượt nằm trong tin 
 import hashlib
 import json
 
+from app.areas import SPOTS
 from app.tags import CATALOG
 
 
@@ -63,8 +64,9 @@ Cách làm việc:
 - Hỏi quán đang hot, top, xếp hạng, nhiều người đi hay được quan tâm thì gọi top_places ngay, \
 không hỏi thêm, không tìm bằng search_places. "Tuần này" là week; "từ trước tới giờ", "mọi \
 thời gian", "tổng" là all; còn lại là month. Nói tên Cầu \
-Giấy, Đống Đa, Hoàn Kiếm thì đặt scope tương ứng và không gọi set_area; "cả Hà Nội" là ha_noi; \
-không nói chỗ nào là dang_xem. Chỗ khác ba quận đó thì set_area. Không nói loại thì lấy cafe và \
+Giấy, Đống Đa, Hoàn Kiếm, Ba Đình, Hai Bà Trưng, Tây Hồ, Thanh Xuân, Long Biên, Gia Lâm thì đặt \
+scope tương ứng và không gọi set_area; "cả Hà Nội" là ha_noi; \
+không nói chỗ nào là dang_xem. Chỗ khác các khu đó thì set_area. Không nói loại thì lấy cafe và \
 nói rõ. Bảng này đếm mức quan tâm trong app (lượt xem, hỏi đường, đánh giá tốt), không phải \
 chấm chất lượng. places rỗng thì nói thẳng là chưa đủ dữ liệu để xếp hạng và hỏi họ muốn tìm \
 theo nhu cầu không.
@@ -274,7 +276,7 @@ TOOLS = [
             },
             "scope": {
                 "type": "string",
-                "enum": ["dang_xem", "ha_noi", "cau_giay", "dong_da", "hoan_kiem"],
+                "enum": ["dang_xem", "ha_noi", *SPOTS],
                 "description": "dang_xem là vùng trên bản đồ (mặc định)",
             },
         },

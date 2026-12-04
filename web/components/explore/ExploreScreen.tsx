@@ -41,7 +41,7 @@ import { ServiceBanner } from "./ServiceBanner";
 import { useProfile } from "./Preference";
 import { ProfileMenu } from "./ProfileMenu";
 import { Sheet, sheetHeight, type Snap } from "./Sheet";
-import { Ticket, TicketSummary, type Line } from "./Ticket";
+import { Ticket, TicketStrip, type Line } from "./Ticket";
 import { TopPanel } from "./TopPanel";
 import { useAssistant } from "./useAssistant";
 import { useDirections } from "./useDirections";
@@ -736,13 +736,14 @@ export function ExploreScreen() {
     ...(openOnly ? [{ key: "open-only", label: "Đang mở", onRemove: () => setOpenOnly(false) }] : []),
   ];
   const urgent = !picks && !search && area.type === "point" && area.from !== "place" && kinds.length > 0 && kinds.every(isService) ? area : null;
-  // Đang cần gấp thì phiếu thu gọn, để câu báo có gì đang mở được thấy ngay.
+  // Điện thoại chưa mở hết sheet: phiếu một hàng. Đang cần gấp hay quá nhiều dòng thì bớt cả chữ giải thích.
+  const strip = !wide && snap !== "full";
   const compact = !wide && (snap === "peek" || (snap === "half" && (lines.length > 3 || !!urgent)));
   const lastReply = [...assistant.messages].reverse().find((m) => m.from === "bot" && !m.invite)?.text ?? null;
 
   const header = (
     <div className="space-y-2 px-4 pb-2">
-      {filtering && (compact ? <TicketSummary lines={lines} onOpen={() => setSnap(lines.length > 3 ? "full" : "half")} /> : <Ticket lines={lines} onClear={reset} />)}
+      {filtering && (strip ? <TicketStrip lines={lines} onClear={reset} /> : <Ticket lines={lines} onClear={reset} />)}
       <div className="flex items-center justify-between gap-2">
         <h1 className="font-heading text-xl font-bold" aria-live="polite">
           {state !== "ready" ? "Địa điểm" : picks ? (total ? `${total} gợi ý` : "Chưa có gợi ý") : `${total} địa điểm`}{" "}
@@ -844,7 +845,7 @@ export function ExploreScreen() {
 
   const need = (
     <div className="space-y-3 px-4 pb-4">
-      {filtering && (compact ? <TicketSummary lines={lines} onOpen={() => setSnap("full")} /> : <Ticket lines={lines} onClear={reset} />)}
+      {filtering && (strip ? <TicketStrip lines={lines} onClear={reset} /> : <Ticket lines={lines} onClear={reset} />)}
       <NeedStep
         kinds={kinds}
         where={area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`}
@@ -901,6 +902,7 @@ export function ExploreScreen() {
         setScope(next);
       }}
       rows={rankRows}
+      minScore={ranking.data?.min_score}
       state={ranking.data ? "ready" : ranking.isError ? "error" : "loading"}
       selectedId={selectedId}
       onGroup={(next) => {

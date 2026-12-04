@@ -184,7 +184,7 @@ gu mất mỗi lần khởi động lại máy chủ. Giới hạn ghi nhớ: `E
 ## Bảng xếp hạng và photobooth
 
 `GET /top?group=cafe|quan_an|nha_hang|photobooth&period=week|month|all` xếp theo lượt xem, hỏi đường, lưu
-và đánh giá tốt; thêm `lat`, `lng`, `radius_m` để chỉ lấy một vùng. `GET /top/best` trả các quán được
+và đánh giá tốt (quán đủ 5 điểm mới lên bảng); thêm `lat`, `lng`, `radius_m` để chỉ lấy một vùng. `GET /top/best` trả các quán được
 vinh danh (chấm phát sáng trên bản đồ). Cả hai trống cho tới khi có người dùng và đánh giá
 (design.md mục 20, 21). Photobooth trên OpenStreetMap rất ít; thêm quán ở `/admin`.
 

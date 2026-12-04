@@ -26,6 +26,8 @@ export const DISTRICTS: Record<string, LatLng & { radius: number }> = {
   "Hai Bà Trưng": { lat: 21.008, lng: 105.855, radius: 2200 },
   "Tây Hồ": { lat: 21.065, lng: 105.822, radius: 2500 },
   "Thanh Xuân": { lat: 20.996, lng: 105.81, radius: 2000 },
+  "Long Biên": { lat: 21.045, lng: 105.89, radius: 3000 },
+  "Gia Lâm": { lat: 21.02, lng: 105.938, radius: 2800 },
 };
 
 export function circleOf(area: Area): LatLng & { radius: number } {
