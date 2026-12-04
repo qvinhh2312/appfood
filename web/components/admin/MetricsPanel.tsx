@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { getMetrics, type Metric } from "@/lib/adminApi";
+import { DataCheck } from "./DataCheck";
 
 const WINDOWS: [number, string][] = [
   [7, "7 ngày"],
@@ -20,7 +21,7 @@ function verdict(m: Metric) {
 }
 
 /** Chỉ tiêu dừng pilot, kèm cách đếm để không đọc nhầm. */
-export function MetricsPanel({ token }: { token: string }) {
+export function MetricsPanel({ token, onFind }: { token: string; onFind: (name: string) => void }) {
   const [days, setDays] = useState(28);
   const metrics = useQuery({ queryKey: ["admin", "metrics", days], queryFn: () => getMetrics(token, days), retry: false });
   return (
@@ -62,6 +63,7 @@ export function MetricsPanel({ token }: { token: string }) {
             </article>
           );
         })}
+        <DataCheck token={token} onFind={onFind} />
       </div>
     </div>
   );

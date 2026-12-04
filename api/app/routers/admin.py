@@ -20,13 +20,14 @@ from app.schemas import (
     AdminList,
     AdminPlace,
     Category,
+    DataReport,
     LatLng,
     Metric,
     PlaceCreate,
     PlaceUpdate,
     Progress,
 )
-from app.services import audit, metrics
+from app.services import audit, datacheck, metrics
 from app.services.opening_hours import parse_opening_hours, to_multirange, week_minute
 from app.tags import allowed_tags
 
@@ -137,6 +138,14 @@ async def pilot_metrics(
 ):
     """Chỉ tiêu dừng pilot, kèm ngưỡng và cách đếm."""
     return await metrics.pilot(session, days)
+
+
+@router.get("/data-check", response_model=DataReport)
+async def data_check(area: str = "cau-giay", session: AsyncSession = Depends(get_session)):
+    """Chỗ nào trong dữ liệu quán cần người xem lại. `area` trống là mọi khu vực."""
+    if area and area not in AREAS:
+        raise HTTPException(422, "Khu vực không có trong danh sách")
+    return await datacheck.report(session, area)
 
 
 @router.get("/progress", response_model=list[Progress])

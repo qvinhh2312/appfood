@@ -60,7 +60,11 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [ ] **Bạn** đi thu dữ liệu bằng trang đó (cần máy chủ có HTTPS để điện thoại cho định vị)
 - [x] Log lượt tìm và số đo pilot (tab "Số đo" ở `/admin`)
 - [x] Danh sách đặt tên và link chia sẻ
-- [ ] Trợ lý, kiểm tra chất lượng dữ liệu, % hợp gu, so sánh quán, câu hỏi lúc mới vào
+- [x] Kiểm tra chất lượng dữ liệu (tab "Số đo" ở `/admin`)
+- [ ] % hợp gu và gợi ý người cùng gu
+- [ ] So sánh 2 đến 3 quán
+- [ ] Câu hỏi lúc mới vào, xem và sửa sở thích
+- [ ] Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí
 
 ## Phase 1: nền sản phẩm (14/12 đến 03/01)
 
@@ -74,8 +78,8 @@ Theo thứ tự:
    lọc không có gì để lọc.
 3. **Đi thu dữ liệu** (luồng song song, từ đây tới hết pilot): chọn 200 quán mục tiêu, mỗi tuần một
    lượng cố định.
-4. **Kiểm tra chất lượng dữ liệu**: một job chạy tay trước, hẹn giờ sau; trùng quán, giờ sai, dữ liệu
-   cũ, tên dính số điện thoại.
+4. ~~**Kiểm tra chất lượng dữ liệu**~~ (xong phần chạy tay ở `/admin`; hẹn giờ làm sau khi có máy
+   chủ): trùng quán, giờ sai, dữ liệu cũ, tên dính số điện thoại.
 5. ~~**Log lượt tìm**~~ (xong): `search_sessions`, `search_impressions` (kèm lý do và phiên bản xếp
    hạng), sự kiện bấm, lưu, chỉ đường gắn với phiên.
 6. ~~**Danh sách đặt tên và link chia sẻ**~~ (xong); "Muốn đi", "Đã đi" thành hai danh sách mặc định.

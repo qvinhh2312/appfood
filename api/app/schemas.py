@@ -344,6 +344,26 @@ class Metric(BaseModel):
     detail: str
 
 
+class DataCheckPlace(BaseModel):
+    id: uuid.UUID
+    name: str
+    address: str | None
+    detail: str | None
+
+
+class DataCheck(BaseModel):
+    key: str
+    label: str
+    count: int
+    places: list[DataCheckPlace]  # tối đa 50, mới sửa đứng trước
+
+
+class DataReport(BaseModel):
+    total: int  # quán ăn, cafe, photobooth đang mở trong khu vực
+    missing: dict[str, int]
+    checks: list[DataCheck]
+
+
 class TextSearchResult(SearchResult):
     search_id: uuid.UUID | None = None
     understood: list[str]  # máy hiểu câu gõ thành những gì

@@ -234,3 +234,10 @@ export type Metric = {
   detail: string;
 };
 export const getMetrics = (token: string, days: number) => call<Metric[]>(token, `/metrics?days=${days}`);
+
+export type DataReport = {
+  total: number;
+  missing: Record<string, number>;
+  checks: { key: string; label: string; count: number; places: { id: string; name: string; address: string | null; detail: string | null }[] }[];
+};
+export const getDataCheck = (token: string, area: string) => call<DataReport>(token, `/data-check?area=${encodeURIComponent(area)}`);

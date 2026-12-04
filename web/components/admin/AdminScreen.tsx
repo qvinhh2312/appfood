@@ -103,6 +103,12 @@ function Workspace({
   const update = (change: Partial<ListFilter>) =>
     setFilter((f) => ({ ...f, offset: 0, ...change }));
 
+  /** Từ hàng chờ báo cáo hay phần kiểm dữ liệu: mở tab Quán, lọc đúng tên đó. */
+  const find = (q: string) => {
+    update({ q, area: "", category: "", state: "all" });
+    setView("places");
+  };
+
   const error = list.error;
   const total = list.data?.total ?? 0;
 
@@ -139,7 +145,8 @@ function Workspace({
             </button>
           ))}
         </div>
-        {progress.data?.map((p) => (
+        {/* Tiến độ nhập chỉ cần ở tab Quán; tab khác thì nhường chỗ, nhất là trên điện thoại. */}
+        {view === "places" && progress.data?.map((p) => (
           <div key={p.area} className="text-xs text-neutral-600">
             <div>
               {AREA_NAMES[p.area] ?? p.area}: {p.verified}/{TARGET_PER_AREA} đã
@@ -180,15 +187,9 @@ function Workspace({
       ) : view === "reviews" ? (
         <ReviewQueue token={token} />
       ) : view === "metrics" ? (
-        <MetricsPanel token={token} />
+        <MetricsPanel token={token} onFind={find} />
       ) : view === "reports" ? (
-        <ReportQueue
-          token={token}
-          onFind={(q) => {
-            update({ q, area: "", category: "", state: "all" });
-            setView("places");
-          }}
-        />
+        <ReportQueue token={token} onFind={find} />
       ) : (
         <div className="grid min-h-0 flex-1 grid-rows-2 md:grid-cols-[360px_1fr] md:grid-rows-1">
           <section className="flex min-h-0 flex-col border-neutral-200 md:border-r">

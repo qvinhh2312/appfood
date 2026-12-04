@@ -666,3 +666,12 @@ Ba bảng, không thêm dịch vụ phân tích bên ngoài.
 - Tên danh sách là chữ người dùng tự gõ và ai có link cũng đọc được, nên báo cáo được; báo cáo vào
   hàng chờ "người dùng" kèm tên các danh sách đang chia sẻ.
 - Xem trên bản đồ như mọi danh sách khác, không chèn gợi ý hay chấm vinh danh.
+
+## 33. Kiểm dữ liệu quán (04/12/2026)
+
+Câu hỏi chỉ đọc, chạy khi người quản trị bấm; chưa cần bảng riêng hay worker.
+
+- Nghi trùng: hai quán đang mở cách nhau dưới 50 m, tên bỏ dấu giống từ 0,8 (`pg_trgm`).
+- Tên dính số điện thoại, tên quá ngắn hoặc chỉ có số, giờ mở cửa có chữ mà không đọc được, quán ăn
+  mang tên cafe và ngược lại, toạ độ ngoài Hà Nội, lần kiểm quá 180 ngày.
+- Mỗi mục hiện tối đa 50 quán mới sửa nhất; bấm "Mở" để sửa ở tab Quán. Không tự gộp, tự xoá.

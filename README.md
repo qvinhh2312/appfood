@@ -279,6 +279,10 @@ hoặc gõ tên, chọn cách mình biết (xem tại quán, hỏi nhân viên, 
 cửa, mức giá, đặc điểm rồi lưu; quán chưa có thì thêm ngay chỗ đang đứng. Trang quán ghi ngày và cách
 đã kiểm. Định vị chỉ chạy trên HTTPS hoặc `localhost`, nên dùng trên máy chủ thật.
 
+**Kiểm dữ liệu** (tab "Số đo", nút "Kiểm dữ liệu"): nghi trùng quán, tên dính số điện thoại, giờ
+không đọc được, loại không khớp tên, toạ độ ngoài Hà Nội, lần kiểm quá 180 ngày, và số quán còn
+thiếu địa chỉ, giờ, đặc điểm. Chỉ chỉ chỗ, không tự sửa; chạy tay, chưa hẹn giờ.
+
 Trường đã sửa tay không bị lần nhập OSM sau ghi đè. Danh sách tag nằm ở
 [api/app/tags.py](api/app/tags.py) (mục 13 của thiết kế).
 
@@ -341,6 +345,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET`, `POST /me/lists`, `GET`, `PUT`, `DELETE /me/lists/{id}` | Danh sách của mình (`?place_id=` cho biết quán đã nằm trong đâu); `PUT` đổi tên, bật tắt link (`shared`) |
 | `POST /me/lists/{id}/items`, `DELETE /me/lists/{id}/items/{place_id}` | Thêm, bỏ quán trong danh sách tự đặt |
 | `GET /lists/{mã}`, `POST /lists/{mã}/report` | Xem danh sách được chia sẻ (không cần đăng nhập); báo cáo thì cần |
+| `GET /admin/data-check?area=cau-giay` | Chỗ trong dữ liệu quán cần xem lại (`area` trống là mọi khu) |
 | `POST /admin/places/near` | Quán ăn và cafe trong 200 m quanh người đang nhập liệu |
 | `GET`, `PUT /admin/reports`, `GET /admin/actions` | Hàng chờ báo cáo và nhật ký thao tác quản trị |
 | `PUT /admin/reviews/team` | Đánh dấu tài khoản đội khảo sát (`email`, `team`); đánh giá của họ có nhãn riêng |
