@@ -73,8 +73,9 @@ export type Row = {
   honour?: string;
   /** Điểm quan tâm trên bảng xếp hạng. */
   points?: number;
-  /** Người bạn theo dõi vừa đụng tới quán này. */
-  friend?: { id: string; name: string; did: "review" | "been" | "save" };
+  ward?: string | null;
+  /** Người bạn theo dõi đã đánh giá quán này. */
+  friend?: { id: string; name: string };
   /** Quán khác quanh đó, vẽ trên bản đồ nhưng không nằm trong gợi ý. */
   extra?: boolean;
   /** Cách ra điểm của một gợi ý; null khi chỉ xem danh sách. */
@@ -99,6 +100,7 @@ export function toRow(place: Place, area: Area, catalog: TagCatalog | undefined)
     lat: place.lat,
     lng: place.lng,
     address: place.address,
+    ward: place.ward,
     isOpen: place.is_open,
     hours: place.opening_hours,
     distance: area.type === "point" ? place.distance_m : null,
@@ -205,11 +207,19 @@ export function reviewNotes({ place, peers }: Pick<Match, "place" | "peers">): s
   return notes;
 }
 
-const FRIEND = { review: "đã chấm", been: "đã đi", save: "muốn đi" };
+const CITY_TAIL = /[,\s]*(?:thành phố |tp\.? ?)?(?:hà nội|ha ?noi)(?:\s*\d{5,6})?(?:\s*,\s*(?:việt nam|vietnam))?\s*$/i;
+
+/** Địa chỉ tới phường và thành phố (cấp quận đã bỏ từ 07/2025). Thiếu số nhà thì nói thiếu. */
+export function fullAddress(address: string | null, ward?: string | null): string {
+  const street = address?.replace(CITY_TAIL, "").trim();
+  const name = ward?.replace(/^(?:phường|xã) /i, "").toLowerCase();
+  const said = !!name && !!street && new RegExp(`(?:phường|p\\.|xã) ?${name}`, "i").test(street);
+  return [street || "Chưa có số nhà, tên đường", said ? null : ward, "Hà Nội"].filter(Boolean).join(", ");
+}
 
 /** Dòng chữ nghiêng cạnh ghim: điều đáng nói nhất mà dữ liệu thật có. */
 export function pinReason(row: Row): string {
-  if (row.friend) return `${row.friend.name} ${FRIEND[row.friend.did]}`;
+  if (row.friend) return `${row.friend.name} đã chấm`;
   if (row.honour) return "được nhiều người chấm cao";
   if (row.rating !== null) return `${row.rating.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} sao · ${row.reviews} lượt`;
   if (row.matched.length) return `hợp: ${row.matched[0]}${row.guessed.includes(row.matched[0]) ? " (đoán)" : ""}`;
@@ -217,16 +227,16 @@ export function pinReason(row: Row): string {
   return "chưa có sao";
 }
 
-/** Quán người mình theo dõi đã đụng tới: giữ thứ tự mới nhất trước. */
+/** Quán người mình theo dõi đã đánh giá: giữ thứ tự mới nhất trước. */
 export function friendRows(
-  found: { place: Place; who: { id: string; name: string }; did: "review" | "been" | "save" }[],
+  found: { place: Place; who: { id: string; name: string } }[],
   area: Area,
   catalog?: TagCatalog,
 ): Row[] {
-  return ranked(found.map((f) => ({ ...toRow(f.place, area, catalog), distance: null, why: "", friend: { ...f.who, did: f.did } })));
+  return ranked(found.map((f) => ({ ...toRow(f.place, area, catalog), distance: null, why: "", friend: f.who })));
 }
 
-export type TopEntry = { place: Place; score: number; views: number; directions: number; saves: number; good_reviews: number };
+export type TopEntry = { place: Place; score: number; views: number; directions: number; good_reviews: number };
 
 /** Bảng xếp hạng: giữ thứ tự máy chủ, nói rõ điểm đến từ đâu. */
 export function topRows(entries: TopEntry[], area: Area, catalog?: TagCatalog): Row[] {
@@ -235,7 +245,6 @@ export function topRows(entries: TopEntry[], area: Area, catalog?: TagCatalog): 
       const counted = [
         [e.views, "lượt xem"],
         [e.directions, "lượt hỏi đường"],
-        [e.saves, "lượt lưu"],
         [e.good_reviews, "đánh giá từ 4 sao"],
       ] as const;
       return {

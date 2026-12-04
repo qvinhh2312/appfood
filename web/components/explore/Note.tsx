@@ -68,12 +68,12 @@ export function Note({ id, text }: { id: string; text: string }) {
   );
 }
 
-/** Ở trang chi tiết: ghi chú cho quán muốn đi, đã đi, hoặc quán đang có ghi chú. */
+/** Ở trang chi tiết: ghi chú cho quán bạn thích, hoặc quán đang có ghi chú. */
 export function KeptNote({ id }: { id: string }) {
   const device = useDevice();
   const profile = useProfile();
   if (!device || !profile.data) return null;
   const text = profile.data.notes[id] ?? "";
-  if (!text && ![...profile.data.saved, ...profile.data.been].some((p) => p.id === id)) return null;
+  if (!text && !profile.data.saved.some((p) => p.id === id)) return null;
   return <Note id={id} text={text} />;
 }

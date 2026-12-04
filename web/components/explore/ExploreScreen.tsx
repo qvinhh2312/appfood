@@ -15,7 +15,7 @@ import { bestRows, browseRows, searchRows, circleOf, criteriaLines, friendRows, 
 import { formatDistance } from "@/lib/geo";
 import { readIntent, type ServiceKind } from "@/lib/intent";
 import { viewList, type ListRef } from "@/lib/lists";
-import { record, tasteDevice, useDevice } from "@/lib/me";
+import { record, taste, useDevice } from "@/lib/me";
 import { followedPlaces } from "@/lib/people";
 import { examplesFor } from "@/lib/prompts";
 import { SERVICE_NAMES, startRadius } from "@/lib/services";
@@ -156,7 +156,7 @@ export function ExploreScreen() {
       if (!reading) return searchPlaces(circle, { categories, openNow: openOnly, limit: 200 }, signal);
       const last = lastTyped.current;
       const replaces = last && halfTyped(last.q, typed) ? last.id : undefined;
-      const result = await searchText(circle, typed, { categories, openNow: openOnly, device: tasteDevice(), replaces }, signal);
+      const result = await searchText(circle, typed, { categories, openNow: openOnly, ...taste(), replaces }, signal);
       if (result.search_id) lastTyped.current = { id: result.search_id, q: typed };
       return result;
     },
@@ -186,9 +186,9 @@ export function ExploreScreen() {
   });
   const homeRows = useMemo(() => fromMe(browseRows(nearby.data?.places ?? [], area, tags.data), me), [nearby.data, area, tags.data, me]);
   const profile = useProfile();
-  // Gu của bạn: đúng những quán muốn đi, đã đi hoặc ghi chú, không thêm gì khác.
+  // Gu của bạn: đúng những quán bạn thích hoặc ghi chú, không thêm gì khác.
   const savedRows = useMemo(
-    () => fromMe(keptRows(device && profile.data ? [...profile.data.saved, ...profile.data.been, ...profile.data.noted] : [], area, tags.data), me),
+    () => fromMe(keptRows(device && profile.data ? [...profile.data.saved, ...profile.data.noted] : [], area, tags.data), me),
     [device, profile.data, area, tags.data, me],
   );
   // Mục Bạn bè: bản đồ cho thấy quán của người đang xem, hoặc quán mới của người mình theo dõi.
@@ -199,10 +199,7 @@ export function ExploreScreen() {
     const p = person.data;
     if (!p) return [];
     const who = { id: p.id, name: p.name };
-    const seen = new Set<string>();
-    const touched = ([[p.favourites, "review"], [p.been, "been"], [p.want, "save"]] as const).flatMap(([list, did]) =>
-      list.filter((x) => !seen.has(x.id) && seen.add(x.id)).map((place) => ({ place, who, did })),
-    );
+    const touched = p.favourites.map((place) => ({ place, who }));
     return fromMe(friendRows(touched, area, tags.data), me);
   }, [viewing, following.data, person.data, area, tags.data, me]);
   const listView = useQuery({ queryKey: ["lists", "view", account?.id, listRef], queryFn: () => viewList(listRef!), enabled: inList && !!listRef, retry: false });
@@ -741,7 +738,7 @@ export function ExploreScreen() {
   const urgent = !picks && !search && area.type === "point" && area.from !== "place" && kinds.length > 0 && kinds.every(isService) ? area : null;
   // Đang cần gấp thì phiếu thu gọn, để câu báo có gì đang mở được thấy ngay.
   const compact = !wide && (snap === "peek" || (snap === "half" && (lines.length > 3 || !!urgent)));
-  const lastReply = [...assistant.messages].reverse().find((m) => m.from === "bot")?.text ?? null;
+  const lastReply = [...assistant.messages].reverse().find((m) => m.from === "bot" && !m.invite)?.text ?? null;
 
   const header = (
     <div className="space-y-2 px-4 pb-2">
@@ -1161,7 +1158,7 @@ export function ExploreScreen() {
               )
             )}
             {docked && (
-              <div className="pointer-events-none fixed bottom-3 z-20 flex flex-col items-center gap-2 transition-[right] duration-250" style={{ left: home ? TOOLS : LIST_WIDTH, right: rightEdge + TOOLS - 16 }}>
+              <div className="pointer-events-none fixed bottom-6 z-20 flex flex-col items-center gap-2 transition-[right] duration-250" style={{ left: home ? TOOLS : LIST_WIDTH, right: rightEdge + TOOLS - 16 }}>
                 {home && <div className="w-[420px] max-w-full space-y-2"><FirstAsk />{askPill}{pills}</div>}
                 <nav aria-label="Điều hướng chính" className="pointer-events-auto max-w-full rounded-[22px] bg-card/95 shadow-[0_3px_14px_rgb(20_20_30/0.16)]">
                   {dock}
@@ -1191,7 +1188,7 @@ export function ExploreScreen() {
                   {askPill}
                   {pills}
                 </div>
-                <nav aria-label="Điều hướng chính" className="pointer-events-auto bg-card/95 pb-[env(safe-area-inset-bottom)]" style={{ minHeight: DOCK_HEIGHT }}>
+                <nav aria-label="Điều hướng chính" className="dock-veil pointer-events-auto !mt-0 pt-2 pb-[env(safe-area-inset-bottom)]" style={{ minHeight: DOCK_HEIGHT }}>
                   {dock}
                 </nav>
               </div>

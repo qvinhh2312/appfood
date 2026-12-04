@@ -155,8 +155,7 @@ function Manage({ list, onDeleted }: { list: PlaceList; onDeleted: () => void })
           </p>
         )}
       </div>
-      {list.kind === "custom" &&
-        (open === "rename" ? (
+      {open === "rename" ? (
           <div className="space-y-1">
             <NameForm
               label="Tên mới"
@@ -205,7 +204,7 @@ function Manage({ list, onDeleted }: { list: PlaceList; onDeleted: () => void })
               Xoá danh sách
             </Button>
           </div>
-        ))}
+        )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -304,7 +303,7 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
           onReset={onClose}
           onRetry={() => void view.refetch()}
           below={
-            mine?.kind === "custom"
+            mine
               ? (row) => (
                   <div className="px-4 pb-2">
                     <Button variant="ghost" className="h-11 px-0 underline" aria-label={`Bỏ ${row.name} khỏi danh sách`} onClick={() => void drop(row.id)}>
@@ -317,11 +316,7 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
         />
       ) : (
         <p className="px-4 pb-2 text-sm text-pretty text-muted-foreground">
-          {mine?.kind === "custom"
-            ? 'Chưa có quán nào. Mở một quán rồi bấm "Danh sách" để thêm vào đây.'
-            : mine
-              ? `Chưa có quán nào. Mở một quán rồi bấm "${name}" là quán vào đây.`
-              : "Danh sách này chưa có quán nào."}
+          {mine ? 'Chưa có quán nào. Mở một quán rồi bấm "Thêm vào danh sách".' : "Danh sách này chưa có quán nào."}
         </p>
       )}
       {!own && token && (

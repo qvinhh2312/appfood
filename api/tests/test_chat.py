@@ -312,5 +312,5 @@ def test_urgent_needs_are_handed_to_the_interface(client, claude):
     claude.replies = [reply(tool("find_nearby", {"kind": "fuel"}))]
     events = chat(client, claude, "xe hết xăng rồi")
     assert next(e for e in events if e["type"] == "service")["kind"] == "fuel"
-    assert "tìm giúp bạn" in "".join(e["text"] for e in events if e["type"] == "text")
+    assert "tìm liền" in "".join(e["text"] for e in events if e["type"] == "text")
     assert len(claude.requests) == 1  # không gọi model thêm lượt nào

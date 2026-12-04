@@ -14,6 +14,7 @@ import { formatDistance } from "@/lib/geo";
 import type { ServiceKind } from "@/lib/intent";
 import { SERVICE_NAMES, splitByOpening, startRadius, takesEmergencies, WIDER } from "@/lib/services";
 import { KINDS } from "./kinds";
+import { useProfile } from "./Preference";
 
 export type ServiceState = {
   type: "service";
@@ -134,6 +135,7 @@ const Emergency = () => (
 
 export function ServiceCard({ state, actions, onChange }: { state: ServiceState; actions: CardActions; onChange: (next: ServiceState) => void }) {
   const kind = state.kind === "health" ? null : state.kind;
+  const profile = useProfile();
   const found = useQuery({
     queryKey: ["service", kind, state.at, state.radius],
     queryFn: ({ signal }) => searchPlaces({ ...state.at!, radius: state.radius }, { categories: [kind!], limit: 200 }, signal),
@@ -156,7 +158,9 @@ export function ServiceCard({ state, actions, onChange }: { state: ServiceState;
     );
 
   const what = SERVICE_NAMES[kind];
-  const places = (found.data?.places ?? []).filter((p) => kind !== "hospital" || takesEmergencies(p.name));
+  // Quán bạn đã bấm không thích thì không gợi ý lại.
+  const disliked = new Set(profile.data?.hidden.map((p) => p.id));
+  const places = (found.data?.places ?? []).filter((p) => !disliked.has(p.id) && (kind !== "hospital" || takesEmergencies(p.name)));
   const { open, unknown, closed } = splitByOpening(places);
   // Bệnh viện đa khoa thường trực cấp cứu cả ngày; dữ liệu hay thiếu giờ nên gộp chung.
   const first = kind === "hospital" ? places.filter((p) => p.is_open !== false) : open;
@@ -288,7 +292,7 @@ export function BranchCard({ state, actions, onChange, onAsk }: { state: BranchS
       )}
       {found.data && !all.length && (
         <>
-          <p className="text-sm text-pretty">Dữ liệu chưa có nơi nào tên như vậy.</p>
+          <p className="text-sm text-pretty">Mình chưa thấy chỗ nào tên vậy cả.</p>
           <Button variant="outline" className="h-11 w-full" onClick={onAsk}>
             Nhờ trợ lý tìm theo ý này
           </Button>
@@ -323,7 +327,7 @@ export function BranchCard({ state, actions, onChange, onAsk }: { state: BranchS
       <Results title={many ? "Chọn nơi muốn tới" : "Tìm thấy"} rows={asRows(shown.slice(0, SHOWN), origin, !!actions.me)} actions={actions} />
       {many && state.area !== null && !shown.length && (
         <p role="status" className="text-sm">
-          Không thấy nơi nào ở &quot;{state.area}&quot;. Bạn chọn khu khác nhé.
+          Ở &quot;{state.area}&quot; mình chưa thấy chỗ nào, bạn chọn khu khác nha.
         </p>
       )}
     </div>

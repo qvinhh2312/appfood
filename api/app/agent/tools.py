@@ -78,6 +78,7 @@ async def run_tool(
     refs: Refs,
     pinned: str | None = None,
     taste: Taste | None = None,
+    by_rating: bool = False,
 ) -> tuple[str, dict | None]:
     """Trả về (nội dung cho model, sự kiện cho giao diện)."""
     try:
@@ -114,7 +115,9 @@ async def run_tool(
 
         if name == "search_places":
             criteria = Criteria.model_validate(arguments)
-            result = await search_by_criteria(session, area, criteria, taste=taste)
+            result = await search_by_criteria(
+                session, area, criteria, taste=taste, by_rating=by_rating
+            )
             places = [
                 _match_data(refs.add(str(m.place.id), m.place.name), m) for m in result.matches
             ]
@@ -136,7 +139,11 @@ async def run_tool(
             else:
                 label, where = DISTRICTS[wanted.scope]
             days = PERIODS[wanted.period]
-            entries = await ranking(session, wanted.group, days, where, limit=TOP_IN_CHAT)
+            skip = taste.hidden if taste else set()
+            entries = await ranking(
+                session, wanted.group, days, where, limit=TOP_IN_CHAT + len(skip)
+            )
+            entries = [e for e in entries if e.place.id not in skip][:TOP_IN_CHAT]
             content = {
                 "days": days,
                 "scope": label,
@@ -146,7 +153,6 @@ async def run_tool(
                         "interest_score": e.score,
                         "views": e.views,
                         "directions": e.directions,
-                        "saves": e.saves,
                         "good_reviews": e.good_reviews,
                     }
                     for e in entries

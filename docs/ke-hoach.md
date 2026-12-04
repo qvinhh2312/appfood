@@ -65,6 +65,7 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] So sánh 2 đến 3 quán
 - [x] Câu hỏi lúc mới vào, xem, sửa, tắt và xoá sở thích
 - [x] Bản đồ sáng, cỡ chữ và biểu tượng theo mẫu (04/12/2026)
+- [x] Thích và không thích, trang quán theo đánh giá, địa chỉ có phường, trợ lý hỏi rõ trước khi gợi ý
 - [ ] Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí
 
 ## Phase 1: nền sản phẩm (14/12 đến 03/01)

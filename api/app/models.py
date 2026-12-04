@@ -39,6 +39,8 @@ class Place(Base):
     sub_tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     geom = mapped_column(Geography("POINT", srid=4326, spatial_index=False), nullable=False)
     address: Mapped[str | None] = mapped_column(Text)
+    # Phường theo ranh giới OpenStreetMap (app/jobs/import_wards.py); NULL = chưa tra được.
+    ward: Mapped[str | None] = mapped_column(String(80))
     price_level: Mapped[int | None] = mapped_column(SmallInteger)
     opening_hours: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # Phút trong tuần (0 = 00:00 thứ Hai, giờ Việt Nam). NULL = không rõ giờ.
@@ -215,8 +217,7 @@ class SearchEvent(Base):
 
 
 class PlaceList(Base):
-    """Danh sách quán có tên. "want" và "been" là hai danh sách mặc định: quán trong đó là quán
-    đánh dấu "Muốn đi", "Đã đi", không chép sang list_items."""
+    """Danh sách quán người dùng tự đặt tên."""
 
     __tablename__ = "lists"
 
@@ -224,8 +225,7 @@ class PlaceList(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    kind: Mapped[str] = mapped_column(String(6))
-    name: Mapped[str | None] = mapped_column(String(60))
+    name: Mapped[str] = mapped_column(String(60))
     share_token: Mapped[str | None] = mapped_column(String(32), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -346,6 +346,20 @@ class Review(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ReviewHelpful(Base):
+    """Người đăng nhập thấy đánh giá này hữu ích. Dùng để xếp đánh giá và ảnh."""
+
+    __tablename__ = "review_helpful"
+
+    review_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("reviews.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ReviewCriterion(Base):

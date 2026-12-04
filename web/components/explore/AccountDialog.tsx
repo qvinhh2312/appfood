@@ -190,7 +190,7 @@ function WithGoogle() {
             void enter(waiting, year);
           }}
         >
-          <p className="text-sm text-pretty">Lần đầu vào bằng Google: cho mình năm sinh để tạo tài khoản. App lưu tên, email, quán muốn đi và đã đi, ghi chú, đánh giá và lịch sử hỏi trợ lý. Hồ sơ mặc định kín.</p>
+          <p className="text-sm text-pretty">Lần đầu vào bằng Google: cho mình năm sinh để tạo tài khoản. App lưu tên, email, quán thích và không thích, ghi chú, đánh giá và lịch sử hỏi trợ lý. Hồ sơ mặc định kín.</p>
           <YearField value={year} onChange={setYear} />
           <Button type="submit" className="h-12 w-full text-base" disabled={busy}>
             Đồng ý và tạo tài khoản
@@ -311,13 +311,13 @@ function RegisterForm() {
       {guest && (
         <label className="flex min-h-11 items-start gap-3 text-sm">
           <input type="checkbox" checked={move} onChange={(e) => setMove(e.target.checked)} className="mt-0.5 size-5 accent-primary" />
-          <span>Chuyển quán đã đánh dấu trên máy này vào tài khoản</span>
+          <span>Chuyển quán thích, không thích trên máy này vào tài khoản</span>
         </label>
       )}
       <label className="flex min-h-11 items-start gap-3 text-sm">
         <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" />
         <span className="text-pretty">
-          Mình đồng ý để app lưu thông tin trên, sở thích đã kể, quán muốn đi và đã đi, ghi chú, đánh giá và lịch sử hỏi trợ lý. Hồ sơ mặc định kín; chỉ khi mình tự bật công khai ở mục Bạn bè thì người khác mới xem được tên, quán muốn đi, đã đi và đánh giá. Tuổi theo nhóm, giới tính, sở thích và nhu cầu mình khai được gửi cho trợ lý (dịch vụ AI bên ngoài) khi mình hỏi; chữ trong đánh giá được duyệt được gửi tới đó để chấm từng tiêu chí.
+          Mình đồng ý để app lưu thông tin trên, sở thích đã kể, quán thích và không thích, ghi chú, đánh giá, lượt bấm hữu ích và lịch sử hỏi trợ lý. Hồ sơ mặc định kín; chỉ khi mình tự bật công khai ở mục Bạn bè thì người khác mới xem được tên và đánh giá, còn quán thích, không thích vẫn chỉ mình thấy. Tuổi theo nhóm, giới tính, sở thích và nhu cầu mình khai được gửi cho trợ lý (dịch vụ AI bên ngoài) khi mình hỏi; chữ trong đánh giá được duyệt được gửi tới đó để chấm từng tiêu chí.
           Xoá tài khoản là xoá hết.
         </span>
       </label>
@@ -423,7 +423,7 @@ function Likes({ account }: { account: Account }) {
   );
 }
 
-/** Điều app tự đoán từ quán đã đánh dấu, và nút xoá dấu vết mà giữ lại các quán đó. */
+/** Điều app tự đoán từ quán đã thích, và nút xoá dấu vết mà giữ lại quán thích, không thích. */
 function Learned({ on }: { on: boolean }) {
   const device = useDevice();
   const profile = useProfile();
@@ -444,12 +444,12 @@ function Learned({ on }: { on: boolean }) {
             : !profile.data
               ? "Đang xem lại…"
               : likes.length
-                ? `Từ ${profile.data.known} quán bạn đánh dấu, đi tới hay chấm cao: ${likes.join(", ")}.`
-                : "Chưa đủ để đoán. Đánh dấu thêm vài quán nhé."}
+                ? `Từ ${profile.data.known} quán bạn thích, hỏi đường hay chấm cao: ${likes.join(", ")}.`
+                : "Chưa đủ để đoán. Bấm thích thêm vài quán nha."}
       </p>
       {asking ? (
         <div className="space-y-2">
-          <p className="text-pretty">Xoá dấu mở xem, chỉ đường, chấm sao và lượt tìm gắn với bạn? Quán muốn đi, đã đi, không hợp và ghi chú vẫn còn.</p>
+          <p className="text-pretty">Xoá dấu mở xem, chỉ đường, chấm sao và lượt tìm gắn với bạn? Quán thích, không thích và ghi chú vẫn còn.</p>
           <div className="flex gap-2">
             <Button
               variant="destructive"
@@ -635,7 +635,7 @@ function DeleteForm({ google }: { google: boolean }) {
           void run(() => deleteAccount({ password }));
         }}
       >
-        <p className="text-sm text-pretty">Xoá luôn hồ sơ, quán muốn đi và đã đi, ghi chú, lịch sử hỏi, đánh giá và ảnh. Không lấy lại được.</p>
+        <p className="text-sm text-pretty">Xoá luôn hồ sơ, quán thích và không thích, ghi chú, lịch sử hỏi, đánh giá và ảnh. Không lấy lại được.</p>
         {google ? (
           <>
             <p className="text-sm font-semibold">Bấm nút Google bên dưới là xoá ngay, không hỏi lại.</p>

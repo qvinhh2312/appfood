@@ -17,6 +17,15 @@ TOP = 5
 CANDIDATES = 500
 
 
+# Ít lượt thì điểm bị kéo về mức chung, như cách xếp danh sách bên web.
+PRIOR_STARS, PRIOR_WEIGHT = 3.5, 5
+
+
+def _stars(place) -> float:
+    total = (place.rating or 0) * place.review_count + PRIOR_STARS * PRIOR_WEIGHT
+    return total / (place.review_count + PRIOR_WEIGHT)
+
+
 async def search_by_criteria(
     session: AsyncSession,
     area: Area,
@@ -25,6 +34,7 @@ async def search_by_criteria(
     taste: recommend.Taste | None = None,
     skip: set | None = None,
     also: tuple = (),  # điều kiện SQL thêm, ví dụ địa chỉ trên một con đường
+    by_rating: bool = False,  # điểm đánh giá đứng trước, rồi mới tới điểm hợp
 ) -> RankedResult:
     radius = area.radius_m
     if criteria.radius_m:  # chỉ được thu hẹp trong vùng ghim
@@ -177,11 +187,20 @@ async def search_by_criteria(
                 quality=graded,
             )
         )
-    ranked.sort(key=lambda m: (-m.score, m.place.distance_m, str(m.place.id)))
+    ranked.sort(
+        key=lambda m: (
+            -_stars(m.place) if by_rating else 0.0,
+            -m.score,
+            m.place.distance_m,
+            str(m.place.id),
+        )
+    )
 
     notes = []
+    if by_rating and any(m.place.review_count for m in ranked):
+        notes.append("Quán có điểm đánh giá cao được xếp trước.")
     if hidden_by_me:
-        notes.append(f"Đã ẩn {hidden_by_me} quán bạn đánh dấu không hợp.")
+        notes.append(f"Đã ẩn {hidden_by_me} quán bạn đã bấm không thích.")
     if closed:
         when = f"lúc {criteria.arrive_at}" if criteria.arrive_at else "lúc này"
         if criteria.leave_at:

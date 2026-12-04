@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Place } from "./api.ts";
 import { emptyCriteria } from "./criteria.ts";
-import { browseRows, criteriaLines, fold, fromMe, otherRows, queryKind, reviewNotes, searchRows, topRows, type Area } from "./explore.ts";
+import { browseRows, criteriaLines, fold, fromMe, otherRows, queryKind, reviewNotes, searchRows, topRows, fullAddress, type Area } from "./explore.ts";
 import { layoutPins } from "./pins.ts";
 import { iconKey } from "./icons.ts";
 import { keptRows, pinReason } from "./explore.ts";
@@ -100,7 +100,7 @@ test("lý do theo đánh giá chỉ tính phần trăm khi đủ người", () =
 });
 
 test("bảng xếp hạng giữ thứ tự máy chủ; quán khác đứng sau gợi ý", () => {
-  const rows = topRows([{ place: place("hot", 1, 0), score: 5, views: 3, directions: 1, saves: 0, good_reviews: 0 }], point);
+  const rows = topRows([{ place: place("hot", 1, 0), score: 5, views: 3, directions: 1, good_reviews: 0 }], point);
   assert.deepEqual([rows[0].rank, rows[0].why], [1, "3 lượt xem, 1 lượt hỏi đường"]);
   const others = otherRows(places, browseRows([places[0]], point), point);
   assert.ok(others.every((r) => r.extra && r.rank >= 1000 && r.id !== places[0].id));
@@ -123,7 +123,7 @@ test("dòng cạnh ghim chỉ nói điều dữ liệu có", () => {
   assert.equal(pinReason(row), "chưa có sao");
   assert.equal(pinReason({ ...row, rating: 4.5, reviews: 3 }), "4,5 sao · 3 lượt");
   assert.equal(pinReason({ ...row, matched: ["Yên tĩnh"], guessed: ["Yên tĩnh"] }), "hợp: Yên tĩnh (đoán)");
-  assert.equal(pinReason({ ...row, friend: { id: "u", name: "Lan", did: "been" } }), "Lan đã đi");
+  assert.equal(pinReason({ ...row, friend: { id: "u", name: "Lan" } }), "Lan đã chấm");
 });
 
 test("biểu tượng ghim chọn theo tên, không khớp thì theo loại", () => {
@@ -134,7 +134,7 @@ test("biểu tượng ghim chọn theo tên, không khớp thì theo loại", ()
   assert.equal(iconKey("fuel", "Cây xăng Bún"), "fuel");
 });
 
-test("quán vừa muốn đi vừa đã đi chỉ đứng một dòng ở Gu của bạn", () => {
+test("quán vừa thích vừa có ghi chú chỉ đứng một dòng ở Gu của bạn", () => {
   const rows = keptRows([place("a", 10, 0), place("b", 20, 0), place("a", 10, 0)], point);
   assert.deepEqual(rows.map((r) => r.id), ["a", "b"]);
 });
@@ -154,3 +154,10 @@ test("kết quả ô tìm giữ thứ tự máy chủ và nói khoảng cách t�
   assert.match(rows[1].why, /^Khớp: Chay, cách Đường Duy Tân /);
 });
 
+
+test("địa chỉ ghi tới phường và Hà Nội, không lặp", () => {
+  assert.equal(fullAddress("12 Duy Tân", "Phường Cầu Giấy"), "12 Duy Tân, Phường Cầu Giấy, Hà Nội");
+  assert.equal(fullAddress("12 Duy Tân, Hà Nội, Việt Nam", "Phường Cầu Giấy"), "12 Duy Tân, Phường Cầu Giấy, Hà Nội");
+  assert.equal(fullAddress("5 Hàng Bạc, phường Hoàn Kiếm", "Phường Hoàn Kiếm"), "5 Hàng Bạc, phường Hoàn Kiếm, Hà Nội");
+  assert.equal(fullAddress(null, null), "Chưa có số nhà, tên đường, Hà Nội");
+});

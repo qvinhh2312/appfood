@@ -21,11 +21,10 @@ export function guestDevice(): string | null {
   }
 }
 
-/** Mã gửi kèm lúc tìm và hỏi để xếp theo gu. Khách đã tắt thì không gửi; tài khoản tắt thì máy chủ
-    tự bỏ qua, vẫn gửi để lượt tìm được đếm đúng người. */
-export function tasteDevice(): string | null {
-  if (!currentAccount() && guestAbout()?.prefs?.personal === false) return null;
-  return deviceId();
+/** Gửi kèm lúc tìm và hỏi. Mã luôn đi theo để quán không thích không bị gợi ý lại; khách đã tắt
+    "Gợi ý theo gu" thì báo máy chủ đừng xếp theo gu (tài khoản tắt thì máy chủ tự biết). */
+export function taste(): { device: string | null; personal: boolean } {
+  return { device: deviceId(), personal: !!currentAccount() || guestAbout()?.prefs?.personal !== false };
 }
 
 /** randomUUID chỉ có trên HTTPS hoặc localhost; mở qua địa chỉ mạng nội bộ thì tự ghép. */
@@ -65,14 +64,15 @@ export function useDevice(): string | null {
   );
 }
 
-export type Action = "view" | "directions" | "save" | "hide" | "rated" | "been";
+/** "save" là thích, "hide" là không thích. */
+export type Action = "view" | "directions" | "save" | "hide" | "rated";
 export type Profile = {
+  /** Quán bạn thích: chính là gu của bạn. */
   saved: Place[];
-  /** Quán đã đi. */
-  been: Place[];
-  /** Có ghi chú mà chưa lưu. */
+  /** Có ghi chú mà chưa thích. */
   noted: Place[];
   notes: Record<string, string>;
+  /** Quán bạn không thích: chỉ hiện ở mục của bạn, không gợi ý lại. */
   hidden: Place[];
   likes: string[];
   known: number;

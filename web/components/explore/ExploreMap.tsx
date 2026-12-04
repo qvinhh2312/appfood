@@ -266,8 +266,10 @@ export default function ExploreMap(props: Props) {
   // Vòng bán kính chỉ vẽ khi người dùng đã chọn điểm và bán kính.
   useEffect(() => {
     const instance = map.current;
-    if (!instance?.isStyleLoaded()) return;
-    const ring = area.type === "point" && area.from !== "place" && !home && !route ? circleRing(area.at, area.radius) : null;
+    // Đã thêm lớp rồi thì đổ dữ liệu được ngay. Đợi isStyleLoaded() là mất tuyến: nó trả false mỗi
+    // khi còn ô đang tải, kể cả lúc tuyến mới vừa về sau khi đổi phương tiện.
+    if (!instance || !(instance.getSource("radius") || instance.isStyleLoaded())) return;
+    const ring =area.type === "point" && area.from !== "place" && !home && !route ? circleRing(area.at, area.radius) : null;
     const data = {
       type: "FeatureCollection" as const,
       features: ring ? [{ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: ring } }] : [],

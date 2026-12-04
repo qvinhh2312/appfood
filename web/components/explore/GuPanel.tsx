@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/lib/account";
 import type { Row } from "@/lib/explore";
-import { forget, remember, useDevice, type Profile } from "@/lib/me";
+import { forget, record, remember, useDevice, type Profile } from "@/lib/me";
 import { ListShelf } from "./Lists";
 import { Note } from "./Note";
 import { PlaceRows } from "./Places";
@@ -13,7 +13,7 @@ import { WHAT_IS_KEPT } from "./Preference";
 
 type Props = {
   profile: UseQueryResult<Profile>;
-  /** Quán muốn đi, đã đi hoặc có ghi chú. */
+  /** Quán bạn thích hoặc có ghi chú. */
   rows: Row[];
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -22,7 +22,51 @@ type Props = {
   onList: (id: string) => void;
 };
 
-/** "Gu của bạn": chỉ những quán bạn muốn đi, đã đi hoặc ghi chú. */
+/** Quán không thích chỉ nằm ở đây; bỏ đánh dấu thì lại được gợi ý. */
+function Disliked({ places }: { places: Profile["hidden"] }) {
+  const queries = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!places.length) return null;
+  const undo = async (id: string) => {
+    setError(null);
+    setBusy(id);
+    try {
+      await record(id, "hide", false);
+      await queries.invalidateQueries({ queryKey: ["me"] });
+    } catch {
+      setError("Chưa bỏ được. Bạn thử lại khi có mạng nha.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <details className="border-t border-border px-4">
+      <summary className="flex min-h-12 cursor-pointer items-center text-base font-semibold">Quán bạn không thích ({places.length})</summary>
+      <p className="text-sm text-pretty text-muted-foreground">Chỉ mình bạn thấy. Mình không gợi ý các quán này cho bạn.</p>
+      <ul>
+        {places.map((p) => (
+          <li key={p.id} className="flex items-center gap-2 border-t border-border py-2 first:border-t-0">
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-semibold break-words">{p.name}</span>
+              <span className="block truncate text-sm text-muted-foreground">{p.address ?? "Chưa có địa chỉ"}</span>
+            </span>
+            <Button variant="outline" className="h-11 shrink-0 rounded-full px-3" disabled={busy === p.id} aria-label={`Bỏ không thích ${p.name}`} onClick={() => void undo(p.id)}>
+              Bỏ
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="pb-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </details>
+  );
+}
+
+/** "Gu của bạn": những quán bạn thích (kèm ghi chú), và quán không thích để đổi ý. */
 export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList }: Props) {
   const device = useDevice();
   const account = useAccount();
@@ -46,7 +90,7 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
     return (
       <div className="space-y-3 px-4 pb-4">
         {title}
-        <p className="text-sm text-pretty">Cho mình ghi nhớ thì bạn đánh dấu quán muốn đi, đã đi và ghi chú được.</p>
+        <p className="text-sm text-pretty">Cho mình ghi nhớ thì bạn bấm thích, không thích và ghi chú được. Quán bạn thích chính là gu của bạn.</p>
         <p className="text-sm text-pretty text-muted-foreground">{WHAT_IS_KEPT}</p>
         <Button className="h-12 w-full text-base" onClick={() => remember()}>
           Cho mình ghi nhớ gu
@@ -55,8 +99,8 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
     );
 
   const notes = profile.data?.notes ?? {};
-  const has = (list: "saved" | "been", id: string) => !!profile.data?.[list]?.some((p) => p.id === id);
-  const marks = (id: string) => [has("saved", id) && "Muốn đi", has("been", id) && "Đã đi"].filter(Boolean).join(" · ") || "Có ghi chú";
+  const marks = (id: string) => (profile.data?.saved.some((p) => p.id === id) ? "Bạn thích" : "Có ghi chú");
+  const disliked = profile.data?.hidden ?? [];
   return (
     <div className="pb-3">
       <div className="px-4 pb-2">{title}</div>
@@ -72,9 +116,9 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
         <p className="px-4 pb-3 text-sm text-muted-foreground">Đang xem lại quán của bạn…</p>
       ) : !rows.length ? (
         <div className="space-y-2 px-4 pb-3">
-          <p className="text-sm text-pretty">Chưa có quán nào. Mở một quán rồi bấm &quot;Muốn đi&quot; hoặc &quot;Đã đi&quot;, sau đó ghi chú được.</p>
+          <p className="text-sm text-pretty">Chưa có quán nào. Mở một quán rồi bấm nút thích (ngón tay cái) ở đáy, sau đó ghi chú được.</p>
           <Button className="h-12 w-full text-base" onClick={onExplore}>
-            Đi tìm quán để lưu
+            Đi tìm quán
           </Button>
         </div>
       ) : (
@@ -94,7 +138,8 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
           )}
         />
       )}
-      {(rows.length > 0 || !account) && (
+      <Disliked places={disliked} />
+      {(rows.length > 0 || disliked.length > 0 || !account) && (
         <div className="space-y-2 border-t border-border px-4 pt-2">
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -103,7 +148,7 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
           )}
           {confirming ? (
             <div className="space-y-2">
-              <p className="text-sm">{account ? "Xoá hết quán muốn đi, đã đi và ghi chú trong tài khoản?" : "Xoá hết quán muốn đi, đã đi và ghi chú, rồi ngừng ghi nhớ?"}</p>
+              <p className="text-sm">{account ? "Xoá hết quán thích, không thích và ghi chú trong tài khoản?" : "Xoá hết quán thích, không thích và ghi chú, rồi ngừng ghi nhớ?"}</p>
               <div className="flex gap-2">
                 <Button variant="destructive" className="h-11 flex-1" onClick={erase}>
                   Xoá hết

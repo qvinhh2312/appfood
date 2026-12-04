@@ -9,7 +9,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.models import Mention, Place, PlaceAttribute, Review, SocialLink
+from app.models import Mention, Place, PlaceAttribute, Review, ReviewHelpful, SocialLink
 from app.schemas import Category, MentionOut, PlaceOut, SearchResult
 from app.services.mentions import RECENT, recent_sources
 from app.services.opening_hours import week_minute
@@ -67,12 +67,23 @@ def _approved(*what):
     )
 
 
+def helpful_count():
+    """Số người thấy một đánh giá hữu ích, dùng trong câu chọn từ bảng reviews."""
+    return (
+        select(func.count())
+        .select_from(ReviewHelpful)
+        .where(ReviewHelpful.review_id == Review.id)
+        .correlate(Review)
+        .scalar_subquery()
+    )
+
+
 def _cover():
-    """Ảnh đầu tiên của đánh giá đáng tin nhất, mới nhất."""
+    """Ảnh đầu của đánh giá được thấy hữu ích nhất, rồi tới đánh giá gửi tại quán, mới nhất."""
     return (
         _approved(Review.photos[1])
         .where(func.cardinality(Review.photos) > 0)
-        .order_by(Review.verified.desc(), Review.created_at.desc())
+        .order_by(helpful_count().desc(), Review.verified.desc(), Review.created_at.desc())
         .limit(1)
         .scalar_subquery()
     )
@@ -115,6 +126,7 @@ def to_out(row, distance: float | None = None) -> PlaceOut:
         lat=row.lat,
         lng=row.lng,
         address=place.address,
+        ward=place.ward,
         distance_m=None if distance is None else round(distance),
         is_open=row.is_open,
         opening_hours=(place.opening_hours or {}).get("raw"),

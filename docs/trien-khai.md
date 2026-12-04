@@ -35,7 +35,7 @@ sh deploy/import-places.sh places.dump
 curl -s https://<tên miền>/api/health/ready     # {"status":"ok"}
 ```
 
-File xuất chỉ có quán và bài đăng đã gửi, không có tài khoản, đánh giá hay trò chuyện của ai.
+Phường của địa chỉ đi theo file này nếu máy phát triển đã chạy `import_wards`. File xuất chỉ có quán và bài đăng đã gửi, không có tài khoản, đánh giá hay trò chuyện của ai.
 
 ## Sao lưu và khôi phục
 

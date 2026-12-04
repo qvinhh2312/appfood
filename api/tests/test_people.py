@@ -19,35 +19,32 @@ def account(client, people, name):
     return headers, response.json()["account"]
 
 
-def test_private_by_default_then_followed_activity_shows(client, people):
+def test_private_by_default_then_followed_reviews_show(client, people):
     place = first_cafe(client)
     hers, her = account(client, people, "Người Kín")
     mine, _ = account(client, people, "Người Xem")
     assert her["public"] is False
-    mark = {"device": her["device"], "place_id": place["id"], "kind": "been"}
-    assert client.post("/me/events", json=mark).status_code == 204
+    for kind in ("save", "hide"):  # thích và không thích là riêng tư
+        mark = {"device": her["device"], "place_id": place["id"], "kind": kind}
+        assert client.post("/me/events", json=mark).status_code == 204
 
-    # Chưa bật công khai: không ai thấy, không theo dõi được, số đếm gộp vẫn có.
+    # Chưa bật công khai: không ai thấy, không theo dõi được.
     assert client.get(f"/people/{her['id']}", headers=mine).status_code == 404
     assert client.put(f"/people/{her['id']}/follow", headers=mine).status_code == 404
-    around = client.get(f"/places/{place['id']}/people").json()
-    assert (around["been"], around["people"]) == (1, [])
 
     assert client.put("/account/public", json={"public": True}, headers=hers).json()["public"]
     assert client.put(f"/people/{her['id']}/follow", headers=mine).status_code == 204
-    shown = client.get(f"/places/{place['id']}/people", headers=mine).json()["people"]
-    assert [(p["name"], p["did"], p["followed"]) for p in shown] == [("Người Kín", "been", True)]
-    profile = client.get(f"/people/{her['id']}", headers=mine).json()
-    assert (profile["following"], profile["followers"], profile["been_count"]) == (True, 1, 1)
-    assert [a["did"] for a in client.get("/feed", headers=mine).json()] == ["been"]
-    mapped = client.get("/feed/places", headers=mine).json()
-    assert [(m["place"]["name"], m["who"]["name"]) for m in mapped] == [("Cà phê Mở", "Người Kín")]
+    shown = client.get(f"/people/{her['id']}", headers=mine)
+    profile = shown.json()
+    assert (profile["following"], profile["followers"], profile["review_count"]) == (True, 1, 0)
+    assert place["id"] not in shown.text  # công khai hồ sơ cũng không lộ quán đã thích
+    assert client.get("/feed", headers=mine).json() == []
+    assert client.get("/feed/places", headers=mine).json() == []
     found = client.get("/people", headers=mine).json()
     assert any(p["id"] == her["id"] and p["following"] for p in found)
+    assert client.get(f"/places/{place['id']}/people").status_code == 404
 
-    # Tắt công khai là biến mất khỏi bảng tin của người đang theo dõi.
     client.put("/account/public", json={"public": False}, headers=hers)
-    assert client.get("/feed", headers=mine).json() == []
     assert client.delete(f"/people/{her['id']}/follow", headers=mine).status_code == 204
 
 

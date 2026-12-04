@@ -37,26 +37,18 @@ def share(client, headers, list_id, on=True):
 
 
 @needs_db
-def test_defaults_come_first_and_names_stay_unique(site, people):  # noqa: F811
+def test_names_stay_unique_and_lists_keep_creation_order(site, people):  # noqa: F811
     assert site.get("/me/lists").status_code == 401
     mine = signed(people())
-    first = lists(site, mine)
-    assert [(one["kind"], one["name"], one["share"]) for one in first] == [
-        ("want", "Muốn đi", None),
-        ("been", "Đã đi", None),
-    ]
+    assert lists(site, mine) == []  # không còn danh sách mặc định
     made = make(site, mine, "  Cuối tuần ")
-    assert made["name"] == "Cuối tuần"
-    assert [one["id"] for one in lists(site, mine)] == [first[0]["id"], first[1]["id"], made["id"]]
-
-    for taken in ("cuối TUẦN", "muốn đi"):
-        assert site.post("/me/lists", json={"name": taken}, headers=mine).status_code == 409
+    assert made["name"] == "Cuối tuần" and made["share"] is None
+    other = make(site, mine, "Đi làm")
+    assert [one["id"] for one in lists(site, mine)] == [made["id"], other["id"]]
+    assert site.post("/me/lists", json={"name": "cuối TUẦN"}, headers=mine).status_code == 409
     assert site.post("/me/lists", json={"name": "   "}, headers=mine).status_code == 422
     one = f"/me/lists/{made['id']}"
     assert site.put(one, json={"name": "Cuối tuần"}, headers=mine).status_code == 200
-    default = f"/me/lists/{first[0]['id']}"
-    assert site.put(default, json={"name": "Khác"}, headers=mine).status_code == 422
-    assert site.delete(default, headers=mine).status_code == 422
 
 
 @needs_db
@@ -71,7 +63,7 @@ def test_items_belong_to_their_owner_only(site, people):  # noqa: F811
     detail = site.get(one, headers=mine).json()
     assert detail["count"] == 1 and [p["id"] for p in detail["places"]] == [place["id"]]
     asked = lists(site, mine, place_id=place["id"])
-    assert [entry["has"] for entry in asked] == [False, False, True]
+    assert [entry["has"] for entry in asked] == [True]
 
     for method, url, body in (
         ("GET", one, None),
@@ -96,25 +88,25 @@ def test_shared_link_reads_without_login_and_dies_when_turned_off(site, people):
     account = people()
     mine = signed(account)
     device = account.json()["account"]["device"]
-    site.post("/me/events", json={"device": device, "place_id": place["id"], "kind": "save"})
     note = {"device": device, "place_id": place["id"], "note": "Chỉ mình thấy"}
     assert site.post("/me/note", json=note).status_code == 204
-    want = lists(site, mine)[0]
-    assert want["count"] == 1
+    made = make(site, mine, "Quán ruột")
+    item = {"place_id": place["id"]}
+    assert site.post(f"/me/lists/{made['id']}/items", json=item, headers=mine).status_code == 204
 
-    token = share(site, mine, want["id"])
-    assert share(site, mine, want["id"]) == token  # bật lại không đổi link
+    token = share(site, mine, made["id"])
+    assert share(site, mine, made["id"]) == token  # bật lại không đổi link
     seen = site.get(f"/lists/{token}")
     assert seen.status_code == 200 and "Chỉ mình thấy" not in seen.text
     body = seen.json()
-    assert body["name"] == "Muốn đi" and body["owner"] == "Thử" and body["mine"] is False
+    assert body["name"] == "Quán ruột" and body["owner"] == "Thử" and body["mine"] is False
     assert body["person_id"] is None  # hồ sơ kín thì không dẫn tới trang cá nhân
     assert [p["id"] for p in body["places"]] == [place["id"]]
     assert site.get(f"/lists/{token}", headers=mine).json()["mine"] is True
 
-    assert share(site, mine, want["id"], on=False) is None
+    assert share(site, mine, made["id"], on=False) is None
     assert site.get(f"/lists/{token}").status_code == 404
-    assert share(site, mine, want["id"]) != token  # link cũ không sống lại
+    assert share(site, mine, made["id"]) != token  # link cũ không sống lại
 
 
 @needs_db
@@ -136,7 +128,7 @@ def test_shared_list_can_be_reported_and_blocked_people_cannot_open_it(site, peo
 
     assert resolve(site, "person", owner_id, action="make_private").status_code == 204
     assert site.get(f"/lists/{token}").status_code == 404
-    assert lists(site, owner)[2]["share"] is None
+    assert lists(site, owner)[0]["share"] is None
     assert site.get("/admin/actions", headers=AUTH).json()[0]["detail"]["did"] == "make_private"
 
 

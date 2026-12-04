@@ -11,7 +11,7 @@ from geoalchemy2 import Geography
 from sqlalchemy import cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Interaction, Place, PlaceCount, Review
+from app.models import Place, PlaceCount, Review
 from app.routers.places import columns, to_out
 from app.schemas import Area, BestEntry, TopEntry
 from app.services.opening_hours import VN_TZ, week_minute
@@ -22,7 +22,7 @@ Period = Literal["week", "month", "all"]
 PERIODS: dict[str, int | None] = {"week": 7, "month": 30, "all": None}
 SIZE = 20
 # Một lượt xem 1 điểm; hỏi đường, lưu, đánh giá từ 4 sao là quan tâm thật hơn.
-WEIGHTS = {"views": 1, "directions": 2, "saves": 3, "good_reviews": 4}
+WEIGHTS = {"views": 1, "directions": 2, "good_reviews": 4}  # lượt thích là riêng tư, không đếm
 # Dữ liệu không tách nhà hàng với quán ăn, nên chia theo tên quán.
 RESTAURANT_NAME = or_(
     func.unaccent(Place.name).ilike("%nha hang%"), Place.name.ilike("%restaurant%")
@@ -72,13 +72,6 @@ async def ranking(
         .group_by(PlaceCount.place_id)
         .subquery()
     )
-    # Đếm theo mạng: một người tạo nhiều mã máy vẫn chỉ là một lượt lưu.
-    saves = (
-        select(Interaction.place_id, func.count(Interaction.net_hash.distinct()).label("saves"))
-        .where(Interaction.kind == "save", Interaction.updated_at >= since)
-        .group_by(Interaction.place_id)
-        .subquery()
-    )
     good = (
         select(Review.place_id, func.count().label("good_reviews"))
         .where(Review.status == "approved", Review.rating >= GOOD, Review.created_at >= since)
@@ -88,7 +81,6 @@ async def ranking(
     parts = {
         "views": func.coalesce(counts.c.views, 0),
         "directions": func.coalesce(counts.c.directions, 0),
-        "saves": func.coalesce(saves.c.saves, 0),
         "good_reviews": func.coalesce(good.c.good_reviews, 0),
     }
     score = sum(WEIGHTS[name] * value for name, value in parts.items())
@@ -102,7 +94,6 @@ async def ranking(
             *(value.label(name) for name, value in parts.items()),
         )
         .outerjoin(counts, counts.c.place_id == Place.id)
-        .outerjoin(saves, saves.c.place_id == Place.id)
         .outerjoin(good, good.c.place_id == Place.id)
         .where(*where)
         .order_by(score.desc(), parts["good_reviews"].desc(), Place.name)

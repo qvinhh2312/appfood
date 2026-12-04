@@ -2,10 +2,8 @@
 import { call } from "./account.ts";
 import type { Place } from "./api.ts";
 
-export type ListKind = "want" | "been" | "custom";
 export type PlaceList = {
   id: string;
-  kind: ListKind;
   name: string;
   count: number;
   /** Mã trong link; null là đang riêng tư. */

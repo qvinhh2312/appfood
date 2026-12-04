@@ -1,7 +1,7 @@
 /** Người tìm chạm gì trong kết quả, để đo ô tìm có giúp được không (không cần biết họ là ai). */
 import { API } from "./api.ts";
 
-export type Touch = "open" | "directions" | "save" | "been" | "share" | "dismiss";
+export type Touch = "open" | "directions" | "save" | "share" | "dismiss";
 export type Shown = { id?: string | null; places: string[] };
 
 /** Quán nào do lượt tìm nào đưa ra; quán nằm trong nhiều lượt thì tính cho lượt đầu. */

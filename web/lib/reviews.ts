@@ -27,6 +27,9 @@ export type Review = {
   updated_at?: string | null;
   /** Do chính bạn viết. */
   mine?: boolean;
+  /** Số người thấy hữu ích, và bạn có trong đó không. */
+  helpful?: number;
+  helped?: boolean;
 };
 
 export type MyReview = Review & { status: "pending" | "approved" | "rejected" };
@@ -38,6 +41,8 @@ export type PlaceProfile = {
   reviews: number;
   criteria: { code: string; group: string; label: string; good: number; bad: number; share: number }[];
   paid: { key: string; label: string; count: number }[];
+  /** Số đánh giá ở 1 tới 5 sao. */
+  stars?: number[];
 };
 
 export type ReviewInput = {
@@ -52,6 +57,23 @@ export type ReviewInput = {
   /** Khi sửa: ảnh cũ muốn bỏ. */
   drop?: string[];
 };
+
+export async function setHelpful(reviewId: string, on: boolean): Promise<void> {
+  const response = await fetch(`${API}/reviews/${reviewId}/helpful`, { method: on ? "PUT" : "DELETE", headers: authHeaders() });
+  if (response.status === 401) signedOutHere();
+  if (!response.ok) throw await failure(response, "Chưa ghi được, bạn thử lại nha.");
+}
+
+export type ReviewOrder = "helpful" | "newest" | "high" | "low";
+
+/** Máy chủ đã trả bài hữu ích và cụ thể trước; ba cách còn lại xếp lại trên máy. */
+export function ordered(reviews: Review[], order: ReviewOrder): Review[] {
+  if (order === "helpful") return reviews;
+  const newest = (a: Review, b: Review) => b.created_at.localeCompare(a.created_at);
+  const sorted = [...reviews].sort(newest);
+  if (order === "newest") return sorted;
+  return sorted.sort((a, b) => (order === "high" ? b.rating - a.rating : a.rating - b.rating));
+}
 
 export async function getCriteria(category: string): Promise<CriteriaSet> {
   const response = await fetch(`${API}/review-criteria?category=${category}`);

@@ -1,6 +1,6 @@
 import { authHeaders, currentAccount, guestAbout, signedOutHere } from "./account";
 import { API, type Place } from "./api";
-import { tasteDevice } from "./me";
+import { taste } from "./me";
 import type { Criteria } from "./criteria";
 import type { ServiceKind } from "./intent";
 import type { Area } from "./geo";
@@ -86,13 +86,23 @@ export async function getChatStatus(): Promise<{ enabled: boolean; via?: string 
 }
 
 export async function searchCriteria(area: Area, criteria: Criteria): Promise<RankedResult> {
-  const response = await postJson("/search/criteria", { area: toArea(area), criteria, device: tasteDevice() });
+  const response = await postJson("/search/criteria", { area: toArea(area), criteria, ...taste() });
   if (!response.ok) throw await failure(response);
   return response.json();
 }
 
 export async function streamChat(
-  body: { message: string; area: Area; conversationId: string | null; criteria: Criteria | null; pinned: string | null },
+  body: {
+    message: string;
+    area: Area;
+    conversationId: string | null;
+    criteria: Criteria | null;
+    pinned: string | null;
+    /** Tin này trả lời các câu vừa hỏi. */
+    answering?: boolean;
+    /** Mới trả lời một phần: tìm luôn, xếp theo điểm đánh giá. */
+    partial?: boolean;
+  },
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
@@ -104,7 +114,9 @@ export async function streamChat(
       conversation_id: body.conversationId,
       criteria: body.criteria,
       pinned: body.pinned,
-      device: tasteDevice(),
+      ...taste(),
+      answering: body.answering ?? false,
+      partial: body.partial ?? false,
       about: aboutGuest(),
     },
     signal,

@@ -107,8 +107,6 @@ def test_blocking_cuts_both_directions(site, people):  # noqa: F811
     assert site.get(url).json()[0]["author_id"] == bob_id
     for headers, other in ((ann, bob_id), (bob, ann_id)):
         assert other not in [p["id"] for p in site.get("/people", headers=headers).json()]
-        around = site.get(f"/places/{place['id']}/people", headers=headers).json()["people"]
-        assert other not in [p["id"] for p in around]
 
     assert site.delete(f"/people/{bob_id}/block", headers=ann).status_code == 204
     profile = site.get(f"/people/{bob_id}", headers=ann).json()

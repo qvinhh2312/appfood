@@ -70,12 +70,12 @@ function Picker({ placeId, onClose }: { placeId: string; onClose: () => void }) 
       setSending(null);
     }
   };
-  const own = lists.data?.filter((l) => l.kind === "custom") ?? [];
+  const own = lists.data ?? [];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-3 overflow-y-auto rounded-3xl sm:max-w-sm">
         <DialogTitle className="font-heading text-xl leading-snug font-bold">Thêm vào danh sách</DialogTitle>
-        <DialogDescription>&quot;Muốn đi&quot; và &quot;Đã đi&quot; dùng hai nút bên cạnh. Danh sách để riêng tư tới khi bạn tạo link chia sẻ.</DialogDescription>
+        <DialogDescription>Gom quán theo ý bạn. Danh sách để riêng tư tới khi bạn tạo link chia sẻ.</DialogDescription>
         {lists.isPending && <p className="text-sm text-muted-foreground">Đang tải danh sách…</p>}
         {lists.isError && (
           <p role="alert" className="text-sm">
@@ -130,18 +130,15 @@ function Picker({ placeId, onClose }: { placeId: string; onClose: () => void }) 
   );
 }
 
-/** Nút tròn thứ ba dưới tên quán. Danh sách cần tài khoản. */
+/** Việc phụ trên trang quán. Danh sách cần tài khoản. */
 export function ListButton({ id }: { id: string }) {
   const account = useAccount();
   const [open, setOpen] = useState(false);
   const [signIn, setSignIn] = useState<Section | null>(null);
   return (
     <>
-      <button type="button" aria-haspopup="dialog" onClick={() => (account ? setOpen(true) : setSignIn("login"))} className="group flex min-w-16 flex-col items-center gap-1 rounded-2xl">
-        <span className="flex size-14 items-center justify-center rounded-full border-2 border-input bg-card group-hover:bg-muted">
-          <ListPlus aria-hidden className="size-6" />
-        </span>
-        <span className="text-sm font-semibold">Danh sách</span>
+      <button type="button" aria-haspopup="dialog" onClick={() => (account ? setOpen(true) : setSignIn("login"))} className="flex h-11 items-center gap-2 text-sm font-semibold text-link">
+        <ListPlus aria-hidden className="size-4" /> Thêm vào danh sách
       </button>
       {open && account && <Picker placeId={id} onClose={() => setOpen(false)} />}
       {signIn && <AccountDialog section={account ? null : signIn} onSection={setSignIn} onPlace={() => {}} />}

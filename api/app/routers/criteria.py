@@ -5,11 +5,11 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
-from app.models import Place
+from app.models import Place, Review
 from app.routers.places import columns, to_out
 from app.schemas import (
     CompareItem,
@@ -63,7 +63,16 @@ async def place_profile(place_id: uuid.UUID, session: AsyncSession = Depends(get
     place = await session.get(Place, place_id)
     if place is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")
-    return PlaceProfile.model_validate(await taxonomy.profile(session, place.id, place.category))
+    stars = [0] * 5
+    bucket = func.ceil(Review.rating)
+    for star, count in await session.execute(
+        select(bucket, func.count())
+        .where(Review.place_id == place.id, Review.status == "approved")
+        .group_by(bucket)
+    ):
+        stars[int(star) - 1] = count
+    found = await taxonomy.profile(session, place.id, place.category)
+    return PlaceProfile.model_validate({**found, "stars": stars})
 
 
 @router.post("/compare", response_model=CompareResult)

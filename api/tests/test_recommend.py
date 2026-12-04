@@ -107,7 +107,11 @@ def test_saved_places_shape_suggestions_and_can_be_forgotten(devices):
     body = {"area": ask["area"], "criteria": criteria, "device": me}
     searched = client.post("/search/criteria", json=body).json()
     assert "Quán Không Rõ" not in [m["place"]["name"] for m in searched["matches"]]
-    assert any("không hợp" in note for note in searched["notes"])
+    assert any("không thích" in note for note in searched["notes"])
+    # Tắt gợi ý theo gu thì vẫn không đưa quán đã bấm không thích, và không nói "giống quán thích".
+    plain = client.post("/search/criteria", json={**body, "personal": False}).json()
+    names = [m["place"]["name"] for m in plain["matches"]]
+    assert "Quán Không Rõ" not in names and not any(m["because"] for m in plain["matches"])
 
     assert client.post("/me/forget", json={"device": me}).status_code == 204
     assert client.post("/me/profile", json={"device": me}).json()["known"] == 0

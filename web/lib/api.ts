@@ -26,6 +26,8 @@ export type Place = {
   lat: number;
   lng: number;
   address: string | null;
+  /** Phường, xã theo ranh giới OpenStreetMap; chưa gán thì trống. */
+  ward?: string | null;
   distance_m: number | null;
   is_open: boolean | null;
   opening_hours: string | null;
@@ -109,7 +111,7 @@ export type TextSearchResult = SearchResult & {
 export async function searchText(
   area: Area,
   q: string,
-  filters: { categories?: Category[]; openNow?: boolean; device?: string | null; replaces?: string },
+  filters: { categories?: Category[]; openNow?: boolean; device?: string | null; personal?: boolean; replaces?: string },
   signal?: AbortSignal,
 ): Promise<TextSearchResult> {
   const response = await fetch(`${API}/search`, {
@@ -122,6 +124,7 @@ export async function searchText(
       open_now: filters.openNow ?? false,
       limit: 200,
       device: filters.device ?? null,
+      personal: filters.personal ?? true,
       replaces: filters.replaces,
     }),
     signal,

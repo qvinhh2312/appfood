@@ -278,11 +278,11 @@ async def queue(limit: int = Query(50, ge=1, le=100), session: AsyncSession = De
         else:
             person = await session.get(User, row.target)
             names = await session.scalars(
-                select(func.coalesce(PlaceList.name, PlaceList.kind)).where(
+                select(PlaceList.name).where(
                     PlaceList.user_id == person.id, PlaceList.share_token.is_not(None)
                 )
             )
-            shared = ", ".join({"want": "Muốn đi", "been": "Đã đi"}.get(n, n) for n in names)
+            shared = ", ".join(names)
             lines = [person.note, f"Danh sách đang chia sẻ: {shared}" if shared else None]
             item.title, item.detail = person.name, "\n".join(filter(None, lines)) or None
             item.state = "public" if person.public else "private"

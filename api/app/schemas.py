@@ -45,6 +45,7 @@ class PlaceOut(BaseModel):
     lat: float
     lng: float
     address: str | None
+    ward: str | None = None  # phường theo OpenStreetMap
     distance_m: int | None = None
     is_open: bool | None  # None = chưa rõ giờ mở cửa
     opening_hours: str | None
@@ -269,6 +270,7 @@ class SearchRequest(BaseModel):
     area: Area
     criteria: Criteria
     device: uuid.UUID | None = None  # có khi người dùng cho ghi nhớ gu
+    personal: bool = True  # false: không xếp theo gu, chỉ bỏ quán đã bấm không thích
 
 
 class TextSearchRequest(BaseModel):
@@ -278,6 +280,7 @@ class TextSearchRequest(BaseModel):
     open_now: bool = False
     limit: int = Field(100, ge=1, le=200)
     device: uuid.UUID | None = None
+    personal: bool = True
     # Lượt gõ dở ngay trước: bỏ khỏi số đo nếu người dùng chưa chạm gì vào nó.
     replaces: uuid.UUID | None = None
 
@@ -288,7 +291,6 @@ class Center(BaseModel):
     lng: float
 
 
-ListKind = Literal["want", "been", "custom"]
 ListName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
@@ -307,7 +309,6 @@ class ListEntry(BaseModel):
 
 class ListOut(BaseModel):
     id: uuid.UUID
-    kind: ListKind
     name: str
     count: int
     share: str | None  # mã trong link; trống là đang riêng tư
@@ -330,7 +331,7 @@ class SharedList(BaseModel):
 
 class SearchHit(BaseModel):
     place_id: uuid.UUID
-    kind: Literal["open", "directions", "save", "been", "share", "dismiss"]
+    kind: Literal["open", "directions", "save", "share", "dismiss"]
 
 
 class Metric(BaseModel):
@@ -384,7 +385,7 @@ class ForgetRequest(DeviceRequest):
 
 class EventRequest(DeviceRequest):
     place_id: uuid.UUID
-    kind: Literal["view", "directions", "save", "hide", "rated", "been"]
+    kind: Literal["view", "directions", "save", "hide", "rated"]  # save: thích
     on: bool = True  # false: gỡ ghi nhớ này
     value: int | None = Field(None, ge=1, le=5)  # số sao, chỉ cho "rated"
 
@@ -402,7 +403,6 @@ class NoteRequest(DeviceRequest):
 
 class ProfileOut(BaseModel):
     saved: list[PlaceOut]
-    been: list[PlaceOut] = []  # quán đã đi
     noted: list[PlaceOut] = []  # có ghi chú mà chưa lưu
     notes: dict[uuid.UUID, str] = {}
     hidden: list[PlaceOut]
@@ -571,6 +571,10 @@ class ChatRequest(BaseModel):
     # Tên chỗ người dùng vừa tự ghim vị trí và chọn bán kính quanh đó.
     pinned: Annotated[str, StringConstraints(max_length=200)] | None = None
     device: uuid.UUID | None = None
+    personal: bool = True
+    # Tin này là câu trả lời cho các câu vừa hỏi; partial: mới trả lời một phần.
+    answering: bool = False
+    partial: bool = False
     about: About | None = None  # khách tự kể; người đã đăng nhập thì lấy từ hồ sơ
 
 
@@ -653,6 +657,8 @@ class ReviewOut(BaseModel):
     team: bool = False  # của đội khảo sát
     updated_at: datetime | None = None
     mine: bool = False  # do chính người đang xem viết
+    helpful: int = 0  # số người thấy hữu ích
+    helped: bool = False  # người đang xem đã bấm hữu ích
 
 
 class MyReview(ReviewOut):
@@ -754,7 +760,6 @@ class TopEntry(BaseModel):
     score: int
     views: int
     directions: int
-    saves: int
     good_reviews: int
 
 
@@ -785,25 +790,6 @@ class PersonRef(BaseModel):
     name: str
 
 
-Did = Literal["review", "been", "save"]
-
-
-class Visitor(PersonRef):
-    did: Did
-    rating: float | None
-    followed: bool
-
-
-class PlacePeople(BaseModel):
-    want: int
-    been: int
-    reviews: int
-    average: float | None
-    good: int  # từ 4 sao
-    poor: int  # từ 2,5 sao trở xuống
-    people: list[Visitor]
-
-
 class TasteMatch(BaseModel):
     percent: int  # 0 tới 100, xem services/taste.py
     shared: int  # số quán cả hai cùng đánh giá
@@ -811,15 +797,13 @@ class TasteMatch(BaseModel):
 
 class PersonCard(PersonRef):
     reviews: int
-    been: int
-    shared: int  # số quán cả hai cùng đụng tới
+    shared: int  # số quán cả hai cùng đánh giá
     following: bool
     taste: TasteMatch | None = None  # chỉ khi đủ số quán cùng đánh giá
 
 
 class Activity(BaseModel):
     person: PersonRef
-    did: Did
     place_id: uuid.UUID
     place_name: str
     category: Category
@@ -835,13 +819,9 @@ class PersonProfile(PersonRef):
     following: bool
     followers: int
     follows: int
-    want_count: int
-    been_count: int
     review_count: int
     histogram: list[int]  # số đánh giá ở 0,5 tới 5 sao
     favourites: list[PlaceOut]
-    want: list[PlaceOut]
-    been: list[PlaceOut]
     reviews: list[Activity]
     taste: TasteMatch | None = None  # giữa người đang xem và hồ sơ này
 
@@ -849,7 +829,6 @@ class PersonProfile(PersonRef):
 class FollowedPlace(BaseModel):
     place: PlaceOut
     who: PersonRef
-    did: Did
 
 
 class Choice(BaseModel):
@@ -889,6 +868,7 @@ class PaidBand(BaseModel):
 
 class PlaceProfile(BaseModel):
     reviews: int
+    stars: list[int] = []  # số đánh giá đã duyệt theo 1 tới 5 sao (nửa sao tính lên)
     criteria: list[CriterionShare]
     paid: list[PaidBand]
 

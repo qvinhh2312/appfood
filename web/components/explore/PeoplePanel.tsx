@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { setPublic, useAccount } from "@/lib/account";
 import type { Place } from "@/lib/api";
 import { icon3d, iconKey } from "@/lib/icons";
-import { discover, DID, feed, follow, personProfile, type Activity, type PersonProfile } from "@/lib/people";
+import { discover, feed, follow, personProfile, type Activity, type PersonProfile } from "@/lib/people";
 import { block, blockedPeople } from "@/lib/reports";
 import { photoUrl } from "@/lib/reviews";
 import { Avatar } from "./Avatar";
@@ -28,7 +28,7 @@ const when = (at: string) => new Date(at).toLocaleDateString("vi-VN");
 const TITLE = "font-heading text-lg font-semibold";
 
 /** Ai được xem gì khi bật công khai. Mặc định tắt. */
-const SHOWN_TO_OTHERS = "Bật thì ai cũng xem được tên, quán muốn đi, đã đi, đánh giá đã duyệt của bạn và theo dõi bạn. Ghi chú, quán không hợp và lịch sử hỏi trợ lý không bao giờ hiện.";
+const SHOWN_TO_OTHERS = "Bật thì ai cũng xem được tên, đánh giá đã duyệt của bạn và theo dõi bạn. Quán thích, không thích, ghi chú và lịch sử hỏi trợ lý không bao giờ hiện.";
 
 function useActions() {
   const queries = useQueryClient();
@@ -153,7 +153,7 @@ function Entry({ item, onView, onPlace }: { item: Activity; onView?: (id: string
         <button type="button" onClick={() => onView(item.person.id)} className="flex min-h-11 items-center gap-2.5 rounded-xl text-base">
           <Avatar name={item.person.name} className="size-9 text-base" />
           <span className="text-left">
-            <span className="font-semibold">{item.person.name}</span> {DID[item.did]}
+            <span className="font-semibold">{item.person.name}</span> đã chấm
           </span>
         </button>
       )}
@@ -162,7 +162,7 @@ function Entry({ item, onView, onPlace }: { item: Activity; onView?: (id: string
         <span className="min-w-0 flex-1">
           <span className="font-heading block truncate text-lg font-semibold">{item.place_name}</span>
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
-            {item.rating !== null ? <Stars value={item.rating} /> : !onView && DID[item.did]} {when(item.at)}
+            {item.rating !== null && <Stars value={item.rating} />} {when(item.at)}
           </span>
         </span>
       </button>
@@ -178,13 +178,10 @@ function Entry({ item, onView, onPlace }: { item: Activity; onView?: (id: string
   );
 }
 
-function Shelf({ title, places, total, empty, onPlace }: { title: string; places: Place[]; total?: number; empty: string; onPlace: (id: string) => void }) {
+function Shelf({ title, places, empty, onPlace }: { title: string; places: Place[]; empty: string; onPlace: (id: string) => void }) {
   return (
     <section>
-      <h3 className={TITLE}>
-        {title}
-        {total !== undefined && <span className="text-muted-foreground"> · {total}</span>}
-      </h3>
+      <h3 className={TITLE}>{title}</h3>
       {places.length ? (
         <ul className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1" data-vaul-no-drag>
           {places.map((p) => (
@@ -269,18 +266,9 @@ function ProfileView({ profile, onView, onPlace, onSignIn }: Omit<Props, "viewin
           {error}
         </p>
       )}
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        {[
-          ["Đã đi", p.been_count],
-          ["Muốn đi", p.want_count],
-          ["Đánh giá", p.review_count],
-        ].map(([label, n]) => (
-          <div key={label} className="flex flex-col-reverse rounded-2xl bg-muted py-2">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="font-heading text-2xl leading-[1.35] font-bold">{n}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="rounded-2xl bg-muted p-3 text-center text-base">
+        <span className="font-heading text-2xl leading-[1.35] font-bold">{p.review_count}</span> đánh giá đã đăng
+      </p>
       <Shelf title="Ruột nhất" places={p.favourites} empty="Chưa có quán nào được chấm từ 4 sao." onPlace={onPlace} />
       <section className="space-y-1">
         <h3 className={TITLE}>Cách chấm sao</h3>
@@ -298,8 +286,6 @@ function ProfileView({ profile, onView, onPlace, onSignIn }: Omit<Props, "viewin
           <p className="text-sm text-muted-foreground">Chưa có đánh giá nào được duyệt.</p>
         )}
       </section>
-      <Shelf title="Muốn đi" places={p.want} total={p.want_count} empty="Chưa có quán nào." onPlace={onPlace} />
-      <Shelf title="Đã đi" places={p.been} total={p.been_count} empty="Chưa có quán nào." onPlace={onPlace} />
       {!p.me && <Safety person={p} onBlocked={() => onView(null)} onSignIn={onSignIn} />}
     </div>
   );
@@ -350,11 +336,11 @@ export function PeoplePanel(props: Props) {
           ) : news.data.length ? (
             <ul>
               {news.data.map((item) => (
-                <Entry key={`${item.person.id}-${item.did}-${item.place_id}`} item={item} onView={onView} onPlace={onPlace} />
+                <Entry key={`${item.person.id}-${item.at}-${item.place_id}`} item={item} onView={onView} onPlace={onPlace} />
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-pretty text-muted-foreground">Chưa có gì. Theo dõi vài người ở dưới thì quán họ đi sẽ hiện ở đây và trên bản đồ.</p>
+            <p className="text-sm text-pretty text-muted-foreground">Chưa có gì. Theo dõi vài người ở dưới thì quán họ chấm sẽ hiện ở đây và trên bản đồ.</p>
           )}
         </section>
       )}
@@ -377,7 +363,7 @@ export function PeoplePanel(props: Props) {
                         ? `Hợp gu ${person.taste.percent}% · ${person.taste.shared} quán cùng chấm`
                         : person.shared
                           ? `${person.shared} quán trùng với bạn`
-                          : `${person.reviews} đánh giá · đã đi ${person.been}`}
+                          : `${person.reviews} đánh giá`}
                     </span>
                   </span>
                 </button>

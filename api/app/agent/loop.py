@@ -23,9 +23,9 @@ PRICE = {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125
 
 # Sự kiện chuyển việc cho giao diện -> câu nói kèm.
 HANDOFFS = {
-    "pin": "Bạn ghim giúp mình chỗ muốn đến quanh {label} trên bản đồ rồi chọn bán kính nhé.",
-    "service": "Mình tìm giúp bạn ngay bên dưới nhé.",
-    "branches": 'Mình tìm các chỗ tên "{name}" ngay bên dưới, bạn chọn chỗ muốn tới nhé.',
+    "pin": "Ok luôn! Bạn ghim đúng chỗ muốn đến quanh {label} rồi chọn bán kính nha.",
+    "service": "Để mình tìm liền, bạn xem ngay bên dưới nha.",
+    "branches": 'Mấy chỗ tên "{name}" mình để ngay bên dưới, bạn muốn tới chỗ nào thì chạm nha.',
 }
 
 
@@ -68,12 +68,20 @@ async def run_turn(
     refs: Refs,
     pinned: str | None = None,
     taste: Taste | None = None,
+    answering: bool = False,
+    partial: bool = False,
 ) -> AsyncIterator[dict]:
     wrote_text = False
     for round_number in range(MAX_TOOL_ROUNDS + 1):
         extra = {}
         if round_number == MAX_TOOL_ROUNDS:  # hết lượt: buộc trả lời bằng chữ
             extra["tool_choice"] = {"type": "none"}
+        elif round_number == 0 and (answering or partial):
+            # Người dùng vừa trả lời câu hỏi: lượt này phải làm ra thứ gì đó trên màn hình, không
+            # được chỉ nói "trả lời tiếp nhé". Mới trả lời một phần thì tìm luôn.
+            extra["tool_choice"] = (
+                {"type": "tool", "name": "search_places"} if partial else {"type": "any"}
+            )
         stream_refs = RefStream(refs)
         separate = wrote_text
         try:
@@ -96,15 +104,17 @@ async def run_turn(
                         separate, wrote_text = False, True
                 response = await stream.get_final_message()
         except ValueError as error:  # đầu vào tool không phải JSON
-            raise AgentError("Trợ lý trả lời lỗi, bạn thử lại nhé.") from error
+            raise AgentError(
+                "Ui, mình trả lời bị lỗi mất rồi. Bạn nhắn lại giúp mình nha."
+            ) from error
 
         turn.usage.add(response.usage)
         if rest := stream_refs.flush():
             yield {"type": "text", "text": rest}
         if response.stop_reason == "refusal":
-            raise AgentError("Trợ lý không trả lời được yêu cầu này.")
+            raise AgentError("Cái này mình chưa giúp được, bạn hỏi chuyện đi ăn đi chơi nha.")
         if response.stop_reason == "max_tokens":
-            raise AgentError("Câu trả lời quá dài, bạn thử hỏi gọn hơn.")
+            raise AgentError("Mình nói dài quá rồi, bạn hỏi gọn hơn chút nha.")
 
         # Giữ nguyên mọi block (kể cả thinking) để lượt sau gửi lại đúng như cũ.
         content = [b.model_dump(mode="json", exclude_none=True) for b in response.content]
@@ -121,7 +131,14 @@ async def run_turn(
                 continue
             try:
                 output, ui_event = await run_tool(
-                    call.name, call.input, session, area, refs, pinned=pinned, taste=taste
+                    call.name,
+                    call.input,
+                    session,
+                    area,
+                    refs,
+                    pinned=pinned,
+                    taste=taste,
+                    by_rating=partial,
                 )
             except ToolError as error:
                 results.append(_result(call.id, str(error), is_error=True))
@@ -139,7 +156,7 @@ async def run_turn(
             )
             yield {"type": "text", "text": ("\n\n" if wrote_text else "") + invite}
             return
-    raise AgentError("Trợ lý cần quá nhiều bước, bạn thử hỏi cụ thể hơn.")
+    raise AgentError("Mình loay hoay hơi lâu, bạn nói cụ thể hơn chút nha.")
 
 
 def _result(tool_use_id: str, content: str, is_error: bool = False) -> dict:

@@ -100,6 +100,13 @@ def _user_message(request: ChatRequest, user: User | None = None) -> dict:
         )
     if request.criteria:
         context.append(f"Bảng tick hiện tại: {request.criteria.model_dump_json()}")
+    if request.partial:
+        context.append(
+            "Tin này trả lời các câu bạn vừa hỏi, mới một phần: tìm ngay với điều đã có, "
+            "xếp theo điểm đánh giá."
+        )
+    elif request.answering:
+        context.append("Tin này trả lời các câu bạn vừa hỏi.")
     return {
         "role": "user",
         "content": [
@@ -224,9 +231,18 @@ async def chat(
                 turn = Turn(messages=[_user_message(body, user)])
                 shown: list[dict] = []
                 yield _sse({"type": "conversation", "id": str(conversation.id)})
-                taste = await recommend.load(session, body.device)
+                taste = await recommend.load(session, body.device, body.personal)
                 async for event in run_turn(
-                    client, session, history, turn, body.area, refs, body.pinned, taste
+                    client,
+                    session,
+                    history,
+                    turn,
+                    body.area,
+                    refs,
+                    body.pinned,
+                    taste,
+                    answering=body.answering,
+                    partial=body.partial,
                 ):
                     if event["type"] == "places":
                         result = RankedResult.model_validate(event["result"])
@@ -249,15 +265,24 @@ async def chat(
         except AgentError as error:
             yield _sse({"type": "error", "message": str(error)})
         except anthropic.RateLimitError:
-            yield _sse({"type": "error", "message": "Trợ lý đang quá tải, thử lại sau ít phút."})
+            yield _sse(
+                {
+                    "type": "error",
+                    "message": "Mình đang bị hỏi dồn quá, đợi vài phút rồi nhắn lại nha.",
+                }
+            )
         except anthropic.APIStatusError as error:
             log.error("Claude API %s: %s", error.status_code, error.message)
-            yield _sse({"type": "error", "message": "Trợ lý gặp lỗi, bạn thử lại sau."})
+            yield _sse(
+                {"type": "error", "message": "Mình đang trục trặc chút, bạn thử lại sau nha."}
+            )
         except anthropic.APIConnectionError:
-            yield _sse({"type": "error", "message": "Không kết nối được trợ lý."})
+            yield _sse({"type": "error", "message": "Mình chưa kết nối được, bạn thử lại nha."})
         except Exception:
             log.exception("Lỗi chat")
-            yield _sse({"type": "error", "message": "Có lỗi xảy ra, bạn thử lại."})
+            yield _sse(
+                {"type": "error", "message": "Có gì đó trục trặc, bạn nhắn lại giúp mình nha."}
+            )
 
     return StreamingResponse(
         events(),

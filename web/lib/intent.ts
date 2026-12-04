@@ -28,7 +28,7 @@ const HOSPITAL = rule(["cấp cứu", "bệnh viện"], ["cap cuu", "benh vien"]
 const PHARMACY = rule(["hiệu thuốc", "nhà thuốc", "quầy thuốc"], ["hieu thuoc", "nha thuoc", "quay thuoc"]);
 const HEALTH = rule(
   [
-    "(?:bị|đang|hơi) (?:ốm|sốt|mệt|cảm)",
+    "(?:bị|đang|hơi) (?:ốm|sốt|cảm)",
     "ốm",
     "sốt (?:cao|quá)",
     "đau (?:bụng|đầu|họng|răng|dạ dày)",

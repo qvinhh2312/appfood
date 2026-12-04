@@ -20,14 +20,17 @@ import {
   inviteUrl,
   isPriceGroup,
   MAX_PHOTOS,
+  ordered,
   photoUrl,
   rated,
   sendReview,
+  setHelpful,
   shrink,
   type CriteriaSet,
   type MyReview,
   type PlaceProfile,
   type Review,
+  type ReviewOrder,
 } from "@/lib/reviews";
 import { AccountDialog, type Section } from "./AccountDialog";
 import { Avatar } from "./Avatar";
@@ -44,6 +47,12 @@ type Props = {
 
 const WORDS = ["", "Tệ", "Chưa ổn", "Tạm được", "Ngon, đáng đi", "Mê luôn"];
 const FIELD = "w-full rounded-lg border border-input bg-card px-3 text-base";
+const ORDERS: { key: ReviewOrder; label: string }[] = [
+  { key: "helpful", label: "Hữu ích nhất" },
+  { key: "newest", label: "Mới nhất" },
+  { key: "high", label: "Sao cao" },
+  { key: "low", label: "Sao thấp" },
+];
 
 export function Reviews({ row, catalog, locate, onPerson }: Props) {
   const [writing, setWriting] = useState(false);
@@ -55,7 +64,19 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
   const [reporting, setReporting] = useState<string | null>(null);
   const client = useQueryClient();
   const criteria = useCriteria(row.kind);
-  const profile = useQuery({ queryKey: ["profile", row.id], queryFn: () => getProfile(row.id), enabled: rated(row.kind) });
+  const profile = useQuery({ queryKey: ["profile", row.id], queryFn: () => getProfile(row.id) });
+  const [order, setOrder] = useState<ReviewOrder>("helpful");
+  const [failed, setFailed] = useState<string | null>(null);
+  const helpful = async (review: Review) => {
+    if (!account) return setSignIn("login");
+    setFailed(null);
+    try {
+      await setHelpful(review.id, !review.helped);
+      await client.invalidateQueries({ queryKey: ["reviews", row.id] });
+    } catch (error) {
+      setFailed(error instanceof TypeError ? "Không kết nối được máy chủ." : (error as Error).message);
+    }
+  };
   const mine = useQuery({ queryKey: ["reviews-mine", row.id, account?.id], queryFn: () => getMyReview(row.id), enabled: !!account });
   const [invited, setInvited] = useState(() => typeof window !== "undefined" && sessionStorage.getItem(INVITE_KEY) === row.id);
   const done = () => {
@@ -73,14 +94,8 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
 
   return (
     <section aria-label="Đánh giá" className="space-y-3 border-t border-border pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-heading text-xl font-semibold">Đánh giá tại quán</h3>
-        {row.rating !== null && (
-          <span className="text-sm">
-            <Rating value={row.rating} count={row.reviews} />
-          </span>
-        )}
-      </div>
+      <h3 className="font-heading text-xl font-semibold">Đánh giá tại quán</h3>
+      {row.rating !== null && <Summary rating={row.rating} count={row.reviews} stars={profile.data?.stars} />}
       {profile.data && <Profile profile={profile.data} />}
       {sent && (
         <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
@@ -122,10 +137,31 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
         </p>
       )}
       {reviews.data?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có đánh giá nào. Bạn ăn rồi thì kể mọi người nghe nhé.</p>}
-      <ul className="space-y-4">
-        {reviews.data?.map((review) => (
+      {(reviews.data?.length ?? 0) > 1 && (
+        <div role="group" aria-label="Xếp đánh giá" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" data-vaul-no-drag>
+          {ORDERS.map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              aria-pressed={order === o.key}
+              onClick={() => setOrder(o.key)}
+              className="h-11 shrink-0 rounded-full border border-input px-3.5 text-sm font-semibold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          {failed}
+        </p>
+      )}
+      <ul className="divide-y divide-border">
+        {ordered(reviews.data ?? [], order).map((review) => (
           <ReviewItem
             key={review.id}
+            onHelpful={review.mine ? undefined : () => void helpful(review)}
             review={review}
             catalog={catalog}
             criteria={criteria}
@@ -194,6 +230,35 @@ function useCriteria(kind: string) {
   return useQuery({ queryKey: ["criteria", kind], queryFn: () => getCriteria(kind), enabled: rated(kind), staleTime: Infinity }).data;
 }
 
+/** Điểm trung bình lớn bên trái, bên phải là số đánh giá ở từng mức sao. */
+function Summary({ rating, count, stars }: { rating: number; count: number; stars?: number[] }) {
+  const most = Math.max(1, ...(stars ?? []));
+  return (
+    <div className="flex items-center gap-4">
+      <div className="shrink-0 text-center">
+        <p className="font-heading text-5xl leading-[1.25] font-bold">{formatRating(rating)}</p>
+        <Stars value={rating} />
+        <p className="text-sm text-muted-foreground">{count} đánh giá</p>
+      </div>
+      {stars && stars.length === 5 && (
+        <ul aria-label="Số đánh giá theo sao" className="min-w-0 flex-1 space-y-0.5">
+          {[5, 4, 3, 2, 1].map((n) => (
+            <li key={n} className="flex items-center gap-2 text-sm">
+              <span className="w-3 text-right text-muted-foreground">{n}</span>
+              <span aria-hidden className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
+                <span className="block h-full rounded-full bg-sign" style={{ width: `${(stars[n - 1] / most) * 100}%` }} />
+              </span>
+              <span className="sr-only">
+                sao: {stars[n - 1]} đánh giá
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Gom đánh giá đã duyệt theo từng tiêu chí; chưa ai chấm thì không vẽ gì. */
 function Profile({ profile }: { profile: PlaceProfile }) {
   if (!profile.criteria.length && !profile.paid.length) return null;
@@ -257,9 +322,10 @@ type ItemProps = {
   onPerson?: (id: string) => void;
   /** Bỏ trống với đánh giá của chính bạn. */
   onReport?: () => void;
+  onHelpful?: () => void;
 };
 
-function ReviewItem({ review, catalog, criteria, onPhoto, onPerson, onReport }: ItemProps) {
+function ReviewItem({ review, catalog, criteria, onPhoto, onPerson, onReport, onHelpful }: ItemProps) {
   const ticks = review.criteria ?? {};
   const chosen = (good: boolean) => (criteria?.criteria ?? []).filter((c) => ticks[c.code] === good);
   const groups = Object.values(catalog ?? {}).flatMap((g) => g ?? []);
@@ -282,7 +348,7 @@ function ReviewItem({ review, catalog, criteria, onPhoto, onPerson, onReport }: 
     </>
   );
   return (
-    <li className="space-y-1.5">
+    <li className="space-y-1.5 py-3 first:pt-0">
       <div className="flex items-center justify-between gap-1">
         {id && onPerson ? (
           <button type="button" onClick={() => onPerson(id)} className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-xl">
@@ -326,6 +392,18 @@ function ReviewItem({ review, catalog, criteria, onPhoto, onPerson, onReport }: 
             </button>
           ))}
         </div>
+      )}
+      {onHelpful ? (
+        <button
+          type="button"
+          aria-pressed={!!review.helped}
+          onClick={onHelpful}
+          className="flex h-11 items-center gap-1.5 rounded-full border border-input px-3.5 text-sm font-semibold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+        >
+          <ThumbsUp aria-hidden className={`size-4 ${review.helped ? "fill-current" : ""}`} /> Hữu ích{review.helpful ? ` (${review.helpful})` : ""}
+        </button>
+      ) : (
+        !!review.helpful && <p className="text-sm text-muted-foreground">{review.helpful} người thấy hữu ích</p>
       )}
     </li>
   );

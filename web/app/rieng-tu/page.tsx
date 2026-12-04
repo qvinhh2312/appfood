@@ -17,7 +17,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Không đăng nhập",
     items: [
       "Giao diện sáng tối và điều bạn tự kể ở mục Sở thích được lưu trong trình duyệt của bạn.",
-      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn muốn đi, đã đi, không hợp và ghi chú, gắn với một mã máy đã băm. Xoá được ở mục Gu của bạn. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới, hoặc bạn xoá ngay ở mục Sở thích. Tắt Gợi ý theo gu của mình ở đó thì kết quả không xếp theo gu và trợ lý không nhận điều bạn khai.",
+      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn thích, không thích và ghi chú, gắn với một mã máy đã băm. Xoá được ở mục Gu của bạn. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới, hoặc bạn xoá ngay ở mục Sở thích. Tắt Gợi ý theo gu của mình ở đó thì kết quả không xếp theo gu và trợ lý không nhận điều bạn khai; riêng quán bạn bấm không thích vẫn không được gợi ý lại, nên mã máy vẫn đi kèm câu tìm.",
       "Câu bạn hỏi trợ lý, câu trả lời và điều bạn kể kèm theo được lưu trên máy chủ, không gắn với tên bạn, và tự xoá sau khoảng 180 ngày.",
     ],
   },
@@ -25,7 +25,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Khi có tài khoản",
     items: [
       "Email, mật khẩu đã băm (hoặc mã tài khoản Google), tên, năm sinh, và những gì bạn tự khai thêm: giới tính, sở thích, nhu cầu.",
-      "Quán muốn đi, đã đi, không hợp, ghi chú, danh sách bạn đặt tên, người bạn theo dõi và người bạn đã chặn.",
+      "Quán thích, không thích, ghi chú, danh sách bạn đặt tên, đánh giá bạn bấm hữu ích, người bạn theo dõi và người bạn đã chặn.",
       "Đánh giá và ảnh bạn gửi. Ảnh được ghi lại không còn thông tin vị trí chụp.",
       "Lịch sử hỏi trợ lý, giữ khoảng 180 ngày, xoá từng cuộc được. Vùng đã tìm trong lịch sử được làm tròn khoảng 100 m.",
       "Chỉ nhận người từ 16 tuổi.",
@@ -35,8 +35,9 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Ai thấy gì",
     items: [
       "Đánh giá được duyệt thì ai cũng đọc được, kèm tên hiển thị và ảnh, dù hồ sơ của bạn kín.",
-      "Hồ sơ mặc định kín. Bạn tự bật công khai thì người khác xem được tên, quán muốn đi, đã đi, đánh giá, quán ruột và cách bạn chấm sao. Ghi chú, mục không hợp và lịch sử hỏi không bao giờ hiện.",
-      "Danh sách mặc định riêng tư, kể cả Muốn đi và Đã đi. Bạn tạo link chia sẻ thì ai có link đều xem được tên bạn, tên danh sách và các quán trong đó, không cần đăng nhập, dù hồ sơ của bạn kín. Ghi chú không đi kèm. Tắt link thì link cũ không mở được nữa.",
+      "Hồ sơ mặc định kín. Bạn tự bật công khai thì người khác xem được tên, đánh giá đã duyệt, quán ruột (quán bạn chấm cao) và cách bạn chấm sao. Quán thích, không thích, ghi chú và lịch sử hỏi không bao giờ hiện, ở hồ sơ, trang quán hay bảng xếp hạng.",
+      "Danh sách mặc định riêng tư. Bạn tạo link chia sẻ thì ai có link đều xem được tên bạn, tên danh sách và các quán trong đó, không cần đăng nhập, dù hồ sơ của bạn kín. Ghi chú không đi kèm. Tắt link thì link cũ không mở được nữa.",
+      "Bấm hữu ích ở một đánh giá thì người khác chỉ thấy tổng số lượt, không thấy ai bấm.",
       "Mức hợp gu giữa bạn và một hồ sơ công khai được tính từ đánh giá đã duyệt của hai bên ở cùng quán; chỉ người đang xem thấy con số giữa họ và hồ sơ đó. Bật công khai thì người khác cũng thấy được họ hợp gu với bạn bao nhiêu.",
       "Người quản trị đọc đánh giá và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá, chuyển hồ sơ của bạn về kín và tắt các link danh sách.",
     ],
@@ -70,7 +71,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
   {
     title: "Lượt tìm",
     items: [
-      "Mỗi lượt tìm được ghi lại để đo app có giúp được không: câu bạn gõ hoặc điều đã tick, vùng tìm làm tròn khoảng 100 m, các quán đã hiện và bạn mở, lưu, chia sẻ hay chỉ đường tới quán nào trong đó. Đừng gõ thông tin riêng vào ô tìm.",
+      "Mỗi lượt tìm được ghi lại để đo app có giúp được không: câu bạn gõ hoặc điều đã tick, vùng tìm làm tròn khoảng 100 m, các quán đã hiện và bạn mở, thích, không thích, chia sẻ hay chỉ đường tới quán nào trong đó. Đừng gõ thông tin riêng vào ô tìm.",
       "Chỉ khi bạn đăng nhập hoặc đã đồng ý ghi nhớ gu thì lượt tìm mới gắn với mã máy đã băm; còn lại không gắn với ai.",
       "Tự xoá sau 180 ngày. Xoá gu hoặc xoá tài khoản thì phần gắn với bạn bị xoá ngay.",
     ],
@@ -85,7 +86,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
   {
     title: "Xoá",
     items: [
-      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán đã lưu, ghi chú, trò chuyện, đánh giá, ảnh, báo cáo bạn đã gửi và danh sách chặn bị xoá theo.",
+      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán thích và không thích, ghi chú, trò chuyện, đánh giá, ảnh, lượt bấm hữu ích, báo cáo bạn đã gửi và danh sách chặn bị xoá theo.",
       "Bản sao lưu để phòng hỏng máy chủ còn giữ dữ liệu cũ cho tới khi bị bản mới đẩy ra (giữ 14 bản gần nhất).",
     ],
   },

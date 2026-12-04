@@ -41,3 +41,7 @@ test("cấp cứu không dẫn tới bệnh viện chuyên khoa", () => {
     assert.ok(!takesEmergencies(name), name);
   }
 });
+
+test("kể tâm trạng chung chung thì để trợ lý hỏi thêm, không tự mở thẻ", () => {
+  for (const said of ["tôi buồn ngủ", "tôi buồn ỉa", "mình đang mệt quá", "chán quá", "buồn ghê"]) assert.equal(readIntent(said), null, said);
+});

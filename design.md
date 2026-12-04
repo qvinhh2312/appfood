@@ -714,3 +714,22 @@ Câu hỏi chỉ đọc, chạy khi người quản trị bấm; chưa cần b�
   nhìn nhỏ nhưng vùng chạm vẫn 44 px.
 - Màn đầu phóng gần hơn (khung 220 m), tối đa 8 ghim có chữ và 12 huy hiệu, còn lại là chấm.
 - Vị trí của bạn đổi thành chấm xanh. Chưa vẽ hướng nhìn vì app không đọc la bàn.
+
+## 38. Thích và không thích, trang quán, cách trợ lý hỏi (04/12/2026)
+
+Thay cho các đoạn nói về "Muốn đi", "Đã đi", "Không hợp" và "Ai lưu quán này" ở những mục trước.
+
+- Một cặp nút **thích** và **không thích** thay ba dấu cũ. Dữ liệu "đã đi" cũ thành thích; hai danh
+  sách mặc định bị bỏ (migration 0018, không đảo ngược được).
+- Cả hai chỉ người bấm thấy: không vào hồ sơ công khai, bảng tin, trang quán hay điểm xếp hạng. Quán
+  thích là "Gu của bạn". Quán không thích bị loại khỏi tìm, trợ lý và thẻ cần gấp, kể cả khi tắt
+  "Gợi ý theo gu"; vì thế mã máy vẫn đi kèm câu tìm.
+- `PUT/DELETE /reviews/{id}/helpful`: lượt "Hữu ích". Đánh giá xếp theo số lượt, rồi bài có ảnh, bài
+  gửi tại quán, bài tick và viết cụ thể hơn, bài mới. Ảnh và ảnh đại diện theo cùng thứ tự. Sửa bài
+  thì lượt cũ bị xoá. `GET /places/{id}/profile` thêm số đánh giá ở từng mức sao.
+- Địa chỉ ghi tới phường và Hà Nội. Phường gán theo ranh giới `admin_level=6` của OpenStreetMap
+  (`app.jobs.import_wards`); quán thiếu số nhà thì ghi là chưa có.
+- Trợ lý: câu chỉ kể tâm trạng thì không gợi ý, hỏi một câu mở. Người dùng trả lời một phần thì
+  `POST /chat` nhận `partial`, buộc gọi tìm quán và xếp quán điểm cao trước (ít lượt bị kéo về mức
+  chung); app mời bổ sung và hiện các câu còn trống, trả lời thêm thì lặp lại.
+

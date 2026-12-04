@@ -32,7 +32,7 @@ def _since(start: float) -> int:
 async def by_criteria(body: SearchRequest, session: AsyncSession = Depends(get_session)):
     """Nút "Tìm" của bảng tick: không qua LLM. Dùng POST để toạ độ không nằm trên URL."""
     start = time.perf_counter()
-    taste = await recommend.load(session, body.device)
+    taste = await recommend.load(session, body.device, body.personal)
     result = await search_by_criteria(session, body.area, body.criteria, taste=taste)
     result.search_id = await searchlog.ranked(
         "criteria", result, body.area, body.device, _since(start)
@@ -44,7 +44,7 @@ async def by_criteria(body: SearchRequest, session: AsyncSession = Depends(get_s
 async def by_text(body: TextSearchRequest, session: AsyncSession = Depends(get_session)):
     """Ô tìm: hiểu vị trí, tiêu chí, giá, giờ trong câu gõ; không qua LLM."""
     start = time.perf_counter()
-    taste = await recommend.load(session, body.device)
+    taste = await recommend.load(session, body.device, body.personal)
     result = await textsearch.search(session, body, taste)
     area = body.area
     if result.center:  # câu gõ nói một chỗ khác

@@ -19,7 +19,7 @@ from app.services import identity, ranking
 from app.services.opening_hours import week_minute
 
 # Mức thích suy từ hành vi: mở xem là tín hiệu yếu, lưu và chấm sao cao là mạnh.
-ACTION_WEIGHT = {"view": 1.0, "directions": 3.0, "save": 5.0, "been": 2.0}
+ACTION_WEIGHT = {"view": 1.0, "directions": 3.0, "save": 5.0}  # save: bấm thích
 RATED_WEIGHT = {1: -4.0, 2: -3.0, 3: 0.0, 4: 4.0, 5: 5.0}
 HIDDEN = -5.0
 # Ít hơn mức này thì "người cũng thích" chỉ là ngẫu nhiên, và dễ đoán ra là ai.
@@ -135,20 +135,30 @@ class Taste:
         return community_scores(liked, fans, candidates)
 
 
-async def load(session: AsyncSession, device: uuid.UUID | None) -> Taste | None:
-    """Gu của một máy; None khi chưa ghi nhớ gì, hoặc chủ tài khoản đã tắt gợi ý theo gu."""
+async def load(
+    session: AsyncSession, device: uuid.UUID | None, personal: bool = True
+) -> Taste | None:
+    """Gu của một máy; None khi chưa ghi nhớ gì.
+
+    Tắt gợi ý theo gu (khách gửi `personal=False`, tài khoản lưu trong hồ sơ) thì chỉ còn quán đã
+    bấm không thích: đó là yêu cầu rõ ràng, không phải đoán gu.
+    """
     if device is None:
         return None
     me = user_hash(device)
     prefs = await session.scalar(select(User.prefs).where(User.device_hash == me))
     if prefs and prefs.get("personal") is False:
-        return None
+        personal = False
     events: dict[uuid.UUID, list] = defaultdict(list)
     for row in await session.scalars(select(Interaction).where(Interaction.user_hash == me)):
         events[row.place_id].append((row.kind, row.value))
     mine = {place: preference(done) for place, done in events.items()}
+    if not personal:
+        mine = {place: value for place, value in mine.items() if value <= HIDDEN}
     if not mine:
         return None
+    if not personal:
+        return Taste(me=me, mine=mine)
     rows = await session.execute(select(*columns(week_minute())).where(Place.id.in_(mine)))
     profile = build_profile((mine[r.Place.id], features_of(r, to_out(r))) for r in rows)
     return Taste(me=me, mine=mine, profile=profile)

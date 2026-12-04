@@ -19,15 +19,18 @@ from fastapi.responses import FileResponse
 from geoalchemy2 import Geography
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import cast, func, select
+from sqlalchemy import cast, delete, func, literal, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Place, Report, Review, User
+from app.models import Place, Report, Review, ReviewHelpful, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_optional_client, get_redis
+from app.routers.me import _quota
+from app.routers.places import helpful_count
 from app.schemas import (
     AdminReview,
     AdminReviewList,
@@ -73,8 +76,9 @@ async def listing(
     viewer: User | None = Depends(optional_user),
     session: AsyncSession = Depends(get_session),
 ):
-    """Có ảnh và gửi tại quán đứng trước, rồi tới mới nhất. Không bày cho người xem đánh giá của
-    người họ đã chặn và đánh giá chính họ đã báo cáo."""
+    """Nhiều người thấy hữu ích đứng trước, rồi tới đánh giá cụ thể hơn (có ảnh, gửi tại quán,
+    chấm nhiều tiêu chí, viết dài), rồi mới nhất. Ảnh trên trang quán theo đúng thứ tự này. Không
+    bày cho người xem đánh giá của người họ đã chặn và đánh giá chính họ đã báo cáo."""
     muted = await blocks.blocked_by(session, viewer)
     apart = await blocks.apart(session, viewer)
     shown = [Review.place_id == place_id, Review.status == "approved"]
@@ -84,13 +88,28 @@ async def listing(
         )
         shown.append(Review.id.not_in(reported))
         shown.append(Review.user_id.is_(None) | Review.user_id.not_in(muted))
+    helpful = helpful_count()
+    helped = (
+        select(ReviewHelpful.review_id)
+        .where(ReviewHelpful.review_id == Review.id, ReviewHelpful.user_id == viewer.id)
+        .correlate(Review)
+        .exists()
+        if viewer
+        else literal(False)
+    )
+    ticks = func.coalesce(
+        select(func.count()).select_from(func.jsonb_object_keys(Review.criteria)).scalar_subquery(),
+        0,
+    )
     rows = await session.execute(
-        select(Review, User.public, User.team)
+        select(Review, User.public, User.team, helpful.label("helpful"), helped.label("helped"))
         .outerjoin(User, User.id == Review.user_id)
         .where(*shown)
         .order_by(
+            helpful.desc(),
             (func.cardinality(Review.photos) > 0).desc(),
             Review.verified.desc(),
+            (ticks * 40 + func.coalesce(func.length(Review.body), 0)).desc(),
             Review.created_at.desc(),
         )
         .limit(50)
@@ -102,10 +121,52 @@ async def listing(
                 "author_id": r.user_id if public and r.user_id not in apart else None,
                 "team": bool(team),
                 "mine": bool(viewer and r.user_id == viewer.id),
+                "helpful": count,
+                "helped": bool(did),
             }
         )
-        for r, public, team in rows
+        for r, public, team, count, did in rows
     ]
+
+
+async def _votable(session: AsyncSession, review_id: uuid.UUID, user: User) -> None:
+    review = await session.get(Review, review_id)
+    if review is None or review.status != "approved":
+        raise HTTPException(404, "Không tìm thấy đánh giá")
+    if review.user_id == user.id:
+        raise HTTPException(422, "Đây là đánh giá của bạn.")
+
+
+@router.put("/reviews/{review_id}/helpful", status_code=204)
+async def mark_helpful(
+    review_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+    user: User = Depends(current_user),
+):
+    await _quota(redis, request)
+    await _votable(session, review_id, user)
+    await session.execute(
+        insert(ReviewHelpful).values(review_id=review_id, user_id=user.id).on_conflict_do_nothing()
+    )
+    await session.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/reviews/{review_id}/helpful", status_code=204)
+async def unmark_helpful(
+    review_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user),
+):
+    await session.execute(
+        delete(ReviewHelpful).where(
+            ReviewHelpful.review_id == review_id, ReviewHelpful.user_id == user.id
+        )
+    )
+    await session.commit()
+    return Response(status_code=204)
 
 
 def _current(place_id: uuid.UUID, user: User):
@@ -218,6 +279,8 @@ async def submit(
         values |= {"status": "pending", "aspects": None, "reviewed_at": None}
         values |= {"updated_at": func.now(), "verified": verified or old.verified}
         verified = values["verified"]
+        # Lượt "hữu ích" là cho bản cũ.
+        await session.execute(delete(ReviewHelpful).where(ReviewHelpful.review_id == old.id))
         for name, value in values.items():
             setattr(old, name, value)
     else:

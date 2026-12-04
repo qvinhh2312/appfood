@@ -22,7 +22,15 @@ export type Message = {
   card?: CardState;
   /** Câu gốc của thẻ, để chuyển cho AI nếu thẻ không giúp được. */
   asked?: string;
+  /** Lời mời bổ sung thông tin, không phải lời giải thích gợi ý. */
+  invite?: boolean;
 };
+
+/** Lời đáp cho các câu đang hỏi; rest là những câu còn bỏ trống. */
+export type Answering = { rest: Question[] };
+
+const MORE = "Mình còn gợi ý được nhiều lắm. Nếu mấy chỗ này chưa hợp ý thì cho mình thêm chút thông tin nha, mình lọc đúng hơn cho bạn.";
+const NONE_YET = "Với từng đó thì mình chưa thấy chỗ nào khớp hẳn. Bạn kể thêm chút nữa giúp mình nha.";
 
 /** Ý định thành thẻ. Đã biết bạn đứng đâu thì tìm luôn. */
 function cardFor(intent: Intent, me: LatLng | null): CardState {
@@ -47,6 +55,8 @@ type Options = {
 export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }: Options) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
+  /** Đã có gợi ý rồi, các câu đang hỏi chỉ để lọc thêm, bỏ qua được. */
+  const [optional, setOptional] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ranking, setRanking] = useState<TopAsk | null>(null);
   /** Số tin đã có sẵn khi mở lại cuộc cũ: chỉ tin mới hơn mới chạy hiệu ứng. */
@@ -56,12 +66,14 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
   const abort = useRef<AbortController | null>(null);
   const queries = useQueryClient();
 
-  /** direct: bỏ qua luật đọc ý, đưa thẳng cho AI. */
-  const send = async (text: string, direct = false) => {
+  /** direct: bỏ qua luật đọc ý, đưa thẳng cho AI. answer: tin này trả lời các câu vừa hỏi. */
+  const send = async (text: string, direct = false, answer?: Answering) => {
     const message = text.trim();
     if (!message || busy) return;
     // Hết xăng, ốm, xin đường: làm ngay trên máy, không chờ và không tốn lượt AI.
-    const intent = direct ? null : readIntent(message);
+    const intent = direct || answer ? null : readIntent(message);
+    const partial = !!answer?.rest.length;
+    setOptional(false);
     if (intent) {
       setQuestions([]);
       setRanking(null);
@@ -77,6 +89,8 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
     let results: RankedResult[] = [];
     let writing = false;
     let card: CardState | null = null;
+    let asked = false;
+    let failed = false;
 
     const handle = (event: ChatEvent) => {
       if (controller.signal.aborted) return;
@@ -91,7 +105,10 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
             : [...list, { from: "bot", text: event.text.trimStart() }];
         });
       } else if (event.type === "pin") onPin(event, message);
-      else if (event.type === "questions") setQuestions(event.questions);
+      else if (event.type === "questions") {
+        asked = true;
+        setQuestions(event.questions);
+      }
       else if (event.type === "top") setRanking(event);
       else if (event.type === "service") card = cardFor({ type: "service", kind: event.kind, urgent: false }, me);
       else if (event.type === "branches") card = cardFor({ type: "branches", name: event.name }, me);
@@ -99,21 +116,30 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
         results = addResult(results, event.result);
         onResults(results);
       } else if (event.type === "error") {
+        failed = true;
         setMessages((list) => [...list, { from: "error", text: event.message }]);
       }
     };
 
     try {
-      await streamChat({ message, area: circle, criteria, pinned, conversationId: conversation.current }, handle, controller.signal);
+      await streamChat({ message, area: circle, criteria, pinned, conversationId: conversation.current, answering: !!answer, partial }, handle, controller.signal);
     } catch (error) {
+      failed = true;
       if (!controller.signal.aborted) {
-        const reason = error instanceof TypeError ? "Không kết nối được máy chủ." : (error as Error).message;
+        const reason = error instanceof TypeError ? "Mình chưa kết nối được máy chủ, bạn thử lại nha." : (error as Error).message;
         setMessages((list) => [...list, { from: "error", text: reason }]);
       }
     } finally {
       // Thẻ đứng sau câu trợ lý nói.
       const ready = card;
       if (ready && !controller.signal.aborted) setMessages((list) => [...list, { from: "bot", text: "", card: ready, asked: message }]);
+      // Mới trả lời một phần: đã có quán xếp theo điểm, mời bổ sung rồi lọc lại.
+      if (partial && !asked && !failed && results.length && !controller.signal.aborted) {
+        const found = results.some((r) => r.matches.length);
+        setMessages((list) => [...list, { from: "bot", text: found ? MORE : NONE_YET, invite: true }]);
+        setQuestions(answer!.rest);
+        setOptional(true);
+      }
       if (abort.current === controller) setBusy(false);
       if (currentAccount()) void queries.invalidateQueries({ queryKey: ["history"] });
     }
@@ -129,6 +155,7 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
     setSeen(list.length);
     setThread((n) => n + 1);
     setQuestions([]);
+    setOptional(false);
     setRanking(null);
     setBusy(false);
   };
@@ -148,7 +175,7 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
       text: item.text || (item.questions?.map((q) => q.question).join("\n") ?? ""),
       searches: item.searches,
     }));
-    if (!found.resumable) list.push({ from: "bot", text: "Cuộc này đã cũ. Bạn hỏi tiếp thì mình bắt đầu cuộc mới, không nhớ đoạn trên." });
+    if (!found.resumable) list.push({ from: "bot", text: "Chuyện này lâu rồi nè. Bạn nhắn tiếp thì mình bắt đầu lại, đoạn trên mình không nhớ nữa." });
     show(found.resumable ? found.id : null, list.filter((m) => m.text || m.searches));
     const last = found.items[found.items.length - 1];
     if (found.resumable && last) {
@@ -162,7 +189,13 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
     if (conversation.current === id) clear();
   };
 
-  return { messages, questions, ranking, busy, seen, thread, send, setCard, restart, clear, resume, dropped };
+  /** Không muốn lọc thêm. */
+  const enough = () => {
+    setQuestions([]);
+    setOptional(false);
+  };
+
+  return { messages, questions, optional, ranking, busy, seen, thread, send, enough, setCard, restart, clear, resume, dropped };
 }
 
 export type Assistant = ReturnType<typeof useAssistant>;
