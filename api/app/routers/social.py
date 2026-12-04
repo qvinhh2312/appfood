@@ -28,7 +28,7 @@ from app.schemas import (
     PlacePeople,
     Visitor,
 )
-from app.services import blocks
+from app.services import blocks, taste
 from app.services.accounts import current_user, optional_user
 from app.services.opening_hours import week_minute
 
@@ -174,7 +174,7 @@ async def around_place(
 async def discover(
     viewer: User | None = Depends(optional_user), session: AsyncSession = Depends(get_session)
 ):
-    """Hồ sơ công khai, ai từng đụng cùng quán với bạn đứng trước."""
+    """Hồ sơ công khai: người hợp gu đứng trước, rồi tới ai từng đụng cùng quán với bạn."""
     mine: set[uuid.UUID] = set()
     if viewer:
         mine = set(
@@ -185,10 +185,12 @@ async def discover(
             )
         ) | set(await session.scalars(select(Review.place_id).where(Review.user_id == viewer.id)))
     hidden = await blocks.apart(session, viewer)
+    alike = await taste.matches(session, viewer.id) if viewer else {}
     people = list(
         await session.scalars(
             select(User)
             .where(User.public, User.id != (viewer.id if viewer else None), User.id.not_in(hidden))
+            .order_by(User.id.in_(list(alike)).desc(), User.created_at.desc())
             .limit(200)
         )
     )
@@ -221,10 +223,17 @@ async def discover(
             been=been[u.id],
             shared=len(touched[u.id] & mine),
             following=u.id in followed,
+            taste=alike.get(u.id),
         )
         for u in people
     ]
-    cards.sort(key=lambda c: (-c.shared, -c.reviews, -c.been, c.name))
+
+    def order(card: PersonCard):
+        good = card.taste.percent if card.taste else 0
+        good = good if good >= taste.GOOD_MATCH else 0
+        return -good, -card.shared, -card.reviews, -card.been, card.name
+
+    cards.sort(key=order)
     return cards[:20]
 
 
@@ -279,7 +288,11 @@ async def person(
         select(func.count()).select_from(Follow).where(Follow.follower_id == user.id)
     )
     recent = await _activity(session, User.id == user.id, LISTED)
+    alike = {}
+    if viewer and viewer.id != user.id:
+        alike = await taste.matches(session, viewer.id, [user.id])
     return PersonProfile(
+        taste=alike.get(user.id),
         id=user.id,
         name=user.name,
         me=bool(viewer and viewer.id == user.id),

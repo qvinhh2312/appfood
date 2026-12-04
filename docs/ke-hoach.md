@@ -20,12 +20,12 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 | Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS, `POST /search` hiểu câu chữ và chịu gõ sai | Dữ liệu đặc điểm và giá để lọc; trợ lý dùng phần đọc câu |
 | Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán, chấm theo tiêu chí, sửa đánh giá đã gửi | Nút báo cáo, nhật ký thao tác admin |
 | Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
-| Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín) | % hợp gu, gợi ý người cùng gu, giới hạn trần trọng số |
+| Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín), % hợp gu, người cùng gu đứng trước | Đưa gu vào xếp hạng quán kèm trần trọng số |
 | Trợ lý | SSE, nút dừng, giới hạn lượt, ghi token và chi phí | Phân loại ý định, báo đang chạy bước nào, chạy tool song song, tự chuyển sang tìm thường khi AI lỗi, giới hạn theo tiền |
 | Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng, log lượt tìm, đo chỉ tiêu pilot | Số đo của trợ lý, Precision@5 |
 | Vận hành | Docker, CI, health check, Compose production, HTTPS, sao lưu đã thử khôi phục trên máy | Chạy trên máy chủ thật, Sentry, worker chạy định kỳ |
 
-Bảng trên ghi hiện trạng lúc bắt đầu, trừ các dòng Giao diện, Đánh giá và Số liệu đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
+Bảng trên ghi hiện trạng lúc bắt đầu, trừ các dòng Giao diện, Đánh giá, Xã hội và Số liệu đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
 giá" đã tính theo tài khoản từ migration 0009. Giữ quyết định trước đó là **đánh giá cần đăng nhập**,
 nên không cần chỉ mục cho khách theo mã máy.
 
@@ -61,7 +61,7 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] Log lượt tìm và số đo pilot (tab "Số đo" ở `/admin`)
 - [x] Danh sách đặt tên và link chia sẻ
 - [x] Kiểm tra chất lượng dữ liệu (tab "Số đo" ở `/admin`)
-- [ ] % hợp gu và gợi ý người cùng gu
+- [x] % hợp gu và gợi ý người cùng gu (từ 3 quán cùng đánh giá)
 - [ ] So sánh 2 đến 3 quán
 - [ ] Câu hỏi lúc mới vào, xem và sửa sở thích
 - [ ] Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí
@@ -97,7 +97,7 @@ Theo thứ tự:
 
 1. Đưa lên máy chủ thật theo [trien-khai.md](trien-khai.md), thử khôi phục trên chính máy đó, thêm
    theo dõi lỗi. Nên xong trước 25/01.
-2. % hợp gu, câu hỏi lúc mới vào, so sánh quán.
+2. ~~% hợp gu~~ (xong, làm sớm), câu hỏi lúc mới vào, so sánh quán.
 3. Đo chỉ tiêu mỗi tuần.
 
 ## Rủi ro lớn nhất: chỉ tiêu số 1

@@ -37,6 +37,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Đánh giá được duyệt thì ai cũng đọc được, kèm tên hiển thị và ảnh, dù hồ sơ của bạn kín.",
       "Hồ sơ mặc định kín. Bạn tự bật công khai thì người khác xem được tên, quán muốn đi, đã đi, đánh giá, quán ruột và cách bạn chấm sao. Ghi chú, mục không hợp và lịch sử hỏi không bao giờ hiện.",
       "Danh sách mặc định riêng tư, kể cả Muốn đi và Đã đi. Bạn tạo link chia sẻ thì ai có link đều xem được tên bạn, tên danh sách và các quán trong đó, không cần đăng nhập, dù hồ sơ của bạn kín. Ghi chú không đi kèm. Tắt link thì link cũ không mở được nữa.",
+      "Mức hợp gu giữa bạn và một hồ sơ công khai được tính từ đánh giá đã duyệt của hai bên ở cùng quán; chỉ người đang xem thấy con số giữa họ và hồ sơ đó. Bật công khai thì người khác cũng thấy được họ hợp gu với bạn bao nhiêu.",
       "Người quản trị đọc đánh giá và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá, chuyển hồ sơ của bạn về kín và tắt các link danh sách.",
     ],
   },

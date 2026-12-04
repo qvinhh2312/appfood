@@ -797,11 +797,17 @@ class PlacePeople(BaseModel):
     people: list[Visitor]
 
 
+class TasteMatch(BaseModel):
+    percent: int  # 0 tới 100, xem services/taste.py
+    shared: int  # số quán cả hai cùng đánh giá
+
+
 class PersonCard(PersonRef):
     reviews: int
     been: int
     shared: int  # số quán cả hai cùng đụng tới
     following: bool
+    taste: TasteMatch | None = None  # chỉ khi đủ số quán cùng đánh giá
 
 
 class Activity(BaseModel):
@@ -830,6 +836,7 @@ class PersonProfile(PersonRef):
     want: list[PlaceOut]
     been: list[PlaceOut]
     reviews: list[Activity]
+    taste: TasteMatch | None = None  # giữa người đang xem và hồ sơ này
 
 
 class FollowedPlace(BaseModel):

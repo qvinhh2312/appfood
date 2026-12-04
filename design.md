@@ -675,3 +675,15 @@ Câu hỏi chỉ đọc, chạy khi người quản trị bấm; chưa cần b�
 - Tên dính số điện thoại, tên quá ngắn hoặc chỉ có số, giờ mở cửa có chữ mà không đọc được, quán ăn
   mang tên cafe và ngược lại, toạ độ ngoài Hà Nội, lần kiểm quá 180 ngày.
 - Mỗi mục hiện tối đa 50 quán mới sửa nhất; bấm "Mở" để sửa ở tab Quán. Không tự gộp, tự xoá.
+
+## 34. % hợp gu (04/12/2026)
+
+- Mỗi quán cả hai cùng có đánh giá đã duyệt: độ gần của số sao là `1 - |chênh| / 4,5`; có tiêu chí cả
+  hai cùng tick thì lấy trung bình với tỷ lệ tick giống nhau. % hợp gu là trung bình trên các quán
+  chung.
+- Dưới 3 quán chung thì nói chưa tính được, không đoán từ quán đã lưu.
+- Tính lúc đọc, chưa cần bảng riêng. Chỉ tính cho người đăng nhập; chặn nhau thì không thấy nhau.
+- Danh sách hồ sơ công khai (cũng là gợi ý người cùng gu) xếp người từ 50% trở lên trước, rồi tới số
+  quán đụng nhau, số đánh giá.
+- Chưa đưa % hợp gu vào xếp hạng quán; khi đưa vào phải có trần để vài người hợp gu không lấn hết
+  điểm chung.

@@ -252,6 +252,18 @@ function ProfileView({ profile, onView, onPlace, onSignIn }: Omit<Props, "viewin
       </header>
       {!p.me && <FollowButton on={p.following} name={p.name} busy={busy} onClick={() => (account ? void run(() => follow(p.id, !p.following)) : onSignIn())} />}
       {p.me && !p.public && <p className="rounded-2xl bg-muted p-3 text-sm">Hồ sơ đang kín: chỉ bạn thấy trang này.</p>}
+      {account && !p.me && (
+        <p className="rounded-2xl bg-muted p-3 text-sm text-pretty">
+          {p.taste ? (
+            <>
+              <span className="font-heading block text-lg font-semibold">Hợp gu {p.taste.percent}%</span>
+              Tính từ số sao và tiêu chí đã tick ở {p.taste.shared} quán cả hai cùng đánh giá.
+            </>
+          ) : (
+            "Chưa tính được mức hợp gu: cần ít nhất 3 quán cả hai cùng đánh giá."
+          )}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -361,7 +373,11 @@ export function PeoplePanel(props: Props) {
                   <span className="min-w-0">
                     <span className="block truncate text-base font-semibold">{person.name}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {person.shared ? `${person.shared} quán trùng với bạn` : `${person.reviews} đánh giá · đã đi ${person.been}`}
+                      {person.taste
+                        ? `Hợp gu ${person.taste.percent}% · ${person.taste.shared} quán cùng chấm`
+                        : person.shared
+                          ? `${person.shared} quán trùng với bạn`
+                          : `${person.reviews} đánh giá · đã đi ${person.been}`}
                     </span>
                   </span>
                 </button>

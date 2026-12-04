@@ -6,7 +6,9 @@ export type Did = "review" | "been" | "save";
 export type PersonRef = { id: string; name: string };
 export type Visitor = PersonRef & { did: Did; rating: number | null; followed: boolean };
 export type PlacePeople = { want: number; been: number; reviews: number; average: number | null; good: number; poor: number; people: Visitor[] };
-export type PersonCard = PersonRef & { reviews: number; been: number; shared: number; following: boolean };
+/** Mức hợp gu tính từ các quán cả hai cùng đánh giá; null khi chưa đủ ba quán. */
+export type TasteMatch = { percent: number; shared: number };
+export type PersonCard = PersonRef & { reviews: number; been: number; shared: number; following: boolean; taste: TasteMatch | null };
 export type Activity = {
   person: PersonRef;
   did: Did;
@@ -33,6 +35,7 @@ export type PersonProfile = PersonRef & {
   want: Place[];
   been: Place[];
   reviews: Activity[];
+  taste: TasteMatch | null;
 };
 export type FollowedPlace = { place: Place; who: PersonRef; did: Did };
 

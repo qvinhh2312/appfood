@@ -297,6 +297,9 @@ docker compose cp db:/tmp/appfood.dump .ppfood.dump
 
 - Hồ sơ mặc định kín. Người dùng tự bật "Công khai hồ sơ" ở mục Bạn bè thì người khác mới xem được
   tên, quán muốn đi, đã đi, đánh giá đã duyệt và theo dõi được (design.md mục 26).
+- **% hợp gu** (cần đăng nhập): tính từ số sao và tiêu chí đã tick ở những quán cả hai cùng có đánh giá
+  đã duyệt; dưới 3 quán chung thì không đưa con số. Người hợp từ 50% đứng đầu danh sách hồ sơ công
+  khai. Công thức ở [api/app/services/taste.py](api/app/services/taste.py).
 - Chặn và báo cáo người dùng: xem mục "Báo sai, báo cáo và chặn".
 - Biểu tượng 3D trong `web/public/icons3d` là Microsoft Fluent Emoji, giấy phép MIT (xem `LICENSE.txt`
   cùng thư mục).
