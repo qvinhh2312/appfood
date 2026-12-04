@@ -55,7 +55,7 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [ ] **Bạn** thuê máy chủ, mua tên miền và làm theo hướng dẫn
 - [x] `POST /search`: không có kết quả 50% xuống 28%, phần còn lại thiếu dữ liệu
   ([số đo](danh-gia-tim-kiem.md))
-- [ ] Báo thông tin sai, báo cáo và chặn người dùng
+- [x] Báo thông tin sai, báo cáo và chặn người dùng, nhật ký thao tác quản trị
 - [ ] Công cụ nhập dữ liệu tại chỗ
 - [ ] Log lượt tìm và số đo pilot
 - [ ] Danh sách đặt tên và link chia sẻ
@@ -78,13 +78,13 @@ Theo thứ tự:
 5. **Log lượt tìm**: `search_sessions`, `search_impressions` (kèm lý do và phiên bản xếp hạng), sự
    kiện bấm, lưu, chỉ đường gắn với phiên.
 6. **Danh sách đặt tên và link chia sẻ**; "Muốn đi", "Đã đi" thành hai danh sách mặc định.
-7. **Báo thông tin sai** (`place_reports`).
+7. ~~**Báo thông tin sai**~~ (xong; một bảng `reports` chung cho quán, đánh giá, người).
 
 ## Phase 2: đánh giá, tin cậy, xếp hạng (04 đến 24/01)
 
 1. ~~Đánh giá theo tiêu chí, sửa được đánh giá đã gửi (sửa thì duyệt lại)~~: xong, tiêu chí lưu trong
    cột `reviews.criteria`, không cần bảng riêng.
-2. Hàng chờ kiểm duyệt có lý do: xong (tín hiệu tính lúc đọc). Còn nhật ký thao tác admin.
+2. Hàng chờ kiểm duyệt có lý do: xong (tín hiệu tính lúc đọc). Nhật ký thao tác admin: xong.
 3. Hồ sơ tiêu chí của quán: xong. Còn xếp hạng tách ba loại điểm và bộ tình huống kiểm thử.
 4. Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí.
 
@@ -92,7 +92,7 @@ Theo thứ tự:
 
 1. Đưa lên máy chủ thật theo [trien-khai.md](trien-khai.md), thử khôi phục trên chính máy đó, thêm
    theo dõi lỗi. Nên xong trước 25/01.
-2. % hợp gu, câu hỏi lúc mới vào, so sánh quán, chặn và báo cáo người dùng.
+2. % hợp gu, câu hỏi lúc mới vào, so sánh quán.
 3. Đo chỉ tiêu mỗi tuần.
 
 ## Rủi ro lớn nhất: chỉ tiêu số 1
@@ -109,6 +109,6 @@ hay kéo dài pilot.
 
 - Tài khoản hiện chỉ nhận từ 16 tuổi. Muốn nhận người 15 tuổi thì phải có đồng ý của phụ huynh;
   rà soát pháp lý.
-- Chặn và báo cáo người dùng.
+- Chưa khoá được tài khoản vi phạm (mới gỡ đánh giá và chuyển hồ sơ về kín).
 - Đăng nhập Google cần OAuth client ID.
 - Duyệt 3 link bằng chứng đang chờ ở `/admin`.

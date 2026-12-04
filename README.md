@@ -88,7 +88,7 @@ Nhu cầu khó kiểm chứng như "cafe ngồi học" được trả lời bằ
 khẳng định của app. App không cào mạng xã hội:
 
 1. Người dùng gửi link ở cuối danh sách quán, hoặc người quản trị dán link ở `/admin`, tab
-   "Link mạng xã hội".
+   "Link".
 2. Người duyệt mở bài, chép caption vào. TikTok oEmbed hiện thường không trả caption.
 3. Bấm "Để trợ lý tìm tên quán": Claude đề xuất quán và tiêu chí, hoặc tìm quán bằng tay.
 4. Duyệt thì quán hiện "Được gợi ý: Ngồi học (N nguồn)" kèm link bài đăng.
@@ -142,7 +142,7 @@ là đoán.
 ## Tài khoản và hồ sơ
 
 Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
-(`alembic upgrade head`, tới 0013). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+(`alembic upgrade head`, tới 0014). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
 chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
 lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
 khẩu thì chưa lấy lại được.
@@ -185,7 +185,7 @@ vinh danh (chấm phát sáng trên bản đồ). Cả hai trống cho tới khi
 ## Thu thập bằng chứng từ web
 
 Tìm bài viết theo một nhu cầu, khớp tên quán với database rồi đưa vào hàng chờ duyệt ở `/admin`, tab
-"Link mạng xã hội":
+"Link":
 
 ```
 cd api
@@ -234,6 +234,16 @@ docker compose -f deploy/compose.yml up -d --build --wait
 Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần `IP_HASH_SECRET` và
 `DEVICE_HASH_SECRET` (mỗi khoá từ 16 ký tự; đang có dữ liệu cũ thì đặt `DEVICE_HASH_SECRET` bằng
 `IP_HASH_SECRET` cũ), `TRUSTED_PROXIES` là địa chỉ proxy đứng trước, và volume cho `/app/uploads`.
+
+## Báo sai, báo cáo và chặn
+
+- Trên trang quán, "Thông tin sai? Báo cho mình" không cần đăng nhập. Báo cáo đánh giá (nút cờ), báo
+  cáo hay chặn người dùng (cuối trang cá nhân) thì cần.
+- Xử lý ở `/admin`, tab "Báo cáo": gộp theo đối tượng, nhiều mạng báo đứng trước; gỡ đánh giá, đánh
+  dấu quán đóng, chuyển hồ sơ về kín, hoặc bỏ qua. Không có gì tự ẩn theo số lượt.
+- Người báo không còn thấy đánh giá đó trên trang quán. Chặn thì hai bên không thấy trang và hoạt động
+  của nhau, bỏ theo dõi cả hai chiều. Giới hạn 20 lượt mỗi mạng mỗi ngày (`REPORT_DAILY_LIMIT`).
+- Mọi thao tác quản trị được ghi vào "Nhật ký thao tác".
 
 ## Nhập liệu tay (`/admin`)
 
@@ -298,6 +308,9 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET /top`, `GET /top/best`, `POST /places/{id}/hit` | Bảng xếp hạng, quán được vinh danh; đếm lượt xem, hỏi đường ẩn danh |
 | `POST /route` | Chỉ đường (`start`, `end`, `mode`: `motorbike`, `walk`, `car`) |
 | `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay và duyệt đánh giá, cần `Authorization: Bearer <ADMIN_TOKEN>` |
+| `GET /report-reasons`, `POST /places/{id}/reports`, `POST /reviews/{id}/report`, `POST /people/{id}/report` | Báo sai thông tin quán (khách được), báo cáo đánh giá và người dùng (cần đăng nhập) |
+| `GET /blocks`, `PUT`, `DELETE /people/{id}/block` | Chặn và bỏ chặn |
+| `GET`, `PUT /admin/reports`, `GET /admin/actions` | Hàng chờ báo cáo và nhật ký thao tác quản trị |
 | `PUT /admin/reviews/team` | Đánh dấu tài khoản đội khảo sát (`email`, `team`); đánh giá của họ có nhãn riêng |
 
 Nhờ người đã đến đánh giá: nút trong mục đánh giá của quán chép link `/?quan=<id>&viet=1`. Mở link,
@@ -322,7 +335,7 @@ Tài liệu tương tác: http://localhost:8000/docs
   thấy trong dữ liệu.
 - Cuộc trò chuyện chỉ được bảo vệ bằng mã ngẫu nhiên; dữ liệu quá 180 ngày bị xoá khi có lượt
   chat mới.
-- `/admin` dùng một token chung, không biết ai đã sửa gì. Thay bằng tài khoản và phân quyền khi
+- `/admin` dùng một token chung: nhật ký ghi đã làm gì và lúc nào, không biết ai làm. Thay bằng tài khoản và phân quyền khi
   có đăng nhập.
 
 ## Nguồn dữ liệu

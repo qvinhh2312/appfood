@@ -1,15 +1,18 @@
 "use client";
 
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Ban, Flag } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { setPublic, useAccount } from "@/lib/account";
 import type { Place } from "@/lib/api";
 import { icon3d, iconKey } from "@/lib/icons";
 import { discover, DID, feed, follow, personProfile, type Activity, type PersonProfile } from "@/lib/people";
+import { block, blockedPeople } from "@/lib/reports";
 import { photoUrl } from "@/lib/reviews";
 import { Avatar } from "./Avatar";
+import { ReportDialog } from "./ReportDialog";
 import { formatRating, Stars } from "./Stars";
 
 type Props = {
@@ -44,6 +47,83 @@ function useActions() {
     }
   };
   return { run, busy, error };
+}
+
+const PLAIN = "flex h-11 items-center gap-2 rounded-full px-1 text-sm font-semibold text-muted-foreground";
+
+/** Báo cáo hoặc chặn một người. Chặn thì hỏi lại và nói rõ chuyện gì xảy ra. */
+function Safety({ person, onBlocked, onSignIn }: { person: PersonProfile; onBlocked: () => void; onSignIn: () => void }) {
+  const account = useAccount();
+  const { run, busy, error } = useActions();
+  const [open, setOpen] = useState<"report" | "block" | null>(null);
+  const ask = (what: "report" | "block") => (account ? setOpen(what) : onSignIn());
+  return (
+    <div className="flex gap-4 border-t border-border pt-2">
+      <button type="button" className={PLAIN} onClick={() => ask("report")}>
+        <Flag aria-hidden className="size-4" /> Báo cáo
+      </button>
+      <button type="button" className={PLAIN} onClick={() => ask("block")}>
+        <Ban aria-hidden className="size-4" /> Chặn
+      </button>
+      {open === "report" && <ReportDialog kind="person" id={person.id} title={`Báo cáo ${person.name}`} note="Người quản trị đọc rồi mới quyết. Người bị báo cáo không biết ai gửi." onClose={() => setOpen(null)} />}
+      <Dialog open={open === "block"} onOpenChange={(next) => !next && setOpen(null)}>
+        <DialogContent showCloseButton={false} className="gap-3 rounded-3xl sm:max-w-sm">
+          <DialogTitle className="font-heading text-xl leading-snug font-bold break-words">Chặn {person.name}?</DialogTitle>
+          <DialogDescription>Hai bạn không còn thấy trang và hoạt động của nhau, và bỏ theo dõi cả hai chiều. Đánh giá của người này không hiện với bạn nữa. Không có thông báo nào gửi cho họ.</DialogDescription>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <Button
+            className="h-12 text-base"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await block(person.id, true);
+                setOpen(null);
+                onBlocked();
+              })
+            }
+          >
+            Chặn
+          </Button>
+          <Button variant="ghost" className="h-11 text-base" onClick={() => setOpen(null)}>
+            Thôi
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/** Chỉ hiện khi bạn đã chặn ai đó. */
+function Blocked() {
+  const account = useAccount();
+  const { run, busy, error } = useActions();
+  const list = useQuery({ queryKey: ["people", "blocked", account?.id], queryFn: blockedPeople, enabled: !!account });
+  if (!list.data?.length) return null;
+  return (
+    <details className="rounded-2xl border border-border px-3">
+      <summary className="flex min-h-12 cursor-pointer items-center text-base font-semibold">Người bạn đã chặn · {list.data.length}</summary>
+      <ul>
+        {list.data.map((person) => (
+          <li key={person.id} className="flex items-center gap-2.5 border-t border-border py-2">
+            <Avatar name={person.name} className="size-9 text-base" />
+            <span className="min-w-0 flex-1 truncate text-base">{person.name}</span>
+            <Button variant="outline" className="h-11 shrink-0 rounded-full px-4" aria-label={`Bỏ chặn ${person.name}`} disabled={busy} onClick={() => void run(() => block(person.id, false))}>
+              Bỏ chặn
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="pb-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </details>
+  );
 }
 
 function Failed({ what, onRetry }: { what: string; onRetry: () => void }) {
@@ -208,6 +288,7 @@ function ProfileView({ profile, onView, onPlace, onSignIn }: Omit<Props, "viewin
       </section>
       <Shelf title="Muốn đi" places={p.want} total={p.want_count} empty="Chưa có quán nào." onPlace={onPlace} />
       <Shelf title="Đã đi" places={p.been} total={p.been_count} empty="Chưa có quán nào." onPlace={onPlace} />
+      {!p.me && <Safety person={p} onBlocked={() => onView(null)} onSignIn={onSignIn} />}
     </div>
   );
 }
@@ -292,6 +373,7 @@ export function PeoplePanel(props: Props) {
           <p className="text-sm text-pretty text-muted-foreground">Chưa ai bật công khai hồ sơ. Bật của bạn để làm người đầu tiên.</p>
         )}
       </section>
+      <Blocked />
     </div>
   );
 }

@@ -559,6 +559,7 @@ class ReviewOut(BaseModel):
     criteria: dict[str, bool] = {}  # mã tiêu chí: True là Tốt
     team: bool = False  # của đội khảo sát
     updated_at: datetime | None = None
+    mine: bool = False  # do chính người đang xem viết
 
 
 class MyReview(ReviewOut):
@@ -581,6 +582,50 @@ class ReviewDecision(BaseModel):
     status: Literal["approved", "rejected"]
     # updated_at của bản người duyệt đã đọc: người viết sửa giữa chừng thì phải đọc lại.
     updated_at: datetime | None = None
+
+
+ReportKind = Literal["place", "review", "person"]
+
+
+class ReportRequest(BaseModel):
+    reason: str = Field(max_length=24)  # mã trong GET /report-reasons
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+
+
+class ReportedItem(BaseModel):
+    """Mọi báo cáo đang mở về một đối tượng."""
+
+    kind: ReportKind
+    target_id: uuid.UUID
+    people: int  # số mạng khác nhau đã báo
+    since: datetime
+    reasons: dict[str, int]  # lý do bằng chữ: số lượt
+    notes: list[str]
+    title: str  # tên quán, tên người viết, hoặc tên người dùng
+    place_name: str | None = None
+    detail: str | None = None
+    rating: float | None = None
+    photos: list[str] = []
+    state: str = ""  # trạng thái hiện tại của đối tượng
+
+
+class ReportList(BaseModel):
+    items: list[ReportedItem]
+    total: int
+
+
+class ReportDecision(BaseModel):
+    kind: ReportKind
+    target_id: uuid.UUID
+    status: Literal["done", "dismissed"]
+    action: Literal["close_temp", "close_perm", "remove_review", "make_private"] | None = None
+
+
+class AdminActionOut(BaseModel):
+    action: str
+    target_id: uuid.UUID | None
+    detail: dict | None
+    at: datetime
 
 
 class TeamMember(BaseModel):

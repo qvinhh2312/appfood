@@ -25,7 +25,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Khi có tài khoản",
     items: [
       "Email, mật khẩu đã băm (hoặc mã tài khoản Google), tên, năm sinh, và những gì bạn tự khai thêm: giới tính, sở thích, nhu cầu.",
-      "Quán muốn đi, đã đi, không hợp, ghi chú, người bạn theo dõi.",
+      "Quán muốn đi, đã đi, không hợp, ghi chú, người bạn theo dõi và người bạn đã chặn.",
       "Đánh giá và ảnh bạn gửi. Ảnh được ghi lại không còn thông tin vị trí chụp.",
       "Lịch sử hỏi trợ lý, giữ khoảng 180 ngày, xoá từng cuộc được. Vùng đã tìm trong lịch sử được làm tròn khoảng 100 m.",
       "Chỉ nhận người từ 16 tuổi.",
@@ -36,7 +36,15 @@ const SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Đánh giá được duyệt thì ai cũng đọc được, kèm tên hiển thị và ảnh, dù hồ sơ của bạn kín.",
       "Hồ sơ mặc định kín. Bạn tự bật công khai thì người khác xem được tên, quán muốn đi, đã đi, đánh giá, quán ruột và cách bạn chấm sao. Ghi chú, mục không hợp và lịch sử hỏi không bao giờ hiện.",
-      "Người quản trị đọc đánh giá và ảnh để duyệt.",
+      "Người quản trị đọc đánh giá và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá hoặc chuyển hồ sơ của bạn về kín.",
+    ],
+  },
+  {
+    title: "Báo cáo và chặn",
+    items: [
+      "Báo sai thông tin quán, báo cáo đánh giá hay người dùng: máy chủ lưu lý do, điều bạn kể thêm và địa chỉ mạng đã băm, gắn với tài khoản nếu bạn đang đăng nhập. Chỉ người quản trị đọc; người bị báo cáo không biết ai gửi.",
+      "Báo cáo đã xử lý được xoá sau khoảng 180 ngày.",
+      "Bạn chặn ai thì người đó không được thông báo.",
     ],
   },
   {
@@ -67,7 +75,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
   {
     title: "Xoá",
     items: [
-      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán đã lưu, ghi chú, trò chuyện, đánh giá và ảnh bị xoá theo.",
+      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán đã lưu, ghi chú, trò chuyện, đánh giá, ảnh, báo cáo bạn đã gửi và danh sách chặn bị xoá theo.",
       "Bản sao lưu để phòng hỏng máy chủ còn giữ dữ liệu cũ cho tới khi bị bản mới đẩy ra (giữ 14 bản gần nhất).",
     ],
   },

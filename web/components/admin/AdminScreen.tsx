@@ -19,6 +19,7 @@ import { CATEGORIES } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { LinkQueue } from "./LinkQueue";
 import { PlaceEditor } from "./PlaceEditor";
+import { ReportQueue } from "./ReportQueue";
 import { ReviewQueue } from "./ReviewQueue";
 
 const TOKEN_KEY = "appfood.adminToken";
@@ -100,7 +101,7 @@ function Workspace({
     offset: 0,
   });
   const [selection, setSelection] = useState<Selection>(null);
-  const [view, setView] = useState<"places" | "links" | "reviews">("places");
+  const [view, setView] = useState<"places" | "links" | "reviews" | "reports">("places");
   const [version, setVersion] = useState(0);
   const dirty = useRef(false);
   const q = useDebounced(filter.q, 300);
@@ -156,8 +157,9 @@ function Workspace({
           {(
             [
               ["places", "Quán"],
-              ["links", "Link mạng xã hội"],
+              ["links", "Link"],
               ["reviews", "Đánh giá"],
+              ["reports", "Báo cáo"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -170,7 +172,7 @@ function Workspace({
                 setSelection(null);
                 setView(key);
               }}
-              className={`rounded-full px-3 py-1 text-sm ${view === key ? "bg-white shadow" : "text-neutral-500"}`}
+              className={`min-h-11 rounded-full px-3 text-sm whitespace-nowrap ${view === key ? "bg-white shadow" : "text-neutral-500"}`}
             >
               {label}
             </button>
@@ -213,6 +215,14 @@ function Workspace({
         <LinkQueue token={token} />
       ) : view === "reviews" ? (
         <ReviewQueue token={token} />
+      ) : view === "reports" ? (
+        <ReportQueue
+          token={token}
+          onFind={(q) => {
+            update({ q, area: "", category: "", state: "all" });
+            setView("places");
+          }}
+        />
       ) : (
         <div className="grid min-h-0 flex-1 grid-rows-2 md:grid-cols-[360px_1fr] md:grid-rows-1">
           <section className="flex min-h-0 flex-col border-neutral-200 md:border-r">

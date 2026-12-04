@@ -578,8 +578,7 @@ Người khác chỉ thấy tên, quán muốn đi, đã đi và đánh giá đ�
 lịch sử hỏi không bao giờ ra ngoài. Tắt công khai là biến mất khỏi mọi danh sách. Đánh giá nhận bước
 0,5 sao; điểm gửi vào "gu" vẫn làm tròn thành số nguyên.
 
-Chưa làm: ảnh đại diện (dùng chữ cái đầu), bình luận, chặn và báo cáo người dùng, thông báo. Cần có
-chặn và báo cáo trước khi mở công khai cho nhiều người.
+Chưa làm: ảnh đại diện (dùng chữ cái đầu), bình luận, thông báo. Chặn và báo cáo: mục 29.
 
 ## 27. Đánh giá theo tiêu chí và nhờ người đánh giá (04/12/2026)
 
@@ -610,4 +609,18 @@ chặn và báo cáo trước khi mở công khai cho nhiều người.
 - **Dấu.** Gõ có dấu thì khớp cả dấu (cháy không phải chay); gõ không dấu thì so không dấu.
 - **Gõ sai.** Không đúng chữ nào mới dùng `word_similarity` của `pg_trgm`, và nói rõ là tên gần giống.
 - Toạ độ đi trong thân `POST`, không nằm trên địa chỉ.
+
+## 29. Báo sai, báo cáo và chặn (04/12/2026)
+
+- **Báo sai thông tin quán** ai cũng gửi được: đóng cửa, sai vị trí, giờ, giá, tên, trùng. Khách không
+  cần mã máy; mỗi mạng một báo cáo đang mở cho một đối tượng, gửi lại thì ghi đè.
+- **Báo cáo đánh giá, người dùng** cần đăng nhập. Người báo không còn thấy đánh giá đó trên trang quán.
+- **Chặn** chỉ làm được với hồ sơ công khai. Hai bên không thấy trang, hoạt động và tên nhau trong danh
+  sách người, bỏ theo dõi cả hai chiều. Người chặn không còn thấy đánh giá của người kia; người bị
+  chặn vẫn đọc được đánh giá công khai nhưng không mở được trang. Không có thông báo.
+- **Không tự ẩn theo số lượt**: vài tài khoản rủ nhau báo không gỡ được gì. Người quản trị quyết từng
+  đối tượng, xếp theo số mạng khác nhau đã báo.
+- **Nhật ký** (`admin_actions`): duyệt, từ chối, sửa quán, xử lý báo cáo, đánh dấu đội khảo sát.
+- Giới hạn của bản này: "Chuyển hồ sơ về kín" không khoá, chủ hồ sơ bật lại được; chưa có khoá tài
+  khoản. Một token quản trị chung nên nhật ký không ghi ai làm.
 

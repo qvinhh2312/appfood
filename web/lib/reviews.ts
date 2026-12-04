@@ -25,6 +25,8 @@ export type Review = {
   /** Đánh giá của đội khảo sát. */
   team?: boolean;
   updated_at?: string | null;
+  /** Do chính bạn viết. */
+  mine?: boolean;
 };
 
 export type MyReview = Review & { status: "pending" | "approved" | "rejected" };
@@ -78,7 +80,9 @@ export async function failure(response: Response, fallback: string): Promise<Err
 }
 
 export async function getReviews(placeId: string): Promise<Review[]> {
-  const response = await fetch(`${API}/places/${encodeURIComponent(placeId)}/reviews`);
+  // Gửi kèm đăng nhập: máy chủ bỏ đánh giá bạn đã báo cáo và của người bạn đã chặn.
+  const response = await fetch(`${API}/places/${encodeURIComponent(placeId)}/reviews`, { headers: authHeaders() });
+  if (response.status === 401) signedOutHere();
   if (!response.ok) throw await failure(response, "Chưa tải được đánh giá.");
   return response.json();
 }

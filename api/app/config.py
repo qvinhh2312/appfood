@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     login_daily_limit_total: int = 20_000
     review_daily_limit: int = 5  # đánh giá mỗi người mỗi ngày (mục 15)
     review_daily_limit_total: int = 500
+    report_daily_limit: int = 20  # báo sai và báo cáo mỗi mạng mỗi ngày
+    report_daily_limit_total: int = 1000
     # Máy chủ Valhalla; để trống thì tắt chỉ đường trong app.
     routing_url: str = "https://valhalla1.openstreetmap.de"
     route_daily_limit: int = 100

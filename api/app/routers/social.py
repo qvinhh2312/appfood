@@ -28,6 +28,7 @@ from app.schemas import (
     PlacePeople,
     Visitor,
 )
+from app.services import blocks
 from app.services.accounts import current_user, optional_user
 from app.services.opening_hours import week_minute
 
@@ -130,6 +131,7 @@ async def around_place(
     ).one()
 
     followed = await _following(session, viewer)
+    hidden = await blocks.apart(session, viewer)
     people: dict[uuid.UUID, Visitor] = {}
     rated = await session.execute(
         select(User, Review.rating)
@@ -153,7 +155,10 @@ async def around_place(
                 id=user.id, name=user.name, did=kind, rating=None, followed=user.id in followed
             ),
         )
-    listed = sorted(people.values(), key=lambda p: (not p.followed, p.did != "review", p.name))
+    listed = sorted(
+        (p for p in people.values() if p.id not in hidden),
+        key=lambda p: (not p.followed, p.did != "review", p.name),
+    )
     return PlacePeople(
         want=counts.get("save", 0),
         been=counts.get("been", 0),
@@ -179,9 +184,12 @@ async def discover(
                 )
             )
         ) | set(await session.scalars(select(Review.place_id).where(Review.user_id == viewer.id)))
+    hidden = await blocks.apart(session, viewer)
     people = list(
         await session.scalars(
-            select(User).where(User.public, User.id != (viewer.id if viewer else None)).limit(200)
+            select(User)
+            .where(User.public, User.id != (viewer.id if viewer else None), User.id.not_in(hidden))
+            .limit(200)
         )
     )
     if not people:
@@ -222,7 +230,8 @@ async def discover(
 
 async def _visible(session: AsyncSession, user_id: uuid.UUID, viewer: User | None) -> User:
     user = await session.get(User, user_id)
-    if user is None or not (user.public or (viewer and viewer.id == user.id)):
+    hidden = await blocks.apart(session, viewer)
+    if user is None or user.id in hidden or not (user.public or (viewer and viewer.id == user.id)):
         raise HTTPException(404, "Hồ sơ này không công khai")
     return user
 
@@ -300,7 +309,7 @@ async def follow(
     await _quota(redis, request)
     if user_id == viewer.id:
         raise HTTPException(422, "Đây là bạn mà.")
-    await _visible(session, user_id, None)
+    await _visible(session, user_id, viewer)
     await session.execute(
         insert(Follow).values(follower_id=viewer.id, followee_id=user_id).on_conflict_do_nothing()
     )

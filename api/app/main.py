@@ -20,6 +20,7 @@ from app.routers import (
     links,
     me,
     places,
+    reports,
     reviews,
     route,
     search,
@@ -100,6 +101,8 @@ app.include_router(route.router)
 app.include_router(me.router)
 app.include_router(top.router)
 app.include_router(social.router)
+app.include_router(reports.router)
+app.include_router(reports.admin)
 app.include_router(criteria.router)
 
 

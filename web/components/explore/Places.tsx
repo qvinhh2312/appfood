@@ -1,10 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bookmark, Check, ImageOff, Navigation, Newspaper, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Check, Flag, ImageOff, Navigation, Newspaper, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAccount } from "@/lib/account";
 import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import type { Row } from "@/lib/explore";
@@ -14,6 +15,7 @@ import { PLATFORM } from "@/lib/mentions";
 import { DID, placePeople } from "@/lib/people";
 import { getReviews, photoUrl } from "@/lib/reviews";
 import { Avatar } from "./Avatar";
+import { ReportDialog } from "./ReportDialog";
 import { KINDS } from "./kinds";
 import { KeptNote } from "./Note";
 import { ActionPills, Marks } from "./Preference";
@@ -330,7 +332,8 @@ function Around({ id, onPerson }: { id: string; onPerson: (id: string) => void }
 
 /** Ảnh người đánh giá đã gửi; chưa có thì nói chưa có. */
 function Photos({ row }: { row: Row }) {
-  const reviews = useQuery({ queryKey: ["reviews", row.id], queryFn: () => getReviews(row.id) });
+  const account = useAccount();
+  const reviews = useQuery({ queryKey: ["reviews", row.id, account?.id], queryFn: () => getReviews(row.id) });
   const names = [...new Set([...(row.cover ? [row.cover] : []), ...(reviews.data?.flatMap((r) => r.photos) ?? [])])].slice(0, 12);
   if (!names.length)
     return (
@@ -346,6 +349,19 @@ function Photos({ row }: { row: Row }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Ai cũng báo được, không cần đăng nhập. */
+function Wrong({ row }: { row: Row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="!mt-1 flex h-11 items-center gap-2 text-sm font-semibold text-link">
+        <Flag aria-hidden className="size-4" /> Thông tin sai? Báo cho mình
+      </button>
+      {open && <ReportDialog kind="place" id={row.id} title={`Báo sai về ${row.name}`} note="Mình kiểm lại rồi mới sửa, nên thông tin chưa đổi ngay." onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -427,6 +443,7 @@ export function PlaceDetailView({ row, back, catalog, locate, onDirections, onCl
         <p className="text-sm text-muted-foreground">
           Dữ liệu từ {SOURCES[row.source] ?? "người nhập"}, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}. Chỉ đường đi ngay trên bản đồ này.
         </p>
+        <Wrong key={row.id} row={row} />
       </div>
       {/* Điện thoại có các nút này ở đáy sheet. */}
       <div className="sticky bottom-0 -mx-4 border-t border-border bg-card max-md:hidden">

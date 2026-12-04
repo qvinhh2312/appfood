@@ -24,6 +24,7 @@ from app.schemas import (
     PlaceUpdate,
     Progress,
 )
+from app.services import audit
 from app.services.opening_hours import parse_opening_hours, to_multirange, week_minute
 from app.tags import allowed_tags
 
@@ -199,6 +200,7 @@ async def create_place(data: PlaceCreate, session: AsyncSession = Depends(get_se
     place = Place(id=uuid.uuid4(), source="manual", name=data.name, category=data.category.value)
     place.source_id = place.id.hex
     place.status = "open"
+    audit.record(session, "place_create", place.id)
     await _apply(session, place, data, None)
     return await _load(session, place.id)
 
@@ -211,5 +213,6 @@ async def update_place(
     if place is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")
     current = await _load(session, place_id)
+    audit.record(session, "place_edit", place.id, fields=sorted(data.model_fields_set))
     await _apply(session, place, data, current)
     return await _load(session, place_id)

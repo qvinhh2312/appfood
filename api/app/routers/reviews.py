@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Place, Review, User
+from app.models import Place, Report, Review, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_optional_client, get_redis
 from app.schemas import (
@@ -37,8 +37,8 @@ from app.schemas import (
     ReviewStatus,
     TeamMember,
 )
-from app.services import aspects, criteria, identity, limits, moderation, photos
-from app.services.accounts import current_user
+from app.services import aspects, audit, blocks, criteria, identity, limits, moderation, photos
+from app.services.accounts import current_user, optional_user
 from app.tags import allowed_tags, budget_tags
 
 router = APIRouter(tags=["reviews"])
@@ -68,12 +68,26 @@ def review_out(review: Review) -> dict:
 
 
 @router.get("/places/{place_id}/reviews", response_model=list[ReviewOut])
-async def listing(place_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
-    """Có ảnh và gửi tại quán đứng trước, rồi tới mới nhất."""
+async def listing(
+    place_id: uuid.UUID,
+    viewer: User | None = Depends(optional_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """Có ảnh và gửi tại quán đứng trước, rồi tới mới nhất. Không bày cho người xem đánh giá của
+    người họ đã chặn và đánh giá chính họ đã báo cáo."""
+    muted = await blocks.blocked_by(session, viewer)
+    apart = await blocks.apart(session, viewer)
+    shown = [Review.place_id == place_id, Review.status == "approved"]
+    if viewer:
+        reported = select(Report.review_id).where(
+            Report.reporter_id == viewer.id, Report.review_id.is_not(None)
+        )
+        shown.append(Review.id.not_in(reported))
+        shown.append(Review.user_id.is_(None) | Review.user_id.not_in(muted))
     rows = await session.execute(
         select(Review, User.public, User.team)
         .outerjoin(User, User.id == Review.user_id)
-        .where(Review.place_id == place_id, Review.status == "approved")
+        .where(*shown)
         .order_by(
             (func.cardinality(Review.photos) > 0).desc(),
             Review.verified.desc(),
@@ -83,7 +97,12 @@ async def listing(place_id: uuid.UUID, session: AsyncSession = Depends(get_sessi
     )
     return [
         ReviewOut.model_validate(
-            review_out(r) | {"author_id": r.user_id if public else None, "team": bool(team)}
+            review_out(r)
+            | {
+                "author_id": r.user_id if public and r.user_id not in apart else None,
+                "team": bool(team),
+                "mine": bool(viewer and r.user_id == viewer.id),
+            }
         )
         for r, public, team in rows
     ]
@@ -269,6 +288,7 @@ async def team_member(body: TeamMember, session: AsyncSession = Depends(get_sess
     if user is None:
         raise HTTPException(404, "Không có tài khoản dùng email này")
     user.team = body.team
+    audit.record(session, "team_on" if body.team else "team_off", user.id)
     await session.commit()
     return Response(status_code=204)
 
@@ -295,6 +315,7 @@ async def decide(
         removed, review.photos = list(review.photos), []
     review.status = body.status
     review.reviewed_at = func.now()
+    audit.record(session, f"review_{body.status}", review.id)
     await session.commit()
     photos.remove(removed)
     await session.refresh(review)

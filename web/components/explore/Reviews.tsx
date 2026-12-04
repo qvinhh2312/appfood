@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, LogIn, MapPinCheck, Pencil, Send, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Camera, Flag, LogIn, MapPinCheck, Pencil, Send, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/lib/account";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import {
 } from "@/lib/reviews";
 import { AccountDialog, type Section } from "./AccountDialog";
 import { Avatar } from "./Avatar";
+import { ReportDialog } from "./ReportDialog";
 import { formatRating, HalfStar, Rating, Stars } from "./Stars";
 
 type Props = {
@@ -50,7 +51,8 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
   const [zoom, setZoom] = useState<string | null>(null);
   const account = useAccount();
   const [signIn, setSignIn] = useState<Section | null>(null);
-  const reviews = useQuery({ queryKey: ["reviews", row.id], queryFn: () => getReviews(row.id) });
+  const reviews = useQuery({ queryKey: ["reviews", row.id, account?.id], queryFn: () => getReviews(row.id) });
+  const [reporting, setReporting] = useState<string | null>(null);
   const client = useQueryClient();
   const criteria = useCriteria(row.kind);
   const profile = useQuery({ queryKey: ["profile", row.id], queryFn: () => getProfile(row.id), enabled: rated(row.kind) });
@@ -122,10 +124,30 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
       {reviews.data?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có đánh giá nào. Bạn ăn rồi thì kể mọi người nghe nhé.</p>}
       <ul className="space-y-4">
         {reviews.data?.map((review) => (
-          <ReviewItem key={review.id} review={review} catalog={catalog} criteria={criteria} onPhoto={setZoom} onPerson={onPerson} />
+          <ReviewItem
+            key={review.id}
+            review={review}
+            catalog={catalog}
+            criteria={criteria}
+            onPhoto={setZoom}
+            onPerson={onPerson}
+            onReport={review.mine ? undefined : () => (account ? setReporting(review.id) : setSignIn("login"))}
+          />
         ))}
       </ul>
 
+      {reporting && account && (
+        <ReportDialog
+          kind="review"
+          id={reporting}
+          title="Báo cáo đánh giá này"
+          note="Đánh giá này ẩn khỏi trang quán với bạn; người quản trị đọc rồi quyết có gỡ hẳn không."
+          onClose={() => {
+            setReporting(null);
+            void client.invalidateQueries({ queryKey: ["reviews", row.id] });
+          }}
+        />
+      )}
       {writing && account && (
         <ReviewForm
           row={row}
@@ -227,9 +249,17 @@ function Invite({ row }: { row: Row }) {
   );
 }
 
-type ItemProps = { review: Review; catalog: TagCatalog | undefined; criteria: CriteriaSet | undefined; onPhoto: (name: string) => void; onPerson?: (id: string) => void };
+type ItemProps = {
+  review: Review;
+  catalog: TagCatalog | undefined;
+  criteria: CriteriaSet | undefined;
+  onPhoto: (name: string) => void;
+  onPerson?: (id: string) => void;
+  /** Bỏ trống với đánh giá của chính bạn. */
+  onReport?: () => void;
+};
 
-function ReviewItem({ review, catalog, criteria, onPhoto, onPerson }: ItemProps) {
+function ReviewItem({ review, catalog, criteria, onPhoto, onPerson, onReport }: ItemProps) {
   const ticks = review.criteria ?? {};
   const chosen = (good: boolean) => (criteria?.criteria ?? []).filter((c) => ticks[c.code] === good);
   const groups = Object.values(catalog ?? {}).flatMap((g) => g ?? []);
@@ -253,13 +283,20 @@ function ReviewItem({ review, catalog, criteria, onPhoto, onPerson }: ItemProps)
   );
   return (
     <li className="space-y-1.5">
-      {id && onPerson ? (
-        <button type="button" onClick={() => onPerson(id)} className="flex min-h-12 max-w-full items-center gap-2.5 rounded-xl">
-          {who}
-        </button>
-      ) : (
-        <div className="flex items-center gap-2.5">{who}</div>
-      )}
+      <div className="flex items-center justify-between gap-1">
+        {id && onPerson ? (
+          <button type="button" onClick={() => onPerson(id)} className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-xl">
+            {who}
+          </button>
+        ) : (
+          <div className="flex min-h-12 min-w-0 items-center gap-2.5">{who}</div>
+        )}
+        {onReport && (
+          <button type="button" onClick={onReport} aria-label={`Báo cáo đánh giá của ${name}`} className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
+            <Flag aria-hidden className="size-4" />
+          </button>
+        )}
+      </div>
       {review.team && <p className="w-fit rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium">Đội khảo sát</p>}
       {review.verified && (
         <p className="flex items-center gap-1 text-sm font-medium text-open">

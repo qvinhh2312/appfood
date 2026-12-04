@@ -66,7 +66,7 @@ async function call<T>(
         : `Dữ liệu không hợp lệ (${response.status})`;
     throw new ApiError(response.status, message);
   }
-  return response.json();
+  return response.status === 204 ? (undefined as T) : response.json();
 }
 
 export function listPlaces(token: string, filter: ListFilter) {
@@ -192,3 +192,27 @@ export async function getPendingPhoto(token: string, name: string) {
   if (!response.ok) throw new ApiError(response.status, "Không tải được ảnh");
   return response.blob();
 }
+
+export type ReportKind = "place" | "review" | "person";
+export type ReportedItem = {
+  kind: ReportKind;
+  target_id: string;
+  /** Số mạng khác nhau đã báo. */
+  people: number;
+  since: string;
+  reasons: Record<string, number>;
+  notes: string[];
+  title: string;
+  place_name: string | null;
+  detail: string | null;
+  rating: number | null;
+  photos: string[];
+  state: string;
+};
+export type ReportAction = "close_temp" | "close_perm" | "remove_review" | "make_private";
+export type AdminLog = { action: string; target_id: string | null; detail: Record<string, unknown> | null; at: string };
+
+export const listReports = (token: string) => call<{ items: ReportedItem[]; total: number }>(token, "/reports");
+export const resolveReport = (token: string, item: ReportedItem, status: "done" | "dismissed", action?: ReportAction) =>
+  call<void>(token, "/reports", "PUT", { kind: item.kind, target_id: item.target_id, status, action: action ?? null });
+export const listActions = (token: string) => call<AdminLog[]>(token, "/actions");
