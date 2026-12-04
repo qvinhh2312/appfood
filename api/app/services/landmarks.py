@@ -105,6 +105,33 @@ async def street_spot(session: AsyncSession, name: str) -> Spot | None:
     return Spot(f"Đường {street.title()}", float(lat), float(lng))
 
 
+HOUSE_NUMBER = re.compile(r"^(?:(?:số(?: nhà)?|ngõ|ngách|hẻm)\s*)?\d+[\w/-]*\s+", re.IGNORECASE)
+
+
+async def start_spot(session: AsyncSession, text: str) -> tuple[Spot, bool] | None:
+    """Điểm đi người dùng gõ. Trả (chỗ, chỉ là ước chừng).
+
+    Có Goong thì tìm đúng địa chỉ. Không có thì chỉ định vị được tên chỗ quen hoặc tên đường:
+    bỏ số nhà, số ngõ rồi lấy giữa đường, và nói rõ là ước chừng.
+    """
+    suggestions = await geocoding.search_address(text, *HANOI)
+    if suggestions and (at := await geocoding.address_location(suggestions[0]["ref"])):
+        return Spot(suggestions[0]["label"], *at), False
+    bare = text.split(",")[0].strip()
+    numbered = False
+    while found := HOUSE_NUMBER.match(bare):
+        bare, numbered = bare[found.end() :], True
+    # "118 đường Cầu Giấy" là một con đường, không phải cả khu Cầu Giấy.
+    if not numbered and (spot := exact_landmark(bare)):
+        return spot, True
+    if spot := await street_spot(session, bare):
+        # "giữa đường X": nói luôn là lấy khoảng giữa con đường.
+        return Spot(f"giữa {spot.label[0].lower()}{spot.label[1:]}", spot.lat, spot.lng), True
+    if not numbered and (spot := match_landmark(bare)):
+        return spot, True
+    return None
+
+
 async def locate(session: AsyncSession, name: str) -> Spot | None:
     if spot := match_landmark(name):
         return spot

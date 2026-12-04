@@ -314,3 +314,15 @@ def test_urgent_needs_are_handed_to_the_interface(client, claude):
     assert next(e for e in events if e["type"] == "service")["kind"] == "fuel"
     assert "tìm liền" in "".join(e["text"] for e in events if e["type"] == "text")
     assert len(claude.requests) == 1  # không gọi model thêm lượt nào
+
+
+def test_search_without_criteria_says_it_is_not_a_taste_match(client, claude):
+    claude.replies = [
+        reply(tool("search_places", {"category": "cafe"})),
+        reply(text("Đây là mấy quán gần.")),
+    ]
+    events = chat(client, claude, "quán nào cũng được")
+    result = next(e for e in events if e["type"] == "places")["result"]
+    assert any(note.startswith("Chưa lọc theo") for note in result["notes"]) == bool(
+        result["matches"]
+    )

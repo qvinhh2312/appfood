@@ -11,7 +11,7 @@ import { getPlace, getTags, searchPlaces, searchText, type SearchResult, type Te
 import { getChatStatus, searchCriteria, type RankedResult, type TopAsk } from "@/lib/chatApi";
 import { emptyCriteria, type Criteria } from "@/lib/criteria";
 import { distanceBetween, type LatLng } from "@/lib/distance";
-import { bestRows, browseRows, searchRows, circleOf, criteriaLines, friendRows, fromMe, isService, keptRows, matchRows, otherRows, queryKind, topRows, withHonours, type Area, type Kind } from "@/lib/explore";
+import { bestRows, browseRows, searchRows, centreName, circleOf, criteriaLines, friendRows, measuredFrom, isService, keptRows, matchRows, otherRows, queryKind, topRows, withHonours, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { readIntent, type ServiceKind } from "@/lib/intent";
 import { viewList, type ListRef } from "@/lib/lists";
@@ -24,7 +24,7 @@ import { halfTyped, logTouch, showing } from "@/lib/searchLog";
 import { wishes } from "@/lib/wishes";
 import { AccountDialog, type Section } from "./AccountDialog";
 import { AreaDialog, type Point } from "./AreaDialog";
-import { NeedStep, Reasoning } from "./Ask";
+import { isPlain, NeedStep, Reasoning } from "./Ask";
 import type { CardActions } from "./Cards";
 import { CHAT_LOW, CHAT_WIDTH, ChatDrawer } from "./ChatDrawer";
 import { DirectionsPanel } from "./DirectionsPanel";
@@ -46,6 +46,7 @@ import { TopPanel } from "./TopPanel";
 import { useAssistant } from "./useAssistant";
 import { useDirections } from "./useDirections";
 import { useLocation } from "./useLocation";
+import { originLabel, type Distances, type Origin } from "./Origin";
 import { useTheme } from "./useTheme";
 
 const ExploreMap = dynamic(() => import("./ExploreMap"), { ssr: false });
@@ -166,6 +167,12 @@ export function ExploreScreen() {
     enabled: exploring,
   });
 
+  // Người dùng nói đi từ đâu thì mọi con số km tính từ đó. Chỉ nhớ trong lần mở trang này.
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const start = useMemo(() => {
+    const at = origin ? (origin.kind === "me" ? me : origin.at) : null;
+    return origin && at ? { label: originLabel(origin), at } : null;
+  }, [origin, me]);
   const found = useMemo(
     () =>
       picks
@@ -184,26 +191,26 @@ export function ExploreScreen() {
     queryFn: ({ signal }) => searchPlaces({ ...homeFrame, radius: HOME_RADIUS }, { categories: HOME_KINDS, openNow: openOnly, limit: 200 }, signal),
     enabled: home,
   });
-  const homeRows = useMemo(() => fromMe(browseRows(nearby.data?.places ?? [], area, tags.data), me), [nearby.data, area, tags.data, me]);
+  const homeRows = useMemo(() => measuredFrom(browseRows(nearby.data?.places ?? [], area, tags.data), start), [nearby.data, area, tags.data, start]);
   const profile = useProfile();
   // Gu của bạn: đúng những quán bạn thích hoặc ghi chú, không thêm gì khác.
   const savedRows = useMemo(
-    () => fromMe(keptRows(device && profile.data ? [...profile.data.saved, ...profile.data.noted] : [], area, tags.data), me),
-    [device, profile.data, area, tags.data, me],
+    () => measuredFrom(keptRows(device && profile.data ? [...profile.data.saved, ...profile.data.noted] : [], area, tags.data), start),
+    [device, profile.data, area, tags.data, start],
   );
   // Mục Bạn bè: bản đồ cho thấy quán của người đang xem, hoặc quán mới của người mình theo dõi.
   const person = useProfileOf(social ? viewing : null);
   const following = useQuery({ queryKey: ["people", "places", account?.id], queryFn: followedPlaces, enabled: social && !viewing && !!account });
   const friends = useMemo(() => {
-    if (!viewing) return fromMe(friendRows(following.data ?? [], area, tags.data), me);
+    if (!viewing) return measuredFrom(friendRows(following.data ?? [], area, tags.data), start);
     const p = person.data;
     if (!p) return [];
     const who = { id: p.id, name: p.name };
     const touched = p.favourites.map((place) => ({ place, who }));
-    return fromMe(friendRows(touched, area, tags.data), me);
-  }, [viewing, following.data, person.data, area, tags.data, me]);
+    return measuredFrom(friendRows(touched, area, tags.data), start);
+  }, [viewing, following.data, person.data, area, tags.data, start]);
   const listView = useQuery({ queryKey: ["lists", "view", account?.id, listRef], queryFn: () => viewList(listRef!), enabled: inList && !!listRef, retry: false });
-  const listRows = useMemo(() => fromMe(keptRows(listView.data?.places ?? [], area, tags.data), me), [listView.data, area, tags.data, me]);
+  const listRows = useMemo(() => measuredFrom(keptRows(listView.data?.places ?? [], area, tags.data), start), [listView.data, area, tags.data, start]);
   const rankArea = scopeArea(scope, area);
   const rankCircle = rankArea && circleOf(rankArea);
   const ranking = useQuery({
@@ -215,14 +222,14 @@ export function ExploreScreen() {
   // Vinh danh theo vùng đang nhìn; màn đầu và bảng cả Hà Nội thì lấy toàn thành phố.
   const bestCircle = topping ? rankCircle : exploring ? circle : null;
   const best = useQuery({ queryKey: ["top", "best", bestCircle], queryFn: () => getBest(bestCircle), staleTime: 60_000 });
-  const allBest = useMemo(() => fromMe(bestRows(best.data?.entries ?? [], area, tags.data), me), [best.data, area, tags.data, me]);
+  const allBest = useMemo(() => measuredFrom(bestRows(best.data?.entries ?? [], area, tags.data), start), [best.data, area, tags.data, start]);
   const baseRows = useMemo(() => {
     if (topping) return rankRows;
     if (gu) return savedRows;
     if (social) return friends;
     if (inList) return listRows;
-    return exploring ? fromMe(found, me) : home ? homeRows : [];
-  }, [topping, rankRows, gu, savedRows, social, friends, inList, listRows, exploring, found, me, home, homeRows]);
+    return exploring ? measuredFrom(found, start) : home ? homeRows : [];
+  }, [topping, rankRows, gu, savedRows, social, friends, inList, listRows, exploring, found, start, home, homeRows]);
   const rows = useMemo(() => (gu || inList ? baseRows : withHonours(baseRows, allBest)), [gu, inList, baseRows, allBest]);
   // Đang xem gợi ý thì bản đồ vẫn cho thấy các quán khác quanh đó để tham khảo.
   const picked = tab === "explore" && picks !== null;
@@ -233,8 +240,8 @@ export function ExploreScreen() {
     enabled: picked,
   });
   const others = useMemo(
-    () => (picked ? fromMe(otherRows(around.data?.places ?? [], rows, area, tags.data), me) : []),
-    [picked, around.data, rows, area, tags.data, me],
+    () => (picked ? measuredFrom(otherRows(around.data?.places ?? [], rows, area, tags.data), start) : []),
+    [picked, around.data, rows, area, tags.data, start],
   );
   // Chấm vinh danh đi theo loại đang xem.
   const shownKinds: Kind[] = topping
@@ -739,6 +746,13 @@ export function ExploreScreen() {
   // Điện thoại chưa mở hết sheet: phiếu một hàng. Đang cần gấp hay quá nhiều dòng thì bớt cả chữ giải thích.
   const strip = !wide && snap !== "full";
   const compact = !wide && (snap === "peek" || (snap === "half" && (lines.length > 3 || !!urgent)));
+  const measured = !gu && !social && !inList && !topping;
+  const distances: Distances = {
+    origin,
+    centre: !measured ? null : answer?.center ? answer.center.label : area.type === "point" ? centreName(area) : null,
+    locate: request,
+    onOrigin: setOrigin,
+  };
   const lastReply = [...assistant.messages].reverse().find((m) => m.from === "bot" && !m.invite)?.text ?? null;
 
   const header = (
@@ -746,7 +760,7 @@ export function ExploreScreen() {
       {filtering && (strip ? <TicketStrip lines={lines} onClear={reset} /> : <Ticket lines={lines} onClear={reset} />)}
       <div className="flex items-center justify-between gap-2">
         <h1 className="font-heading text-xl font-bold" aria-live="polite">
-          {state !== "ready" ? "Địa điểm" : picks ? (total ? `${total} gợi ý` : "Chưa có gợi ý") : `${total} địa điểm`}{" "}
+          {state !== "ready" ? "Địa điểm" : picks ? (total ? `${total} ${isPlain(picks) ? "quán" : "gợi ý"}` : "Chưa có gợi ý") : `${total} địa điểm`}{" "}
           {answerWhere ?? (area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`)}
         </h1>
         <Button variant="ghost" className="-mr-2 size-11 shrink-0" onClick={reset} aria-label="Về màn tìm kiếm">
@@ -826,7 +840,7 @@ export function ExploreScreen() {
       </Button>
     </div>
   ) : picks && !rows.length ? null : (
-    <PlaceRows rows={rows} state={state} selectedId={selectedId} numbered={picks !== null} onSelect={select} onReset={reset} onRetry={() => browse.refetch()} />
+    <PlaceRows rows={rows} state={state} selectedId={selectedId} numbered={picks !== null} onSelect={select} onReset={reset} onRetry={() => browse.refetch()} distances={distances} />
   );
 
   const detail = (back: boolean) =>
@@ -837,6 +851,7 @@ export function ExploreScreen() {
         back={back}
         catalog={tags.data}
         locate={request}
+        distances={distances}
         onDirections={() => showDirections(selected)}
         onClose={() => setSelectedId(null)}
         onPerson={showPeople}
@@ -872,7 +887,7 @@ export function ExploreScreen() {
   // Điện thoại đang xem một quán: các việc chính nằm sẵn dưới ngón cái.
   const actions = !wide && selected && !trip && <PlaceActions row={selected} onDirections={() => showDirections(selected)} />;
 
-  const guPanel = <GuPanel profile={profile} rows={savedRows} selectedId={selectedId} onSelect={select} onExplore={() => (exploring ? explore() : reset())} onList={(id) => showList({ id })} />;
+  const guPanel = <GuPanel profile={profile} rows={savedRows} selectedId={selectedId} onSelect={select} onExplore={() => (exploring ? explore() : reset())} onList={(id) => showList({ id })} distances={distances} />;
 
   const listPanel = (
     <ListPanel
@@ -884,6 +899,7 @@ export function ExploreScreen() {
       onDeleted={showGu}
       onPerson={showPeople}
       token={listRef && "token" in listRef ? listRef.token : null}
+      distances={distances}
     />
   );
 

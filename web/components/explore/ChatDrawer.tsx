@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import type { SavedSearch } from "@/lib/account";
 import type { TopAsk } from "@/lib/chatApi";
 import { readIntent } from "@/lib/intent";
-import { composeAnswers, toggle, type Question } from "@/lib/questions";
+import { composeAnswers, shownAnswers, toggle, type Question } from "@/lib/questions";
 import { BranchCard, ServiceCard, type CardActions } from "./Cards";
 import { ChatHistory } from "./ChatHistory";
 import type { Answering, Assistant } from "./useAssistant";
@@ -205,7 +205,7 @@ function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, o
                             : "bg-muted"
                       }`}
                     >
-                      {m.text}
+                      {m.text.replace(/\n{3,}/g, "\n\n")}
                     </p>
                   )}
                   {m.card?.type === "service" && <ServiceCard state={m.card} actions={actions} onChange={(next) => setCard(i, next)} />}
@@ -311,7 +311,7 @@ function Stepper({ questions, optional, onDone, onEnough }: StepperProps) {
     const message = composeAnswers(questions, chosen, typed);
     if (!message && optional) return onEnough();
     const rest = questions.filter((_, i) => !chosen[i].length && !typed[i].trim());
-    onDone(message || "Gợi ý luôn", { rest });
+    onDone(message || "Gợi ý luôn", { rest, shown: shownAnswers(chosen, typed) || "Gợi ý luôn" });
   };
   const finish = () => done(picks, notes);
   const next = () => (last ? finish() : setStep(step + 1));

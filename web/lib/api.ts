@@ -185,6 +185,19 @@ export function addressLocation(ref: string) {
   return get<LatLng>("/geocode/location", new URLSearchParams({ ref }));
 }
 
+export type StartPoint = LatLng & { label: string; approximate: boolean };
+
+/** Địa chỉ người dùng gõ làm điểm đi. */
+export async function findStart(q: string): Promise<StartPoint> {
+  const response = await fetch(`${API}/geocode/spot?${new URLSearchParams({ q })}`).catch(() => null);
+  if (!response) throw new Error("Mình chưa kết nối được máy chủ, bạn thử lại nha.");
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    throw new Error(typeof detail === "string" ? detail : "Mình chưa tìm được, bạn thử lại nha.");
+  }
+  return response.json();
+}
+
 export function getTags() {
   return get<TagCatalog>("/tags", new URLSearchParams());
 }

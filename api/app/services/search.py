@@ -15,6 +15,11 @@ from app.tags import dish_tags, label_of
 
 TOP = 5
 CANDIDATES = 500
+# Không có gì để so khớp thì phải nói, kẻo danh sách theo độ gần bị hiểu là gợi ý hợp gu.
+PLAIN = (
+    "Chưa lọc theo điều gì bạn cần: mấy quán này đứng trên nhờ gần và thông tin đầy đủ hơn, "
+    "chưa phải quán hợp ý."
+)
 
 
 # Ít lượt thì điểm bị kéo về mức chung, như cách xếp danh sách bên web.
@@ -231,6 +236,8 @@ async def search_by_criteria(
             )
     if limit == TOP and ranked and len(ranked) < limit:  # chỉ nhắc ở bảng gợi ý ngắn
         notes.append("Ít kết quả: thử mở rộng bán kính hoặc chuyển tiêu chí sang ưu tiên.")
+    if limit == TOP and ranked and not (required or preferred or dishes or criteria.name_query):
+        notes.append(PLAIN)
     top = ranked[:limit]
     # "Giống bạn": theo điều vừa tick; chưa tick gì thì theo đặc điểm trong gu đã nhớ.
     ticked = set(criteria.required + criteria.preferred)

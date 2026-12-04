@@ -8,6 +8,7 @@ import type { Row } from "@/lib/explore";
 import { forget, record, remember, useDevice, type Profile } from "@/lib/me";
 import { ListShelf } from "./Lists";
 import { Note } from "./Note";
+import type { Distances } from "./Origin";
 import { PlaceRows } from "./Places";
 import { WHAT_IS_KEPT } from "./Preference";
 
@@ -20,6 +21,7 @@ type Props = {
   onExplore: () => void;
   /** Xem một danh sách đặt tên trên bản đồ. */
   onList: (id: string) => void;
+  distances: Distances;
 };
 
 /** Quán không thích chỉ nằm ở đây; bỏ đánh dấu thì lại được gợi ý. */
@@ -67,7 +69,7 @@ function Disliked({ places }: { places: Profile["hidden"] }) {
 }
 
 /** "Gu của bạn": những quán bạn thích (kèm ghi chú), và quán không thích để đổi ý. */
-export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList }: Props) {
+export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList, distances }: Props) {
   const device = useDevice();
   const account = useAccount();
   const queries = useQueryClient();
@@ -128,6 +130,7 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
           selectedId={selectedId}
           numbered={false}
           onSelect={onSelect}
+          distances={distances}
           onReset={onExplore}
           onRetry={() => void profile.refetch()}
           below={(row) => (

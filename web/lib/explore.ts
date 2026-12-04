@@ -45,7 +45,8 @@ export type Row = {
   hours: string | null;
   /** Cách bạn hoặc cách tâm vùng; null khi đang xem cả khu mà chưa biết vị trí của bạn. */
   distance: number | null;
-  fromMe: boolean;
+  /** Tên điểm đi người dùng đã chọn để đo khoảng cách; null là đo từ điểm đang tìm. */
+  from: string | null;
   rating: number | null;
   reviews: number;
   cover: string | null;
@@ -106,7 +107,7 @@ export function toRow(place: Place, area: Area, catalog: TagCatalog | undefined)
     isOpen: place.is_open,
     hours: place.opening_hours,
     distance: area.type === "point" ? place.distance_m : null,
-    fromMe: false,
+    from: null,
     rating: place.rating,
     reviews: place.review_count,
     cover: place.cover,
@@ -165,14 +166,14 @@ export function browseRows(places: Place[], area: Area, catalog?: TagCatalog): R
           ? `Xếp theo ${p.recent_sources} nguồn nhắc tới trong 30 ngày`
           : p.distance_m === null
             ? "Chưa có đánh giá hay lượt nhắc"
-            : `Chưa có đánh giá, xếp theo độ gần: cách tâm ${formatDistance(p.distance_m)}`,
+            : `Chưa có đánh giá, xếp theo độ gần: cách ${centreName(area)} ${formatDistance(p.distance_m)}`,
     })),
   );
 }
 
 /** Kết quả ô tìm: giữ đúng thứ tự máy chủ đã xếp. */
 export function searchRows(result: Pick<TextSearchResult, "places" | "why" | "center">, area: Area, catalog?: TagCatalog): Row[] {
-  const from = result.center?.label ?? "tâm vùng";
+  const from = result.center?.label ?? centreName(area);
   return ranked(
     result.places.map((p) => {
       const row = toRow(p, area, catalog);
@@ -188,13 +189,22 @@ export function searchRows(result: Pick<TextSearchResult, "places" | "why" | "ce
   );
 }
 
-/** Biết vị trí thật thì khoảng cách tính từ chỗ bạn đứng, không phải từ tâm vùng. */
-export function fromMe(rows: Row[], me: LatLng | null): Row[] {
-  if (!me) return rows;
-  return rows.map((row) => ({ ...row, distance: distanceBetween(me, row), fromMe: true }));
+/** Chỗ người dùng nói là đi từ đó: vị trí của họ hoặc một địa chỉ họ gõ. */
+export type Start = { label: string; at: LatLng };
+
+/** Người dùng đã nói đi từ đâu thì khoảng cách tính từ đó; chưa nói thì giữ khoảng cách tới điểm đang tìm. */
+export function measuredFrom(rows: Row[], start: Start | null): Row[] {
+  if (!start) return rows;
+  return rows.map((row) => ({ ...row, distance: distanceBetween(start.at, row), from: start.label }));
 }
 
-const NO_REVIEWS = "Chưa có lượt đánh giá";
+/** Gọi điểm đang tìm bằng tên người dùng hiểu được. */
+export function centreName(area: Area): string {
+  if (area.type === "district") return `giữa ${area.name}`;
+  return area.from === "me" ? "chỗ bạn" : area.from === "pin" ? "ghim" : area.label;
+}
+
+export const NO_REVIEWS = "Chưa có lượt đánh giá";
 
 /** Lý do theo đánh giá: bao nhiêu lượt, và người tick giống bạn chấm cao bao nhiêu phần. */
 export function reviewNotes({ place, peers }: Pick<Match, "place" | "peers">): string[] {
@@ -318,7 +328,7 @@ export function matchRows(matches: Match[], area: Area, catalog?: TagCatalog): R
     const next = rows[i + 1] && byId.get(rows[i + 1].id);
     const mine = byId.get(row.id)!;
     // Kế hoạch nhiều chặng: chỉ so hai quán cùng loại.
-    return { ...row, why: whyAbove(mine, next && next.place.category === mine.place.category ? next : undefined, i + 2) };
+    return { ...row, why: whyAbove(mine, next && next.place.category === mine.place.category ? next : undefined, i + 2, centreName(area)) };
   });
 }
 

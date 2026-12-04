@@ -755,3 +755,21 @@ Trước khi mời bạn bè, đi thử như người mới và gỡ những ch�
   lệnh thu thập bằng chứng. Danh sách khu ở [api/app/areas.py](api/app/areas.py) và `DISTRICTS`
   trong [web/lib/explore.ts](web/lib/explore.ts). Khung là gần đúng, không phải ranh giới.
 
+## 41. Hỏi cho đúng, nói thật khi không lọc, đo km từ chỗ đi (05/12/2026)
+
+Chạy thử "view đẹp, tối nay" thấy: câu hỏi có đáp án "Ai cũng được" chọn chung được với đáp án
+khác; chưa quán nào có dữ liệu view, người dùng đáp "quán nào cũng được" thì app bày 5 quán gần
+đó như gợi ý, phần "Vì sao mình gợi ý" để trống; cột km đo từ vị trí thật còn lý do ghi "cách tâm".
+
+- **Đáp án "sao cũng được"** bị máy chủ bỏ khỏi câu hỏi (`ANY_ANSWER` trong `schemas.py`), prompt
+  cũng cấm. Còn dưới hai đáp án thì giữ nguyên.
+- **Không còn điều gì để so** (không tiêu chí, không món, không tên): kết quả kèm ghi chú "Chưa lọc
+  theo điều gì bạn cần", trợ lý phải nói vậy; giao diện ghi "N quán", "Chưa lọc theo gu nào".
+- **Trợ lý** không tự thêm chuyện chi nhánh, không gian, view ngoài dữ liệu trả về.
+- **Khung trái:** phần lý do không bao giờ trống (thiếu lời trợ lý thì ghi trọng số xếp); "Chưa có
+  lượt đánh giá" nằm cùng hàng giờ mở; lý do không lặp khoảng cách, "gần hơn" nói rõ gần cái gì.
+- **Điểm đi:** `GET /geocode/spot?q=` đổi chữ người dùng gõ ra toạ độ. Có Goong thì tìm đúng địa
+  chỉ. Không có thì chỉ tới tên chỗ quen hoặc giữa con đường (bỏ số nhà), đánh dấu ước chừng.
+  Khoảng cách tính ngay trên máy, đường chim bay; không lưu điểm đi.
+- Chưa làm: km theo đường đi thật trong danh sách (chỉ có khi bấm "Chỉ đường"); tìm đúng số nhà
+  cần `GOONG_API_KEY`.

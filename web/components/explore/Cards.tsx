@@ -45,7 +45,7 @@ const clock = () => new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", mi
 
 const asRows = (places: Place[], at: LatLng, fromMe: boolean): Row[] => {
   const area: Area = { type: "point", from: "me", label: "quanh bạn", at, radius: 1000 };
-  return keptRows(places, area).map((row) => ({ ...row, distance: distanceBetween(at, row), fromMe }));
+  return keptRows(places, area).map((row) => ({ ...row, distance: distanceBetween(at, row), from: fromMe ? "chỗ bạn" : null }));
 };
 
 function Results({ title, rows, actions }: { title: string; rows: Row[]; actions: CardActions }) {
@@ -66,7 +66,7 @@ function Results({ title, rows, actions }: { title: string; rows: Row[]; actions
                   <span className="block text-base leading-snug font-semibold break-words">{row.name}</span>
                   <span className="block text-sm text-muted-foreground">
                     {[
-                      row.distance === null ? null : `${formatDistance(Math.round(row.distance))} ${row.fromMe ? "từ bạn" : "từ tâm vùng"}`,
+                      row.distance === null ? null : `${formatDistance(Math.round(row.distance))} ${row.from ? "từ bạn" : "từ tâm vùng"}`,
                       row.isOpen ? "đang mở" : "chưa rõ giờ",
                     ]
                       .filter(Boolean)

@@ -16,12 +16,17 @@ const match = (fit: number, near: number, matched: string[]) =>
 
 test("nói quán đứng trên nhờ thành phần nào", () => {
   const why = whyAbove(match(1, 0.5, ["Rooftop"]), match(0.5, 0.5, []), 2);
-  assert.equal(why, "Khớp 1/2 điều bạn cần, cách tâm 320 m. Đứng trên quán số 2 vì khớp điều bạn cần hơn.");
+  assert.equal(why, "Khớp 1/2 điều bạn cần. Đứng trên quán số 2 vì khớp điều bạn cần hơn.");
 });
 
 test("ngang điểm thì nói là gần như ngang, quán cuối không so", () => {
   assert.match(whyAbove(match(1, 0.5, []), match(1, 0.5, []), 3), /Gần như ngang quán số 3/);
   assert.doesNotMatch(whyAbove(match(1, 0.5, []), undefined, 6), /số 6/);
+});
+
+test("gần hơn thì nói gần cái gì, không lặp lại khoảng cách", () => {
+  const why = whyAbove(match(1, 1, []), match(1, 0.2, []), 2, "ghim");
+  assert.equal(why, "Khớp 0/1 điều bạn cần. Đứng trên quán số 2 vì gần ghim hơn.");
 });
 
 test("trọng số ghi từ nặng tới nhẹ", () => {

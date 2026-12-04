@@ -1,5 +1,6 @@
 "use client";
 
+import type { Distances } from "@/components/explore/Origin";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Flag, Link2, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -224,10 +225,11 @@ type PanelProps = {
   onPerson: (id: string) => void;
   /** Link người khác gửi: cần mã để báo cáo. */
   token: string | null;
+  distances: Distances;
 };
 
 /** Một danh sách đang xem trên bản đồ: của mình, hoặc mở từ link người khác gửi. */
-export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted, onPerson, token }: PanelProps) {
+export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted, onPerson, token, distances }: PanelProps) {
   const account = useAccount();
   const queries = useQueryClient();
   const [reporting, setReporting] = useState(false);
@@ -300,6 +302,7 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
           selectedId={selectedId}
           numbered={false}
           onSelect={onSelect}
+          distances={distances}
           onReset={onClose}
           onRetry={() => void view.refetch()}
           below={

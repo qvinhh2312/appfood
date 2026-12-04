@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import date, datetime
 from enum import StrEnum
@@ -76,6 +77,13 @@ class AddressSuggestion(BaseModel):
 class LatLng(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
+
+
+class StartPoint(LatLng):
+    """Chỗ người dùng gõ làm điểm đi, để đo khoảng cách."""
+
+    label: str
+    approximate: bool  # chỉ biết tới đường hoặc khu, chưa tới số nhà
 
 
 class ReverseResult(BaseModel):
@@ -180,10 +188,25 @@ class Criteria(BaseModel):
 Option = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
+# Đáp án kiểu "sao cũng được": giao diện đã có "Bỏ qua câu này" và "Gợi ý luôn".
+ANY_ANSWER = re.compile(
+    r"\b(ai|nào|sao|gì|đâu)\b[\w ]{0,12}?\b(cũng|đều) (được|ok|oke|ổn)\b"
+    r"|không quan trọng|không yêu cầu|^(tuỳ|tùy)\b",
+    re.IGNORECASE,
+)
+
+
 class Question(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=160)]
     options: list[Option] = Field(min_length=2, max_length=8)
     multi: bool = False  # được chọn nhiều đáp án
+
+    @model_validator(mode="after")
+    def only_real_choices(self):
+        kept = [o for o in self.options if not ANY_ANSWER.search(o)]
+        if len(kept) >= 2:  # còn một lựa chọn thì giữ nguyên, câu hỏi cần ít nhất hai nút
+            self.options = kept
+        return self
 
 
 class Questions(BaseModel):

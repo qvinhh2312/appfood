@@ -55,6 +55,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "App chỉ hỏi quyền vị trí khi bạn bấm. Toạ độ được gửi về máy chủ để tìm quán quanh đó; nhật ký máy chủ chỉ giữ toạ độ làm tròn khoảng 1 km.",
       "Khi gửi đánh giá và tick “Mình đang ở quán”, toạ độ chỉ dùng để so khoảng cách rồi bỏ.",
+      "Đo km từ chỗ bạn đi: chọn “vị trí của tôi” thì đo ngay trên máy; gõ địa chỉ thì chữ bạn gõ được gửi tới máy chủ để tìm chỗ. App không lưu điểm đi vào tài khoản, tải lại trang là hết.",
     ],
   },
   {

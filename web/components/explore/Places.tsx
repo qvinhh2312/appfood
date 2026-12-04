@@ -9,7 +9,7 @@ import { useAccount } from "@/lib/account";
 import type { TagCatalog } from "@/lib/api";
 import { MAX_COMPARE, MIN_COMPARE, togglePick } from "@/lib/compare";
 import type { LatLng } from "@/lib/distance";
-import { fullAddress, type Row } from "@/lib/explore";
+import { fullAddress, NO_REVIEWS, type Row } from "@/lib/explore";
 import { SOURCE_SHOWN } from "@/lib/field";
 import { formatDistance } from "@/lib/geo";
 import { icon3d, iconKey } from "@/lib/icons";
@@ -20,6 +20,7 @@ import { CompareDialog } from "./Compare";
 import { ReportDialog } from "./ReportDialog";
 import { KINDS } from "./kinds";
 import { ListButton } from "./ListPicker";
+import { OriginBar, type Distances } from "./Origin";
 import { KeptNote } from "./Note";
 import { ActionPills } from "./Preference";
 import { Reviews } from "./Reviews";
@@ -46,6 +47,8 @@ type ListProps = {
   onSelect: (id: string) => void;
   onReset: () => void;
   onRetry: () => void;
+  /** Có thì danh sách nói km tính từ đâu và cho người dùng chọn điểm đi. */
+  distances?: Distances;
   /** Thêm dưới mỗi quán, ngoài vùng chạm mở chi tiết. */
   below?: (row: Row) => React.ReactNode;
 };
@@ -66,7 +69,7 @@ function Notice({ title, text, action, onAction }: { title: string; text: string
   );
 }
 
-export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset, onRetry, below }: ListProps) {
+export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset, onRetry, distances, below }: ListProps) {
   /** Đang chọn quán để so sánh; null là xem danh sách bình thường. */
   const [picked, setPicked] = useState<string[] | null>(null);
   const [comparing, setComparing] = useState(false);
@@ -101,17 +104,19 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
           </Button>
         </div>
       ) : (
-        rows.length >= MIN_COMPARE && (
-          <div className="flex justify-end px-4">
-            <button type="button" onClick={() => setPicked([])} className="flex h-11 items-center gap-1.5 text-sm font-semibold text-link">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 px-4">
+          {distances && <OriginBar distances={distances} />}
+          {rows.length >= MIN_COMPARE && (
+            <button type="button" onClick={() => setPicked([])} className="ml-auto flex h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-link">
               <Columns2 aria-hidden className="size-4" /> So sánh quán
             </button>
-          </div>
-        )
+          )}
+        </div>
       )}
       {comparing && chosen.length >= MIN_COMPARE && (
         <CompareDialog
           rows={chosen}
+          distances={distances}
           onClose={() => setComparing(false)}
           onOpen={(id) => {
             setComparing(false);
@@ -158,6 +163,7 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
                   <span className="flex flex-wrap items-center gap-x-3 text-sm">
                     {row.rating !== null && <Rating value={row.rating} count={row.reviews} />}
                     <Opening row={row} />
+                    {row.notes.includes(NO_REVIEWS) && <span className="text-muted-foreground">{NO_REVIEWS}</span>}
                     {row.sources > 0 && <span className="text-muted-foreground">{row.sources} nguồn nhắc tới</span>}
                   </span>
                   <span className="block truncate text-sm text-muted-foreground">
@@ -172,7 +178,7 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
                     </span>
                   )}
                   {row.honour && <Honour row={row} />}
-                  {[...row.because, ...row.notes].map((line) => (
+                  {[...row.because, ...row.notes.filter((note) => note !== NO_REVIEWS)].map((line) => (
                     <span key={line} className="mt-1 block text-sm font-medium text-pretty">
                       {line}
                     </span>
@@ -284,6 +290,7 @@ type DetailProps = {
   back: boolean;
   catalog: TagCatalog | undefined;
   locate: () => Promise<LatLng>;
+  distances: Distances;
   onDirections: () => void;
   onClose: () => void;
   onPerson: (id: string) => void;
@@ -360,7 +367,7 @@ function Wrong({ row }: { row: Row }) {
   );
 }
 
-export function PlaceDetailView({ row, back, catalog, locate, onDirections, onClose, onPerson }: DetailProps) {
+export function PlaceDetailView({ row, back, catalog, locate, distances, onDirections, onClose, onPerson }: DetailProps) {
   const kind = KINDS[row.kind];
   return (
     <article className="px-4 pt-1">
@@ -384,11 +391,10 @@ export function PlaceDetailView({ row, back, catalog, locate, onDirections, onCl
               {row.hours && <span className="text-muted-foreground">, {row.hours}</span>}
             </span>
           </p>
-          {row.distance !== null && (
-            <p className="text-sm text-muted-foreground">
-              Cách {formatDistance(row.distance)} đường chim bay từ {row.fromMe ? "chỗ bạn đứng" : "tâm vùng đang tìm"}
-            </p>
-          )}
+          <OriginBar
+            distances={distances}
+            text={row.distance === null ? "Bạn đi từ đâu?" : `Cách ${formatDistance(row.distance)} đường chim bay từ ${row.from ?? distances.centre ?? "điểm đang tìm"} · Đổi`}
+          />
           {row.matched.length > 0 && <p className="text-sm font-medium text-open">Hợp: {matchedText(row)}</p>}
           {row.missed.length > 0 && <p className="text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</p>}
           {row.mentions.length > 0 && (

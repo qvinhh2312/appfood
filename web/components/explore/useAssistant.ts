@@ -27,7 +27,7 @@ export type Message = {
 };
 
 /** Lời đáp cho các câu đang hỏi; rest là những câu còn bỏ trống. */
-export type Answering = { rest: Question[] };
+export type Answering = { rest: Question[]; shown?: string };
 
 const MORE = "Mình còn gợi ý được nhiều lắm. Nếu mấy chỗ này chưa hợp ý thì cho mình thêm chút thông tin nha, mình lọc đúng hơn cho bạn.";
 const NONE_YET = "Với từng đó thì mình chưa thấy chỗ nào khớp hẳn. Bạn kể thêm chút nữa giúp mình nha.";
@@ -85,7 +85,7 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
     setBusy(true);
     setQuestions([]);
     setRanking(null);
-    setMessages((list) => [...list, { from: "me", text: message }]);
+    setMessages((list) => [...list, { from: "me", text: answer?.shown || message }]);
     let results: RankedResult[] = [];
     let writing = false;
     let card: CardState | null = null;

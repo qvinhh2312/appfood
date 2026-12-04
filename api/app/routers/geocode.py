@@ -8,11 +8,13 @@ from collections.abc import Awaitable, Callable
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.db import get_session
 from app.routers.chat import get_redis
-from app.schemas import AddressSuggestion, LatLng, ReverseResult
-from app.services import geocoding, identity, limits
+from app.schemas import AddressSuggestion, LatLng, ReverseResult, StartPoint
+from app.services import geocoding, identity, landmarks, limits
 
 router = APIRouter(prefix="/geocode", tags=["geocode"])
 log = logging.getLogger("appfood.geocode")
@@ -91,3 +93,30 @@ async def location(
     if not found:
         raise HTTPException(404, "Không tìm thấy vị trí")
     return LatLng(lat=found[0], lng=found[1])
+
+
+@router.get("/spot", response_model=StartPoint)
+async def spot(
+    request: Request,
+    q: str = Query(min_length=2, max_length=120),
+    redis: Redis = Depends(get_redis),
+    session: AsyncSession = Depends(get_session),
+):
+    q = " ".join(q.split())
+
+    async def ask():
+        found = await landmarks.start_spot(session, q)
+        if found is None:
+            return None
+        place, approximate = found
+        return {
+            "label": place.label,
+            "lat": place.lat,
+            "lng": place.lng,
+            "approximate": approximate,
+        }
+
+    found = await _answer(request, redis, f"spot:{q.lower()}", ask)
+    if not found:
+        raise HTTPException(404, "Mình chưa tìm ra chỗ này. Thử gõ tên đường hoặc một chỗ quen.")
+    return found

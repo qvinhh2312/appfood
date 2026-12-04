@@ -85,7 +85,12 @@ async def run_tool(
         if name == "ask_user":
             asked = Questions.model_validate(arguments)
             event = {"type": "questions", **asked.model_dump(mode="json")}
-            return "Đã hiện câu hỏi cho người dùng. Chờ họ trả lời, đừng lặp lại câu hỏi.", event
+            done = (
+                "Đã hiện câu hỏi cho người dùng. Chờ họ trả lời. Câu hỏi đã nằm trên màn "
+                "hình: nói thêm nhiều nhất một câu cảm nhận ngắn, không đặt câu hỏi, "
+                "không kể lại lựa chọn."
+            )
+            return done, event
 
         if name == "find_nearby":
             wanted = ServiceAsk.model_validate(arguments)

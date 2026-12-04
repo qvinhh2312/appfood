@@ -380,6 +380,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 
 Nhờ người đã đến đánh giá: nút trong mục đánh giá của quán chép link `/?quan=<id>&viet=1`. Mở link,
 đăng nhập là vào thẳng form.
+| `GET /geocode/spot?q=` | Điểm đi người dùng gõ ra toạ độ; không có Goong thì chỉ tới tên chỗ quen hoặc giữa đường |
 | `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key. Nhớ câu trả lời một ngày; 200 câu hỏi mới mỗi mạng mỗi ngày (`GEOCODE_DAILY_LIMIT`) |
 
 Tài liệu tương tác: http://localhost:8000/docs

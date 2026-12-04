@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { comparePlaces, nearest, type Compared } from "@/lib/compare";
@@ -9,6 +10,7 @@ import type { Row } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { icon3d, iconKey } from "@/lib/icons";
 import { KINDS } from "./kinds";
+import { OriginForm, originLabel, type Distances } from "./Origin";
 import { formatRating } from "./Stars";
 
 type Line = { label: string; cells: React.ReactNode[] };
@@ -38,12 +40,13 @@ function fit(row: Row) {
   );
 }
 
-function lines(rows: Row[], places: Compared[]): Line[] {
+function lines(rows: Row[], places: Compared[], from: string | null): Line[] {
   const closest = nearest(rows.map((r) => r.distance));
   const found: Line[] = [{ label: "Loại", cells: rows.map((r) => KINDS[r.kind].label) }];
-  if (rows.some((r) => r.distance !== null))
+  // Chưa nói đi từ đâu thì chưa so khoảng cách.
+  if (from && rows.some((r) => r.distance !== null))
     found.push({
-      label: rows.some((r) => r.fromMe) ? "Cách bạn" : "Cách tâm vùng đang xem",
+      label: `Cách ${from}, đường chim bay`,
       cells: rows.map((r, i) =>
         r.distance === null ? (
           none("Chưa rõ")
@@ -79,11 +82,14 @@ function lines(rows: Row[], places: Compared[]): Line[] {
 type Props = {
   /** Đúng thứ tự người dùng chọn. */
   rows: Row[];
+  distances?: Distances;
   onClose: () => void;
   onOpen: (id: string) => void;
 };
 
-export function CompareDialog({ rows, onClose, onOpen }: Props) {
+export function CompareDialog({ rows, distances, onClose, onOpen }: Props) {
+  const [changing, setChanging] = useState(false);
+  const origin = distances?.origin ?? null;
   const ids = rows.map((r) => r.id);
   const result = useQuery({ queryKey: ["compare", ids], queryFn: () => comparePlaces(ids) });
   const data = result.data;
@@ -135,6 +141,18 @@ export function CompareDialog({ rows, onClose, onOpen }: Props) {
           </div>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {distances && (!origin || changing) ? (
+              <section aria-label="Điểm đi" className="mb-2 space-y-2 rounded-2xl border border-border p-3">
+                <h3 className="font-heading text-lg font-semibold">Bạn di chuyển từ đâu?</h3>
+                <OriginForm distances={distances} onDone={() => setChanging(false)} />
+              </section>
+            ) : (
+              distances && (
+                <button type="button" onClick={() => setChanging(true)} className="min-h-11 px-1 text-left text-sm font-semibold text-link">
+                  Đang đo từ {originLabel(origin!)} · Đổi
+                </button>
+              )
+            )}
             <table className="w-full table-fixed border-separate border-spacing-x-1 border-spacing-y-0">
               <thead>
                 <tr>
@@ -146,7 +164,7 @@ export function CompareDialog({ rows, onClose, onOpen }: Props) {
                   ))}
                 </tr>
               </thead>
-              {lines(rows, data.places).map(section)}
+              {lines(rows, data.places, origin && originLabel(origin)).map(section)}
               {criteria.length > 0 ? (
                 criteria.map(section)
               ) : (

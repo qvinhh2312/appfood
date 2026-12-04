@@ -127,17 +127,22 @@ function HowRanked() {
   );
 }
 
+/** Không có điều gì để so khớp (thường là sau khi bỏ hết tiêu chí): danh sách này không phải gợi ý theo gu. */
+export const isPlain = (results: RankedResult[]) =>
+  results.every(({ criteria }) => !criteria.required.length && !criteria.preferred.length && !criteria.name_query);
+
 /** Phần "vì sao" đứng trên danh sách gợi ý. */
 export function Reasoning({ results, said, onAll }: { results: RankedResult[]; said: string | null; onAll: () => void }) {
   const parts = results[0]?.matches[0]?.breakdown ?? [];
   const notes = [...new Set(results.flatMap((r) => r.notes))];
   const nothing = results.every((r) => !r.matches.length);
+  const plain = !nothing && isPlain(results);
   // Lời giải thích gọn lại để danh sách quán ló ra ngay bên dưới.
   const [open, setOpen] = useState(false);
 
   return (
     <section aria-label="Vì sao gợi ý" className="space-y-1 text-sm text-pretty">
-      <h2 className="font-heading text-lg font-semibold">{nothing ? "Mình chưa dám gợi ý quán nào" : "Vì sao mình gợi ý"}</h2>
+      <h2 className="font-heading text-lg font-semibold">{nothing ? "Mình chưa dám gợi ý quán nào" : plain ? "Chưa lọc theo gu nào" : "Vì sao mình gợi ý"}</h2>
       {nothing && (
         <div className="space-y-1 rounded-lg bg-sign px-3 py-2 font-medium text-sign-foreground">
           {(notes.length ? notes : ["Chưa quán nào trong vùng khớp điều bạn cần."]).map((note) => (
@@ -145,7 +150,12 @@ export function Reasoning({ results, said, onAll }: { results: RankedResult[]; s
           ))}
         </div>
       )}
-      {said && !nothing && (
+      {plain && (
+        <p className="rounded-lg bg-sign px-3 py-2 font-medium text-sign-foreground">Mới xếp theo độ gần và thông tin đầy đủ, chưa phải quán hợp ý bạn.</p>
+      )}
+      {/* Không có lời của trợ lý (lọc bằng phiếu, mở lại lần cũ) thì vẫn phải nói xếp theo gì. */}
+      {!said && !nothing && !plain && parts.length > 0 && !open && <p>Xếp theo: {weights(parts)}.</p>}
+      {said && !nothing && !plain && (
         <div className="rounded-lg bg-muted px-3 py-2">
           <p className={`whitespace-pre-line ${open ? "" : "line-clamp-3"}`}>{said}</p>
         </div>
@@ -155,7 +165,9 @@ export function Reasoning({ results, said, onAll }: { results: RankedResult[]; s
           <HowRanked />
           {parts.length > 0 && <p className="text-muted-foreground">Lần này điểm hợp gồm: {weights(parts)}. Chạm một quán để xem điểm từng phần.</p>}
           {!nothing &&
-            notes.map((note) => (
+            notes
+              .filter((note) => !(plain && note.startsWith("Chưa lọc theo")))
+              .map((note) => (
               <p key={note} className="text-muted-foreground">
                 {note}
               </p>

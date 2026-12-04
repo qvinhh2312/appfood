@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Place } from "./api.ts";
 import { emptyCriteria } from "./criteria.ts";
-import { browseRows, criteriaLines, fold, fromMe, otherRows, queryKind, reviewNotes, searchRows, topRows, fullAddress, type Area } from "./explore.ts";
+import { browseRows, criteriaLines, fold, measuredFrom, otherRows, queryKind, reviewNotes, searchRows, topRows, fullAddress, type Area } from "./explore.ts";
 import { layoutPins } from "./pins.ts";
 import { iconKey } from "./icons.ts";
 import { keptRows, pinReason } from "./explore.ts";
@@ -81,9 +81,11 @@ test("điểm ít lượt không vượt điểm nhiều lượt, điểm thấp
   assert.deepEqual(rows.map((r) => r.id), ["nhieu", "mot", "moi", "te"]);
 });
 
-test("biết vị trí của bạn thì khoảng cách tính từ đó", () => {
-  const rows = fromMe(browseRows(places, { type: "district", name: "Cầu Giấy" }), { lat: 21.001, lng: 105.8 });
-  assert.ok(rows.every((r) => r.fromMe && r.distance! > 100 && r.distance! < 120));
+test("chỉ đo từ chỗ người dùng nói là đi từ đó", () => {
+  const found = browseRows(places, { type: "district", name: "Cầu Giấy" });
+  assert.ok(measuredFrom(found, null).every((r) => r.distance === null && r.from === null));
+  const rows = measuredFrom(found, { label: "chỗ bạn", at: { lat: 21.001, lng: 105.8 } });
+  assert.ok(rows.every((r) => r.from === "chỗ bạn" && r.distance! > 100 && r.distance! < 120));
 });
 
 test("ghim có chữ không che chấm vị trí của bạn", () => {

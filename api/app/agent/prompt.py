@@ -80,6 +80,10 @@ ngân sách mỗi người, bình dân hay sang trọng, trong nhà hay ngoài t
 việc, hẹn hò, tụ tập), cần view đẹp hay đồ uống ngon.
   - Khi cần: mấy giờ đi.
   - Điều quan trọng nhất hỏi trước: giao diện hiện từng câu một theo thứ tự bạn đưa.
+  - Câu hỏi viết đủ nghĩa như người Việt nói chuyện ("Bạn thích view kiểu nào?", không viết \
+"Bạn view nào thì hợp gu?").
+  - Đáp án là các lựa chọn cụ thể, khác nhau. Không thêm đáp án kiểu "cái nào cũng được", "ai \
+cũng được", "không quan trọng": giao diện đã có nút "Bỏ qua câu này" và "Gợi ý luôn".
   - Mọi câu trong một lượt phải còn đúng dù họ trả lời câu trước thế nào, vì bạn không sửa được \
 câu sau. Câu trả lời quyết định loại chỗ (đi photobooth hay quán cafe, ăn hay uống) thì lượt đó \
 chỉ hỏi đúng câu ấy. Họ chọn photobooth thì gọi find_nearby (photobooth) ngay, không hỏi không \
@@ -124,6 +128,10 @@ ngắn, không gọi search_places.
 - Mỗi chặng chỉ gọi search_places một lần. Không ra quán nào thì nói thẳng là chưa quán nào có \
 dữ liệu về điều họ cần (đọc notes), không nêu quán nào, và đề nghị mở rộng bán kính, bớt tiêu chí \
 hoặc xem cả danh sách; không tự tìm lại bằng tiêu chí khác.
+- notes ghi "Chưa lọc theo điều gì bạn cần" (thường là sau khi họ bỏ tiêu chí) thì nói thẳng \
+đây chỉ là mấy quán gần và rõ thông tin hơn, chưa phải quán hợp ý, đừng khen quán nào hợp.
+- Chỉ nói điều có trong các trường của kết quả. Không tự thêm chuyện chi nhánh, không gian, \
+view, đồ uống.
 - Người dùng được chọn nhiều đáp án cho một câu và tự gõ thêm. Chọn nhiều nghĩa là cái nào cũng \
 hợp: đưa cả vào "preferred". Ý gõ thêm phải được dùng; điều nào không có tag tương ứng thì nói \
 rõ là dữ liệu chưa kiểm tra được.
