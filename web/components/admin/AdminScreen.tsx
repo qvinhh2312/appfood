@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   keepPreviousData,
   useQuery,
@@ -17,12 +18,12 @@ import {
 } from "@/lib/adminApi";
 import { CATEGORIES } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
+import { AdminGate } from "./AdminGate";
 import { LinkQueue } from "./LinkQueue";
 import { PlaceEditor } from "./PlaceEditor";
 import { ReportQueue } from "./ReportQueue";
 import { ReviewQueue } from "./ReviewQueue";
 
-const TOKEN_KEY = "appfood.adminToken";
 const AREA_NAMES: Record<string, string> = {
   "cau-giay": "Cầu Giấy",
   "dong-da": "Đống Đa",
@@ -40,49 +41,7 @@ const SELECT = "rounded-lg border border-neutral-300 px-2 py-1.5 text-sm";
 type Selection = { place: AdminPlace | null } | null;
 
 export function AdminScreen() {
-  const [token, setToken] = useState<string | null>(null);
-  useEffect(() => setToken(sessionStorage.getItem(TOKEN_KEY) ?? ""), []);
-
-  const signIn = useCallback((value: string) => {
-    sessionStorage.setItem(TOKEN_KEY, value);
-    setToken(value);
-  }, []);
-
-  if (token === null) return null;
-  return token ? (
-    <Workspace key={token} token={token} onSignOut={() => signIn("")} />
-  ) : (
-    <SignIn onSignIn={signIn} />
-  );
-}
-
-function SignIn({ onSignIn }: { onSignIn: (token: string) => void }) {
-  const [value, setValue] = useState("");
-  return (
-    <main className="flex h-dvh items-center justify-center p-4">
-      <form
-        className="w-full max-w-sm space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (value.trim()) onSignIn(value.trim());
-        }}
-      >
-        <h1 className="text-lg font-semibold">Nhập liệu quán</h1>
-        <input
-          type="password"
-          autoComplete="current-password"
-          aria-label="Token quản trị"
-          placeholder="Token quản trị (ADMIN_TOKEN)"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          className="w-full rounded-lg border border-neutral-300 px-3 py-2"
-        />
-        <button className="w-full rounded-lg bg-orange-600 py-2 font-medium text-white">
-          Vào
-        </button>
-      </form>
-    </main>
-  );
+  return <AdminGate title="Nhập liệu quán">{(token, signOut) => <Workspace key={token} token={token} onSignOut={signOut} />}</AdminGate>;
 }
 
 function Workspace({
@@ -194,9 +153,12 @@ function Workspace({
             </div>
           </div>
         ))}
+        <Link href="/admin/tai-cho" className="flex min-h-11 items-center text-sm font-medium text-orange-700 underline">
+          Nhập tại chỗ
+        </Link>
         <button
           onClick={onSignOut}
-          className="ml-auto text-sm text-neutral-500 underline"
+          className="ml-auto min-h-11 text-sm text-neutral-500 underline"
         >
           Thoát
         </button>

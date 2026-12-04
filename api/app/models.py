@@ -51,6 +51,7 @@ class Place(Base):
     # Trường đã sửa tay, job nhập OSM không ghi đè.
     edited_fields: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verify_source: Mapped[str | None] = mapped_column(String(8))  # xem schemas.VerifySource
 
 
 class PlaceAttribute(Base):

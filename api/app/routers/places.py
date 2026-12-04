@@ -121,6 +121,8 @@ def to_out(row, distance: float | None = None) -> PlaceOut:
         trust_score=place.trust_score,
         source=place.source,
         data_updated_at=place.data_updated_at,
+        verified_at=place.verified_at,
+        verify_source=place.verify_source,
     )
 
 

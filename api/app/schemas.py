@@ -32,6 +32,10 @@ class MentionOut(BaseModel):
     posted_at: datetime
 
 
+# Người kiểm biết bằng cách nào: tận mắt, hỏi nhân viên, biển hiệu menu, gọi hoặc trang quán.
+VerifySource = Literal["seen", "asked", "sign", "remote"]
+
+
 class PlaceOut(BaseModel):
     id: uuid.UUID
     name: str
@@ -47,6 +51,8 @@ class PlaceOut(BaseModel):
     trust_score: float | None
     source: str
     data_updated_at: datetime
+    verified_at: datetime | None = None  # lần gần nhất người quản trị kiểm quán này
+    verify_source: VerifySource | None = None
     mentions: list[MentionOut] = []
     recent_sources: int = 0  # số người đăng khác nhau trong 30 ngày
     rating: float | None = None  # trung bình đánh giá đã duyệt trong app
@@ -82,7 +88,6 @@ Status = Literal["open", "closed_temp", "closed_perm"]
 
 class AdminPlace(PlaceOut):
     status: Status
-    verified_at: datetime | None
     edited_fields: list[str]
 
 
@@ -109,6 +114,7 @@ class PlaceUpdate(BaseModel):
     location: LatLng | None = None
     status: Status | None = None
     tags: list[str] | None = Field(None, max_length=100)
+    verify_source: VerifySource | None = None
 
 
 class PlaceCreate(PlaceUpdate):

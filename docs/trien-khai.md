@@ -76,6 +76,9 @@ Xem lỗi: `docker compose -f deploy/compose.yml logs --tail 100 api` (hoặc `w
 5. Nhiều người cùng một wifi đăng ký một lúc sẽ chạm `SIGNUP_DAILY_LIMIT` (5 mỗi mạng một ngày).
 6. Hẹn cron sao lưu và thử `restore.sh` một lần khi dữ liệu còn ít.
 
+Hằng ngày: xem tab "Đánh giá" và "Báo cáo" ở `/admin`. Đi khảo sát thì mở
+`https://<tên miền>/admin/tai-cho` trên điện thoại.
+
 Nhờ đánh giá: mở một quán, bấm "Nhờ người đã đến đánh giá", gửi link. Mỗi đánh giá chờ bạn duyệt.
 
 ## Google, Cloudflare
@@ -87,5 +90,5 @@ Nhờ đánh giá: mở một quán, bấm "Nhờ người đã đến đánh gi
 
 ## Chưa có
 
-Báo cáo và chặn người dùng, quên mật khẩu (chưa gửi được email), theo dõi lỗi tập trung (Sentry),
+Khoá tài khoản vi phạm, quên mật khẩu (chưa gửi được email), theo dõi lỗi tập trung (Sentry),
 lưu ảnh ra kho ngoài máy chủ.

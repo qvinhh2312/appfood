@@ -1,4 +1,5 @@
 import { API, type Category, type Place } from "./api";
+import type { VerifySource } from "./field.ts";
 import type { LatLng } from "./geo";
 import type { Mention } from "./mentions";
 import type { Review } from "./reviews";
@@ -6,7 +7,6 @@ import type { Review } from "./reviews";
 export type Status = "open" | "closed_temp" | "closed_perm";
 export type AdminPlace = Place & {
   status: Status;
-  verified_at: string | null;
   edited_fields: string[];
 };
 export type ListState = "todo" | "no_hours" | "verified" | "all";
@@ -32,6 +32,7 @@ export type PlaceInput = Partial<{
   location: LatLng;
   status: Status;
   tags: string[];
+  verify_source: VerifySource;
 }>;
 
 export const PAGE_SIZE = 50;
@@ -83,6 +84,10 @@ export function listPlaces(token: string, filter: ListFilter) {
     `/places?${params}`,
   );
 }
+
+/** Quán quanh chỗ đang đứng; toạ độ đi trong thân yêu cầu. */
+export const nearPlaces = (token: string, at: LatLng) =>
+  call<{ places: AdminPlace[]; total: number }>(token, "/places/near", "POST", { lat: at.lat, lng: at.lng });
 
 export const getProgress = (token: string) =>
   call<Progress[]>(token, "/progress");

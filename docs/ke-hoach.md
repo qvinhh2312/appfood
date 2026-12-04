@@ -56,7 +56,8 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] `POST /search`: không có kết quả 50% xuống 28%, phần còn lại thiếu dữ liệu
   ([số đo](danh-gia-tim-kiem.md))
 - [x] Báo thông tin sai, báo cáo và chặn người dùng, nhật ký thao tác quản trị
-- [ ] Công cụ nhập dữ liệu tại chỗ
+- [x] Công cụ nhập dữ liệu tại chỗ (`/admin/tai-cho`), ghi nguồn và ngày kiểm
+- [ ] **Bạn** đi thu dữ liệu bằng trang đó (cần máy chủ có HTTPS để điện thoại cho định vị)
 - [ ] Log lượt tìm và số đo pilot
 - [ ] Danh sách đặt tên và link chia sẻ
 - [ ] Trợ lý, kiểm tra chất lượng dữ liệu, % hợp gu, so sánh quán, câu hỏi lúc mới vào
@@ -68,7 +69,7 @@ Theo thứ tự:
 1. ~~**`POST /search`**~~ (xong; trợ lý vẫn tìm theo tiêu chí qua cùng dịch vụ): một service cho ô tìm, bộ lọc và trợ lý. Tách chữ chỉ vị trí và loại quán,
    chịu gõ sai bằng `pg_trgm`, lọc và phân trang trong SQL. Xong khi nhóm vị trí và gõ sai trong bộ
    50 câu có kết quả đúng và các nhóm tên, món không tụt.
-2. **Công cụ nhập dữ liệu tại chỗ** (làm sớm hơn bản chốt): trang cho điện thoại để đứng ở quán và
+2. ~~**Công cụ nhập dữ liệu tại chỗ**~~ (xong, làm sớm hơn bản chốt): trang cho điện thoại để đứng ở quán và
    bấm giờ mở cửa, mức giá, đặc điểm theo taxonomy, ghi nguồn và ngày xác minh. Không có nó thì bộ
    lọc không có gì để lọc.
 3. **Đi thu dữ liệu** (luồng song song, từ đây tới hết pilot): chọn 200 quán mục tiêu, mỗi tuần một

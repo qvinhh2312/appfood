@@ -1,3 +1,4 @@
+import type { VerifySource } from "./field.ts";
 import type { Area, LatLng } from "./geo";
 import type { Mention } from "./mentions";
 
@@ -30,6 +31,9 @@ export type Place = {
   opening_hours: string | null;
   source: string;
   data_updated_at: string;
+  /** Lần gần nhất người quản trị kiểm quán; null là chưa kiểm. */
+  verified_at?: string | null;
+  verify_source?: VerifySource | null;
   mentions: Mention[];
   recent_sources: number;
   /** Trung bình đánh giá đã duyệt trong app; null là chưa có. */

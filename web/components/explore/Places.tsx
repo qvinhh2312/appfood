@@ -9,6 +9,7 @@ import { useAccount } from "@/lib/account";
 import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import type { Row } from "@/lib/explore";
+import { SOURCE_SHOWN } from "@/lib/field";
 import { formatDistance } from "@/lib/geo";
 import { icon3d, iconKey } from "@/lib/icons";
 import { PLATFORM } from "@/lib/mentions";
@@ -441,7 +442,8 @@ export function PlaceDetailView({ row, back, catalog, locate, onDirections, onCl
         )}
         <Reviews row={row} catalog={catalog} locate={locate} onPerson={onPerson} />
         <p className="text-sm text-muted-foreground">
-          Dữ liệu từ {SOURCES[row.source] ?? "người nhập"}, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}. Chỉ đường đi ngay trên bản đồ này.
+          Dữ liệu từ {SOURCES[row.source] ?? "người nhập"}, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}.
+          {row.verifiedAt && ` Mình kiểm ngày ${new Date(row.verifiedAt).toLocaleDateString("vi-VN")}${row.verifySource ? ` (${SOURCE_SHOWN[row.verifySource]})` : ""}.`} Chỉ đường đi ngay trên bản đồ này.
         </p>
         <Wrong key={row.id} row={row} />
       </div>

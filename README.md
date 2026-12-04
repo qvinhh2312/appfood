@@ -142,7 +142,7 @@ là đoán.
 ## Tài khoản và hồ sơ
 
 Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
-(`alembic upgrade head`, tới 0014). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+(`alembic upgrade head`, tới 0015). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
 chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
 lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
 khẩu thì chưa lấy lại được.
@@ -253,6 +253,11 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
 3. Chọn khu vực, mở từng quán, sửa giờ mở cửa, tag, vị trí, trạng thái rồi lưu. Quán không cần
    sửa gì thì bấm "Xác nhận đã đúng".
 
+**Nhập tại chỗ** (`/admin/tai-cho`, làm cho điện thoại): bấm "Quán quanh chỗ tôi đứng" (trong 200 m)
+hoặc gõ tên, chọn cách mình biết (xem tại quán, hỏi nhân viên, biển hiệu menu, gọi điện), bấm giờ mở
+cửa, mức giá, đặc điểm rồi lưu; quán chưa có thì thêm ngay chỗ đang đứng. Trang quán ghi ngày và cách
+đã kiểm. Định vị chỉ chạy trên HTTPS hoặc `localhost`, nên dùng trên máy chủ thật.
+
 Trường đã sửa tay không bị lần nhập OSM sau ghi đè. Danh sách tag nằm ở
 [api/app/tags.py](api/app/tags.py) (mục 13 của thiết kế).
 
@@ -267,7 +272,7 @@ docker compose cp db:/tmp/appfood.dump .ppfood.dump
 
 - Hồ sơ mặc định kín. Người dùng tự bật "Công khai hồ sơ" ở mục Bạn bè thì người khác mới xem được
   tên, quán muốn đi, đã đi, đánh giá đã duyệt và theo dõi được (design.md mục 26).
-- Chưa có chặn và báo cáo người dùng. Nên làm trước khi mở cho nhiều người.
+- Chặn và báo cáo người dùng: xem mục "Báo sai, báo cáo và chặn".
 - Biểu tượng 3D trong `web/public/icons3d` là Microsoft Fluent Emoji, giấy phép MIT (xem `LICENSE.txt`
   cùng thư mục).
 
@@ -310,6 +315,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay và duyệt đánh giá, cần `Authorization: Bearer <ADMIN_TOKEN>` |
 | `GET /report-reasons`, `POST /places/{id}/reports`, `POST /reviews/{id}/report`, `POST /people/{id}/report` | Báo sai thông tin quán (khách được), báo cáo đánh giá và người dùng (cần đăng nhập) |
 | `GET /blocks`, `PUT`, `DELETE /people/{id}/block` | Chặn và bỏ chặn |
+| `POST /admin/places/near` | Quán ăn và cafe trong 200 m quanh người đang nhập liệu |
 | `GET`, `PUT /admin/reports`, `GET /admin/actions` | Hàng chờ báo cáo và nhật ký thao tác quản trị |
 | `PUT /admin/reviews/team` | Đánh dấu tài khoản đội khảo sát (`email`, `team`); đánh giá của họ có nhãn riêng |
 

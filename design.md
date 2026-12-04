@@ -624,3 +624,16 @@ Chưa làm: ảnh đại diện (dùng chữ cái đầu), bình luận, thông 
 - Giới hạn của bản này: "Chuyển hồ sơ về kín" không khoá, chủ hồ sơ bật lại được; chưa có khoá tài
   khoản. Một token quản trị chung nên nhật ký không ghi ai làm.
 
+## 30. Nhập liệu tại chỗ (04/12/2026)
+
+`/admin/tai-cho`, một tay trên điện thoại, đứng ở quán.
+
+- Tìm quán theo chỗ đứng (200 m, `POST` để toạ độ không nằm trên địa chỉ) hoặc theo tên; thêm quán
+  chưa có đúng chỗ đứng. Đứng cách quán hơn 150 m thì nhắc.
+- **Mỗi lần lưu phải nói biết bằng cách nào** (`places.verify_source`): xem tại quán, hỏi nhân viên,
+  biển hiệu menu, gọi điện hoặc trang của quán. Cùng `verified_at`, trang quán ghi "Mình kiểm ngày …".
+  Lần kiểm sau không ghi nguồn thì để trống, không mượn nguồn cũ.
+- Giờ mở cửa bấm được (giờ mỗi ngày, ngày nghỉ, cả ngày đêm), mức giá đứng trước các đặc điểm. Chỉ gửi
+  trường đã đổi.
+- Chưa có chế độ không mạng: mất mạng thì giữ nguyên chữ đã chọn để bấm lưu lại.
+

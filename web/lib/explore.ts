@@ -1,4 +1,5 @@
 /** Logic của màn khám phá: vùng tìm, dòng kết quả từ API và những gì ghi lên phiếu. */
+import type { VerifySource } from "./field.ts";
 import type { TextSearchResult, Place, TagCatalog } from "./api.ts";
 import type { Match, ScorePart, Quality } from "./chatApi.ts";
 import type { Criteria } from "./criteria.ts";
@@ -56,6 +57,9 @@ export type Row = {
   guessed: string[];
   mentions: Mention[];
   updatedAt: string;
+  /** Lần gần nhất người quản trị kiểm quán, và biết bằng cách nào. */
+  verifiedAt?: string | null;
+  verifySource?: VerifySource | null;
   /** Nơi lấy bản ghi: "osm", "overture" hoặc người nhập. */
   source: string;
   rank: number;
@@ -109,6 +113,8 @@ export function toRow(place: Place, area: Area, catalog: TagCatalog | undefined)
     guessed: [],
     mentions: place.mentions,
     updatedAt: place.data_updated_at,
+    verifiedAt: place.verified_at,
+    verifySource: place.verify_source,
     source: place.source,
     rank: 0,
     why: "",

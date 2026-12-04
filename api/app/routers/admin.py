@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from geoalchemy2 import Geometry
+from geoalchemy2 import Geography, Geometry
 from sqlalchemy import Integer, cast, delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +20,7 @@ from app.schemas import (
     AdminList,
     AdminPlace,
     Category,
+    LatLng,
     PlaceCreate,
     PlaceUpdate,
     Progress,
@@ -30,6 +31,7 @@ from app.tags import allowed_tags
 
 MIN_TOKEN_LENGTH = 16
 FOOD = ["restaurant", "cafe"]
+NEAR_M, NEAR_LIMIT = 200, 30  # GPS trong ngõ lệch vài chục mét
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -56,11 +58,10 @@ def _has_manual_tags():
     return exists().where(PlaceAttribute.place_id == Place.id, PlaceAttribute.source == "manual")
 
 
-def _to_admin(row) -> AdminPlace:
+def _to_admin(row, distance: float | None = None) -> AdminPlace:
     return AdminPlace(
-        **to_out(row).model_dump(),
+        **to_out(row, distance).model_dump(),
         status=row.Place.status,
-        verified_at=row.Place.verified_at,
         edited_fields=row.Place.edited_fields,
     )
 
@@ -110,6 +111,23 @@ async def list_places(
         .limit(limit)
     )
     return AdminList(places=[_to_admin(row) for row in rows], total=total)
+
+
+@router.post("/places/near", response_model=AdminList)
+async def near(body: LatLng, session: AsyncSession = Depends(get_session)):
+    """Quán ăn và cafe quanh người đang đứng nhập liệu, gần nhất trước, kể cả quán đã đóng.
+    Toạ độ đi trong thân yêu cầu, không nằm trên địa chỉ."""
+    origin = cast(func.ST_SetSRID(func.ST_MakePoint(body.lng, body.lat), 4326), Geography)
+    distance = func.ST_Distance(Place.geom, origin)
+    where = [Place.category.in_(FOOD), func.ST_DWithin(Place.geom, origin, NEAR_M)]
+    total = await session.scalar(select(func.count()).select_from(Place).where(*where))
+    rows = await session.execute(
+        select(*columns(week_minute()), distance.label("distance"))
+        .where(*where)
+        .order_by(distance, Place.id)
+        .limit(NEAR_LIMIT)
+    )
+    return AdminList(places=[_to_admin(row, row.distance) for row in rows], total=total)
 
 
 @router.get("/progress", response_model=list[Progress])
@@ -179,6 +197,7 @@ async def _apply(
 
     place.edited_fields = sorted(edited) if place.source != "manual" else []
     place.verified_at = place.data_updated_at = func.now()
+    place.verify_source = data.verify_source  # nguồn đi cùng lần kiểm này, không giữ của lần trước
     session.add(place)
     await session.flush()
 
@@ -200,7 +219,7 @@ async def create_place(data: PlaceCreate, session: AsyncSession = Depends(get_se
     place = Place(id=uuid.uuid4(), source="manual", name=data.name, category=data.category.value)
     place.source_id = place.id.hex
     place.status = "open"
-    audit.record(session, "place_create", place.id)
+    audit.record(session, "place_create", place.id, source=data.verify_source)
     await _apply(session, place, data, None)
     return await _load(session, place.id)
 
@@ -213,6 +232,7 @@ async def update_place(
     if place is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")
     current = await _load(session, place_id)
-    audit.record(session, "place_edit", place.id, fields=sorted(data.model_fields_set))
+    changed = sorted(data.model_fields_set - {"verify_source"})
+    audit.record(session, "place_edit", place.id, fields=changed, source=data.verify_source)
     await _apply(session, place, data, current)
     return await _load(session, place_id)
