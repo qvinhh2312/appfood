@@ -773,3 +773,16 @@ khác; chưa quán nào có dữ liệu view, người dùng đáp "quán nào c
   Khoảng cách tính ngay trên máy, đường chim bay; không lưu điểm đi.
 - Chưa làm: km theo đường đi thật trong danh sách (chỉ có khi bấm "Chỉ đường"); tìm đúng số nhà
   cần `GOONG_API_KEY`.
+
+## 42. Dùng như app trên điện thoại (05/12/2026)
+
+Chưa làm app riêng cho cửa hàng ứng dụng: web cài được lên màn hình chính là đủ cho pilot.
+
+- **Nút quay lại:** trước đây bấm là rời app. Nay còn lớp nào mở thì giữ một mục đệm trong lịch sử
+  (`useBackButton.ts`), mỗi lần quay lại đóng một lớp; hộp thoại đóng trước.
+- **Cài lên máy:** icon PNG (cả bản maskable, apple-touch-icon), manifest tiếng Việt có lối tắt
+  "Chấm quán bạn đã đến". Cần HTTPS khi triển khai.
+- **Mất mạng:** `public/sw.js` chỉ lưu trang `offline.html`; đang mở app mà mất mạng thì có dải báo.
+  Không lưu dữ liệu quán hay câu trả lời API.
+- **Chỉ đường:** đi theo vị trí thật thì giữ màn hình sáng (Wake Lock), tới nơi thì thả.
+- Chưa thử trên điện thoại thật: hộp cài của Android, cử chỉ vuốt quay lại, giữ sáng.

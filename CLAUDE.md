@@ -56,6 +56,7 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 | Khách chưa đăng nhập | Kể tuổi, giới tính, sở thích ở nút cá nhân, mục "Sở thích" (không bắt buộc, xoá được); chỉ lưu trong trình duyệt và gửi kèm câu hỏi |
 | Cá nhân hoá | Mục "Sở thích" có công tắc "Gợi ý theo gu của mình" (tắt thì không xếp theo gu, trợ lý không nhận điều đã khai), phần "Mình đoán gu của bạn" nói đoán từ mấy quán, và "Xoá lịch sử đã ghi nhớ" giữ lại quán đã đánh dấu. Chạm xem một lần không tính là sở thích |
 | Cá nhân | Nút tròn ở góc trên bên phải (điện thoại: cạnh thanh tìm kiếm), bấm thì xổ bảng chọn. Đăng nhập (email hoặc Google), tạo tài khoản; hộp hồ sơ chia Hồ sơ, Sở thích, Đánh giá, Bảo mật. Trước khi tạo phải nói rõ lưu gì và gửi gì cho AI |
+| App trên điện thoại | Nút quay lại của máy đóng từng lớp (hộp thoại, chat, chỉ đường, quán, danh sách) rồi mới rời app. Cài được lên màn hình chính: Android dùng hộp cài của trình duyệt, iPhone chỉ từng bước; mục "Cài vào điện thoại" ở nút cá nhân, không tự bật lời mời. Mất mạng thì nói thẳng, không giữ dữ liệu quán cũ để giả như còn mạng. Đang đi theo tuyến thì giữ màn hình sáng |
 | Phiếu của bạn | Gom mọi điều đang lọc (vùng, loại, mong muốn) thành một tờ phiếu, gỡ được từng dòng. Luôn thấy được khi có điều đang lọc. Điện thoại chưa mở hết sheet thì phiếu là một hàng cuộn ngang, để còn thấy quán |
 | Form tick tiêu chí | Chỉ mở khi người dùng muốn tự chọn (hoặc khi chat chưa bật). Danh sách tag lấy từ `GET /tags` |
 

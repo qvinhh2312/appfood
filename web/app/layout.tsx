@@ -14,12 +14,17 @@ const body = Be_Vietnam_Pro({
 export const metadata: Metadata = {
   title: "Ngõ Ngon: quán ăn, cafe quanh bạn",
   description: "Tìm quán ăn, cafe, trạm xăng, hiệu thuốc đang mở quanh vị trí ghim ở Hà Nội.",
+  appleWebApp: { capable: true, title: "Ngõ Ngon", statusBarStyle: "default" },
+  icons: { icon: "/icon.svg", apple: "/icons/apple-180.png" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#17171A",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F5F3EE" },
+    { media: "(prefers-color-scheme: dark)", color: "#101013" },
+  ],
   viewportFit: "cover",
 };
 

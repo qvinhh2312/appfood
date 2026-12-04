@@ -1,15 +1,20 @@
 "use client";
 
-import { FileText, Heart, ListChecks, LogIn, LogOut, ShieldCheck, Star, UserPlus, UserRound, type LucideIcon } from "lucide-react";
+import { Download, FileText, Heart, ListChecks, LogIn, LogOut, ShieldCheck, Star, UserPlus, UserRound, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
+import { useState } from "react";
 import { logout, useAccount } from "@/lib/account";
+import { useInstall } from "@/lib/install";
 import type { Section } from "./AccountDialog";
+import { InstallDialog } from "./InstallDialog";
 
 const ITEM = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-base outline-none select-none data-highlighted:bg-muted";
 
 /** Bấm nút cá nhân thì xổ ra một bảng chọn ngắn ngay bên dưới. */
 export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) => void; className: string }) {
   const account = useAccount();
+  const { how, install } = useInstall();
+  const [steps, setSteps] = useState(false);
   const label = account ? `Hồ sơ của ${account.name}` : "Tài khoản và sở thích";
 
   const entry = (section: Section, text: string, Icon: LucideIcon) => (
@@ -19,6 +24,8 @@ export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) 
   );
 
   return (
+    <>
+    {steps && <InstallDialog onClose={() => setSteps(false)} />}
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <button type="button" aria-label={label} title={label} className={`pointer-events-auto flex shrink-0 items-center justify-center ${className}`}>
@@ -67,6 +74,11 @@ export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) 
             </>
           )}
           <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
+          {how && (
+            <DropdownMenu.Item className={ITEM} onSelect={() => (how === "ios" ? setSteps(true) : void install())}>
+              <Download aria-hidden className="size-5 text-muted-foreground" /> Cài vào điện thoại
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item asChild>
             <a href="/rieng-tu" className={ITEM}>
               <FileText aria-hidden className="size-5" /> Quyền riêng tư
@@ -75,5 +87,6 @@ export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) 
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    </>
   );
 }

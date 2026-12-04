@@ -15,6 +15,7 @@ import { bestRows, browseRows, searchRows, centreName, circleOf, criteriaLines, 
 import { formatDistance } from "@/lib/geo";
 import { readIntent, type ServiceKind } from "@/lib/intent";
 import { viewList, type ListRef } from "@/lib/lists";
+import { useOnline } from "@/lib/install";
 import { record, taste, useDevice } from "@/lib/me";
 import { followedPlaces } from "@/lib/people";
 import { examplesFor } from "@/lib/prompts";
@@ -44,6 +45,7 @@ import { Sheet, sheetHeight, type Snap } from "./Sheet";
 import { Ticket, TicketStrip, type Line } from "./Ticket";
 import { TopPanel } from "./TopPanel";
 import { useAssistant } from "./useAssistant";
+import { closeDialog, useBackButton } from "./useBackButton";
 import { useDirections } from "./useDirections";
 import { useLocation } from "./useLocation";
 import { originLabel, type Distances, type Origin } from "./Origin";
@@ -657,6 +659,20 @@ export function ExploreScreen() {
     return { type: "point", from: "centre", label: `giữa ${from.name}`, at: circleOf(from), radius };
   };
 
+  // Nút quay lại của điện thoại: đóng từng lớp một, hết lớp mới rời app.
+  useBackButton(!home || chatOpen || areaOpen || section !== null || selectedId !== null || placing, () => {
+    if (closeDialog()) return;
+    if (chatOpen) setChatOpen(false);
+    else if (trip) directions.stop();
+    else if (guide) reset();
+    else if (placing) setPlacing(false);
+    else if (selectedId) setSelectedId(null);
+    else if (areaOpen) setAreaOpen(false);
+    else if (section) setSection(null);
+    else reset();
+  });
+  const online = useOnline();
+
   const pickKind = (kind: Kind) => {
     setTab("explore");
     moveTo(isService(kind) ? closeBy(kind, area) : nearMe ? aroundMe(nearMe) : area);
@@ -1103,6 +1119,12 @@ export function ExploreScreen() {
           </p>
         )}
       </div>
+
+      {!online && (
+        <p role="alert" className="fixed inset-x-3 top-28 z-60 mx-auto w-fit max-w-sm rounded-2xl bg-sign px-4 py-2 text-center text-sm font-semibold text-sign-foreground shadow-lg md:top-[4.25rem]">
+          Đang mất mạng, số liệu có thể đã cũ.
+        </p>
+      )}
 
       {size && wide && (
         <div className="fixed top-3 z-30 transition-[right] duration-250" style={{ right: chatSide ? CHAT_WIDTH + 24 : detailOpen ? DETAIL_WIDTH + 24 : 12 }}>

@@ -76,6 +76,28 @@ export function useDirections({ me, request }: Options) {
   const state = useMemo(() => (live && trip?.route ? progress(trip.route, live) : null), [live, trip?.route]);
   const arrived = !!(live && trip && distanceBetween(live, trip.row) <= ARRIVED_M);
 
+  // Đang đi theo tuyến từ vị trí thật thì giữ màn hình sáng; máy không hỗ trợ thì thôi.
+  const riding = !!live && !!trip?.route && !arrived;
+  useEffect(() => {
+    if (!riding || !navigator.wakeLock) return;
+    let lock: WakeLockSentinel | null = null;
+    let over = false;
+    const hold = async () => {
+      if (document.visibilityState !== "visible") return;
+      const next = await navigator.wakeLock.request("screen").catch(() => null);
+      if (over) void next?.release();
+      else lock = next;
+    };
+    void hold();
+    // Chuyển sang app khác là khoá bị thả, quay lại thì xin lại.
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      over = true;
+      document.removeEventListener("visibilitychange", hold);
+      void lock?.release();
+    };
+  }, [riding]);
+
   // Đi lệch tuyến thì tính lại, nhưng không dồn dập.
   useEffect(() => {
     if (!trip?.route || trip.loading || !live || !state || arrived) return;
