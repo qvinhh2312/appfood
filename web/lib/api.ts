@@ -95,6 +95,9 @@ export function searchPlaces(
   return get<SearchResult>("/places/search", params, signal);
 }
 
+/** Quán ăn, cafe, photobooth theo tên ở cả thành phố; không gửi vị trí. */
+export const placesByName = (q: string, signal?: AbortSignal) => get<Place[]>("/places/by-name", new URLSearchParams({ q }), signal);
+
 export type TextSearchResult = SearchResult & {
   /** Mã lượt tìm, gửi kèm khi chạm vào một kết quả. */
   search_id?: string | null;

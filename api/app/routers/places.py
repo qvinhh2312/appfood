@@ -17,6 +17,9 @@ from app.services.opening_hours import week_minute
 router = APIRouter(prefix="/places", tags=["places"])
 
 MIN_RADIUS_M, MAX_RADIUS_M, DEFAULT_RADIUS_M = 200, 10_000, 2_000
+# Loại chỗ người ta chấm sao.
+RATED = ("restaurant", "cafe", "photobooth")
+BY_NAME = 20
 MAX_RESULTS = 200
 
 
@@ -198,6 +201,29 @@ async def search(
         total=total,
         unknown_hours=unknown_hours,
     )
+
+
+@router.get("/by-name", response_model=list[PlaceOut])
+async def by_name(
+    q: str = Query(min_length=2, max_length=80),
+    session: AsyncSession = Depends(get_session),
+):
+    """Quán ăn, cafe, photobooth theo tên ở cả thành phố, không cần biết người hỏi đang ở đâu.
+
+    Dùng cho trang chấm quán đã đến: tên bắt đầu đúng chữ gõ đứng trước, rồi tên ngắn hơn.
+    """
+    wanted = q.strip()
+    if len(wanted) < 2:
+        return []
+    head = _like(wanted)[1:]  # bỏ % ở đầu: chỉ khớp tên bắt đầu bằng chữ gõ
+    starts = func.unaccent(Place.name).ilike(func.unaccent(head), escape="\\")
+    rows = await session.execute(
+        select(*columns(week_minute()), literal(None).label("distance"))
+        .where(Place.status == "open", Place.category.in_(RATED), name_matches(wanted))
+        .order_by(starts.desc(), func.char_length(Place.name), Place.name, Place.id)
+        .limit(BY_NAME)
+    )
+    return [to_out(row) for row in rows]
 
 
 @router.get("/branches", response_model=list[PlaceOut])

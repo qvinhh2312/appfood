@@ -314,20 +314,25 @@ function RegisterForm() {
           <span>Chuyển quán thích, không thích trên máy này vào tài khoản</span>
         </label>
       )}
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-primary" />
-        <span className="text-pretty">
-          Mình đồng ý để app lưu thông tin trên, sở thích đã kể, quán thích và không thích, ghi chú, đánh giá, lượt bấm hữu ích và lịch sử hỏi trợ lý. Hồ sơ mặc định kín; chỉ khi mình tự bật công khai ở mục Bạn bè thì người khác mới xem được tên và đánh giá, còn quán thích, không thích vẫn chỉ mình thấy. Tuổi theo nhóm, giới tính, sở thích và nhu cầu mình khai được gửi cho trợ lý (dịch vụ AI bên ngoài) khi mình hỏi; chữ trong đánh giá được duyệt được gửi tới đó để chấm từng tiêu chí.
-          Xoá tài khoản là xoá hết.
-        </span>
-      </label>
-      <a href="/rieng-tu" target="_blank" rel="noreferrer" className="-mt-2 flex h-11 w-fit items-center pl-8 text-sm font-semibold text-link underline">
+      <ul aria-label="App lưu và gửi gì" className="list-disc space-y-1 rounded-2xl bg-muted py-2 pr-3 pl-7 text-sm text-pretty">
+        <li>Lưu: hồ sơ, sở thích, quán thích và không thích, ghi chú, đánh giá, lượt bấm hữu ích, lịch sử hỏi trợ lý.</li>
+        <li>Gửi cho trợ lý (AI bên ngoài): nhóm tuổi, giới tính, sở thích, nhu cầu khi bạn hỏi; chữ trong đánh giá đã duyệt để chấm tiêu chí.</li>
+        <li>Hồ sơ mặc định kín. Bật công khai thì người khác thấy tên và đánh giá, không thấy quán thích, không thích. Xoá tài khoản là xoá hết.</li>
+      </ul>
+      <a href="/rieng-tu" target="_blank" rel="noreferrer" className="-mt-2 flex h-11 w-fit items-center text-sm font-semibold text-link underline">
         Đọc đủ: quyền riêng tư (mở thẻ mới)
       </a>
-      <Problem text={error} />
-      <Button type="submit" className="h-12 w-full text-base" disabled={busy}>
-        {busy ? "Đang tạo…" : "Tạo tài khoản"}
-      </Button>
+      {/* Ô đồng ý nằm ngay sau ba điều, không dính đáy: bấm tạo mà chưa tick thì trình duyệt cuộn tới đây. */}
+      <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+        <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="size-5 shrink-0 scroll-mb-24 accent-primary" />
+        Mình đồng ý với ba điều trên
+      </label>
+      <div className="sticky -bottom-4 -mx-4 space-y-2 border-t border-border bg-popover px-4 py-3">
+        <Problem text={error} />
+        <Button type="submit" className="h-12 w-full text-base" disabled={busy}>
+          {busy ? "Đang tạo…" : "Tạo tài khoản"}
+        </Button>
+      </div>
     </form>
     <WithGoogle />
     </div>

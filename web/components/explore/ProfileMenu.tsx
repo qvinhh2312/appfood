@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Heart, LogIn, LogOut, ShieldCheck, Star, UserPlus, UserRound, type LucideIcon } from "lucide-react";
+import { FileText, Heart, ListChecks, LogIn, LogOut, ShieldCheck, Star, UserPlus, UserRound, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { logout, useAccount } from "@/lib/account";
 import type { Section } from "./AccountDialog";
@@ -43,6 +43,11 @@ export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) 
             <span className="block text-sm break-words text-muted-foreground">{account ? account.email : "Không đăng nhập vẫn tìm quán được."}</span>
           </DropdownMenu.Label>
           <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
+          <DropdownMenu.Item asChild>
+            <a href="/cham" className={ITEM}>
+              <ListChecks aria-hidden className="size-5 text-muted-foreground" /> Chấm quán bạn đã đến
+            </a>
+          </DropdownMenu.Item>
           {account ? (
             <>
               {entry("profile", "Hồ sơ cá nhân", UserRound)}

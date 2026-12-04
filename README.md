@@ -356,6 +356,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `POST /search/{id}/events` | Người tìm chạm vào một kết quả (`open`, `directions`, `save`, `been`, `share`, `dismiss`) |
 | `GET /admin/metrics?days=28` | Số đo pilot so với ngưỡng |
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
+| `GET /places/by-name` | `q` (từ 2 chữ): quán ăn, cafe, photobooth theo tên ở cả thành phố, tối đa 20; dùng cho trang `/cham` |
 | `GET /places/branches` | Mọi cơ sở có tên khớp (`q`, `lat`, `lng`), gần trước |
 | `/account/register`, `/google`, `/login`, `/logout`, `/me`, `/password`, `/delete`, `/reviews`, `/conversations` | Tài khoản, hồ sơ, lịch sử |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |

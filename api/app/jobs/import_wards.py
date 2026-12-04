@@ -78,12 +78,26 @@ async def save(found: list[tuple[str, str]]) -> int:
     return total
 
 
+async def covered() -> tuple[float, float, float, float]:
+    """Khung bao mọi quán đang có (nam, tây, bắc, đông): nhập thêm vùng nào thì hỏi cả vùng đó."""
+    async with SessionLocal() as session:
+        row = (
+            await session.execute(
+                text(
+                    "SELECT ST_YMin(e), ST_XMin(e), ST_YMax(e), ST_XMax(e) "
+                    "FROM (SELECT ST_Extent(geom::geometry) AS e FROM places) AS all_places"
+                )
+            )
+        ).one()
+    return tuple(row) if row[0] is not None else IMPORT_AREAS["noi-thanh"]
+
+
 async def main(path: str | None) -> None:
     if path:
         with open(path, encoding="utf-8") as source:
             data = json.load(source)
     else:
-        data = fetch(IMPORT_AREAS["noi-thanh"])
+        data = fetch(await covered())
     found = wards(data)
     if not found:  # không xoá phường đang có chỉ vì câu trả lời rỗng
         print("Không thấy ranh giới phường nào, giữ nguyên dữ liệu.")

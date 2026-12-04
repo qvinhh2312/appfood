@@ -98,9 +98,12 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
       {row.rating !== null && <Summary rating={row.rating} count={row.reviews} stars={profile.data?.stars} />}
       {profile.data && <Profile profile={profile.data} />}
       {sent && (
-        <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
-          {sent}
-        </p>
+        <div className="rounded-lg bg-muted px-3 py-2 text-sm">
+          <p role="status">{sent}</p>
+          <a href="/cham" className="flex h-11 w-fit items-center font-semibold text-link underline">
+            Chấm tiếp quán khác bạn đã đến
+          </a>
+        </div>
       )}
       {account ? (
         <button
@@ -226,7 +229,7 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
   );
 }
 
-function useCriteria(kind: string) {
+export function useCriteria(kind: string) {
   return useQuery({ queryKey: ["criteria", kind], queryFn: () => getCriteria(kind), enabled: rated(kind), staleTime: Infinity }).data;
 }
 
@@ -409,14 +412,18 @@ function ReviewItem({ review, catalog, criteria, onPhoto, onPerson, onReport, on
   );
 }
 
-type FormProps = Props & {
+/** Số tiêu chí bày sẵn; phần còn lại bấm mới mở, để form không dài quá một màn. */
+const FIRST = 4;
+
+type FormProps = Pick<Props, "catalog" | "locate"> & {
+  row: Pick<Row, "id" | "name" | "kind">;
   criteria: CriteriaSet | undefined;
   old: MyReview | null;
   onClose: () => void;
   onSent: (message: string) => void;
 };
 
-function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: FormProps) {
+export function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: FormProps) {
   const account = useAccount();
   const all = catalog?.[row.kind] ?? [];
   const price = all.find((g) => isPriceGroup(g.label));
@@ -433,6 +440,10 @@ function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: Fo
   const [atPlace, setAtPlace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const asked = criteria?.criteria ?? [];
+  // Bài cũ đã chấm tiêu chí nằm phía dưới thì mở hết, kẻo tưởng mất.
+  const opened = more || asked.slice(FIRST).some((c) => old?.criteria && c.code in old.criteria);
   const groups = all.filter((g) => g !== price).map((g) => ({ ...g, tags: g.tags.filter((t) => !linked.has(t.key)) }));
   const kept = (old?.photos ?? []).filter((name) => !drop.includes(name));
   const room = MAX_PHOTOS - kept.length - photos.length;
@@ -529,7 +540,7 @@ function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: Fo
             <fieldset className="space-y-1">
               <legend className="text-sm font-semibold">Chấm nhanh từng thứ</legend>
               <p className="text-sm text-muted-foreground">Không để ý thì bỏ trống. Chạm lại để bỏ chọn.</p>
-              {criteria.criteria.map((c) => (
+              {(opened ? asked : asked.slice(0, FIRST)).map((c) => (
                 <div key={c.code} role="group" aria-label={c.label} className="flex items-center gap-1.5 border-b border-border py-1.5 last:border-0">
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{c.label}</span>
@@ -553,6 +564,11 @@ function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: Fo
                   </button>
                 </div>
               ))}
+              {!opened && asked.length > FIRST && (
+                <button type="button" onClick={() => setMore(true)} className="flex h-11 items-center text-sm font-semibold text-link underline">
+                  Chấm thêm {asked.length - FIRST} thứ nữa
+                </button>
+              )}
             </fieldset>
           )}
 
@@ -653,14 +669,17 @@ function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: Fo
             </span>
           </label>
 
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={busy}>
-            {busy ? "Đang gửi…" : old ? "Lưu bản sửa" : "Gửi đánh giá"}
-          </Button>
+          {/* Nút gửi dính đáy hộp: chấm sao xong là gửi được, không phải cuộn hết form. */}
+          <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 space-y-2 border-t border-border bg-popover px-4 py-3">
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={busy}>
+              {busy ? "Đang gửi…" : old ? "Lưu bản sửa" : "Gửi đánh giá"}
+            </Button>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

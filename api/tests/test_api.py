@@ -127,3 +127,10 @@ def test_changing_category_drops_invalid_tags(admin):
 
 def test_ready(client):
     assert client.get("/health/ready").json() == {"status": "ok"}
+
+
+def test_by_name(client):
+    names = [p["name"] for p in client.get("/places/by-name", params={"q": "ca phe mo"}).json()]
+    assert "Cà phê Mở" in names
+    assert client.get("/places/by-name", params={"q": "a"}).status_code == 422
+    assert client.get("/places/by-name", params={"q": "%%"}).json() == []

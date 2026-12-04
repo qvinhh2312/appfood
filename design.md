@@ -733,3 +733,14 @@ Thay cho các đoạn nói về "Muốn đi", "Đã đi", "Không hợp" và "Ai
   `POST /chat` nhận `partial`, buộc gọi tìm quán và xếp quán điểm cao trước (ít lượt bị kéo về mức
   chung); app mời bổ sung và hiện các câu còn trống, trả lời thêm thì lặp lại.
 
+## 39. Đường tới lúc gửi đánh giá (05/12/2026)
+
+Trước khi mời bạn bè, đi thử như người mới và gỡ những chỗ dễ bỏ giữa chừng.
+
+- **Trang `/cham`:** một link duy nhất để gửi bạn bè. Gõ tên quán (`GET /places/by-name`, không gửi
+  vị trí) hoặc bấm "tìm quanh tôi", chấm, gửi, sang quán kế. Quán đã chấm hiện số sao và trạng thái.
+- **Form đánh giá:** bày 4 tiêu chí đầu, phần còn lại bấm mới mở; nút gửi dính đáy hộp.
+- **Đăng ký:** phần đồng ý gọn thành ba điều (lưu gì, gửi gì cho AI, ai thấy và xoá thế nào), nút
+  tạo tài khoản dính đáy. Nội dung đầy đủ vẫn ở `/rieng-tu`.
+- Chưa làm: lấy lại mật khẩu; đăng nhập Google chờ OAuth client ID.
+
