@@ -224,15 +224,16 @@ trong mạng nhà sẽ không định vị được.
 
 ## Đưa lên máy chủ
 
-Image trong `api/Dockerfile` chạy với `APP_ENV=production`, nên cần đủ:
+Từng bước, sao lưu, khôi phục và việc cần kiểm trước khi gửi link: [docs/trien-khai.md](docs/trien-khai.md).
 
-- `IP_HASH_SECRET` và `DEVICE_HASH_SECRET`, mỗi khoá từ 16 ký tự. Thiếu thì API không khởi động.
-  Đang có dữ liệu từ bản cũ thì đặt `DEVICE_HASH_SECRET` bằng `IP_HASH_SECRET` cũ rồi đổi
-  `IP_HASH_SECRET`, để quán người dùng đã lưu không mất.
-- `TRUSTED_PROXIES`: dải IP của reverse proxy đứng trước API, ví dụ `172.18.0.0/16`. Thiếu thì mọi
-  người dùng bị tính chung một mạng khi đếm lượt. Chỉ kết nối từ dải này mới được tin
-  `X-Forwarded-For`. Dùng Cloudflare thì proxy của bạn phải ghi IP khách vào cuối tiêu đề này.
-- Volume gắn vào `/app/uploads` để giữ ảnh đánh giá.
+```bash
+cp deploy/env.example deploy/.env    # rồi điền
+docker compose -f deploy/compose.yml up -d --build --wait
+```
+
+Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần `IP_HASH_SECRET` và
+`DEVICE_HASH_SECRET` (mỗi khoá từ 16 ký tự; đang có dữ liệu cũ thì đặt `DEVICE_HASH_SECRET` bằng
+`IP_HASH_SECRET` cũ), `TRUSTED_PROXIES` là địa chỉ proxy đứng trước, và volume cho `/app/uploads`.
 
 ## Nhập liệu tay (`/admin`)
 
@@ -283,6 +284,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | --- | --- |
 | `GET /places/search` (hoặc `/places/nearby`) | `lat`, `lng`, `radius_m` (200 đến 10000), `category`, `open_now`, `tags`, `q` |
 | `GET /places/{id}` | Chi tiết một địa điểm |
+| `GET /health`, `/health/ready` | Tiến trình còn sống; hỏi được database và Redis |
 | `POST /search/criteria` | Tìm và xếp hạng theo bảng tick |
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
 | `GET /places/branches` | Mọi cơ sở có tên khớp (`q`, `lat`, `lng`), gần trước |

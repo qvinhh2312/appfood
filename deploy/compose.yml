@@ -1,0 +1,121 @@
+# Chạy thật trên một máy chủ. Biến môi trường ở deploy/.env (mẫu: deploy/env.example).
+#   docker compose -f deploy/compose.yml up -d --build --wait
+name: ngongon
+
+x-api: &api
+  image: ngongon-api
+  env_file: .env
+  environment:
+    APP_ENV: production
+    DATABASE_URL: postgresql+asyncpg://appfood:${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong deploy/.env}@db:5432/appfood
+    REDIS_URL: redis://redis:6379/0
+    # Chỉ tin X-Forwarded-For do đúng container proxy bên dưới gửi.
+    TRUSTED_PROXIES: ${PROXY_IP:-172.28.0.10}/32
+    # Web và API chung một tên miền nên không cần cho phép nguồn nào khác.
+    CORS_ORIGINS: ""
+
+x-always: &always
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  db:
+    <<: *always
+    build: ../db
+    image: ngongon-db
+    environment:
+      POSTGRES_USER: appfood
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?đặt POSTGRES_PASSWORD trong deploy/.env}
+      POSTGRES_DB: appfood
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U appfood"]
+      interval: 5s
+      retries: 30
+
+  redis:
+    <<: *always
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  # Chạy một lần mỗi lần khởi động: nâng database lên bản mới nhất rồi mới tới API.
+  migrate:
+    <<: *api
+    pull_policy: never # image do dịch vụ api dựng
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: [*always, *api]
+    build: ../api
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"]
+      interval: 10s
+      retries: 12
+
+  web:
+    <<: *always
+    build:
+      context: ../web
+      args:
+        NEXT_PUBLIC_API_URL: /api
+        NEXT_PUBLIC_MAP_STYLE: ${NEXT_PUBLIC_MAP_STYLE:-}
+        NEXT_PUBLIC_CONTACT: ${CONTACT:-}
+    image: ngongon-web
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      retries: 12
+
+  proxy:
+    <<: *always
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?đặt SITE_ADDRESS trong deploy/.env, ví dụ ten-mien-cua-ban.vn}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # chứng chỉ HTTPS, đừng xoá
+      - caddy_config:/config
+    networks:
+      default:
+        ipv4_address: ${PROXY_IP:-172.28.0.10}
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${SUBNET:-172.28.0.0/24}
+          # Các container khác lấy địa chỉ ở nửa trên, chừa chỗ cố định cho proxy.
+          ip_range: ${SUBNET_RANGE:-172.28.0.128/25}
+
+volumes:
+  pgdata:
+  uploads:
+  caddy_data:
+  caddy_config:

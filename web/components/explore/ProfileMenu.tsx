@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, LogIn, LogOut, ShieldCheck, Star, UserPlus, UserRound, type LucideIcon } from "lucide-react";
+import { FileText, Heart, LogIn, LogOut, ShieldCheck, Star, UserPlus, UserRound, type LucideIcon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { logout, useAccount } from "@/lib/account";
 import type { Section } from "./AccountDialog";
@@ -61,6 +61,12 @@ export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) 
               {entry("about", "Sở thích của bạn", Heart)}
             </>
           )}
+          <DropdownMenu.Separator className="mx-1 my-1 h-px bg-border" />
+          <DropdownMenu.Item asChild>
+            <a href="/rieng-tu" className={ITEM}>
+              <FileText aria-hidden className="size-5" /> Quyền riêng tư
+            </a>
+          </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

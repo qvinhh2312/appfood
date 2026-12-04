@@ -23,7 +23,7 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 | Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín) | % hợp gu, gợi ý người cùng gu, giới hạn trần trọng số |
 | Trợ lý | SSE, nút dừng, giới hạn lượt, ghi token và chi phí | Phân loại ý định, báo đang chạy bước nào, chạy tool song song, tự chuyển sang tìm thường khi AI lỗi, giới hạn theo tiền |
 | Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng | `search_sessions`, `search_impressions`, đo chỉ tiêu pilot |
-| Vận hành | Docker, CI, health check | Reverse proxy và HTTPS, sao lưu đã thử khôi phục, Sentry, worker chạy định kỳ |
+| Vận hành | Docker, CI, health check, Compose production, HTTPS, sao lưu đã thử khôi phục trên máy | Chạy trên máy chủ thật, Sentry, worker chạy định kỳ |
 
 Bảng trên ghi hiện trạng lúc bắt đầu, trừ dòng Đánh giá đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
 giá" đã tính theo tài khoản từ migration 0009. Giữ quyết định trước đó là **đánh giá cần đăng nhập**,
@@ -50,7 +50,9 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 
 - [x] Đánh giá theo tiêu chí, sửa đánh giá đã gửi, hồ sơ tiêu chí của quán, link nhờ đánh giá,
   tín hiệu cho người duyệt, nhãn đội khảo sát
-- [ ] Gói triển khai: Docker Compose production, HTTPS, sao lưu và thử khôi phục, trang quyền riêng tư
+- [x] Gói triển khai: Docker Compose production, HTTPS, sao lưu và thử khôi phục (trên máy, chưa trên
+  máy chủ thật), trang quyền riêng tư. Hướng dẫn: [trien-khai.md](trien-khai.md)
+- [ ] **Bạn** thuê máy chủ, mua tên miền và làm theo hướng dẫn
 - [ ] `POST /search`
 - [ ] Báo thông tin sai, báo cáo và chặn người dùng
 - [ ] Công cụ nhập dữ liệu tại chỗ
@@ -87,7 +89,7 @@ Theo thứ tự:
 
 ## Phase 3: pilot (25/01 đến 05/02, nghỉ Tết, 15/02 đến 07/03)
 
-1. Đưa lên máy chủ thật: reverse proxy (đặt `TRUSTED_PROXIES`), HTTPS, sao lưu và **thử khôi phục**,
+1. Đưa lên máy chủ thật theo [trien-khai.md](trien-khai.md), thử khôi phục trên chính máy đó, thêm
    theo dõi lỗi. Nên xong trước 25/01.
 2. % hợp gu, câu hỏi lúc mới vào, so sánh quán, chặn và báo cáo người dùng.
 3. Đo chỉ tiêu mỗi tuần.

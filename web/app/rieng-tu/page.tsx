@@ -1,0 +1,106 @@
+import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ThemeFollow } from "./ThemeFollow";
+
+export const metadata: Metadata = {
+  title: "Quyền riêng tư | Ngõ Ngon",
+  description: "Ngõ Ngon lưu gì, gửi gì ra ngoài, ai thấy và xoá thế nào.",
+};
+
+/** Địa chỉ liên hệ của người vận hành, ghi vào lúc dựng (deploy/.env: CONTACT). */
+const CONTACT = process.env.NEXT_PUBLIC_CONTACT;
+
+// Sửa code làm đổi việc lưu hay gửi dữ liệu thì sửa trang này trong cùng lần đó.
+const SECTIONS: { title: string; items: string[] }[] = [
+  {
+    title: "Không đăng nhập",
+    items: [
+      "Giao diện sáng tối và điều bạn tự kể ở mục Sở thích được lưu trong trình duyệt của bạn.",
+      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn muốn đi, đã đi, không hợp và ghi chú, gắn với một mã máy đã băm. Xoá được ở mục Gu của bạn. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới.",
+      "Câu bạn hỏi trợ lý, câu trả lời và điều bạn kể kèm theo được lưu trên máy chủ, không gắn với tên bạn, và tự xoá sau khoảng 180 ngày.",
+    ],
+  },
+  {
+    title: "Khi có tài khoản",
+    items: [
+      "Email, mật khẩu đã băm (hoặc mã tài khoản Google), tên, năm sinh, và những gì bạn tự khai thêm: giới tính, sở thích, nhu cầu.",
+      "Quán muốn đi, đã đi, không hợp, ghi chú, người bạn theo dõi.",
+      "Đánh giá và ảnh bạn gửi. Ảnh được ghi lại không còn thông tin vị trí chụp.",
+      "Lịch sử hỏi trợ lý, giữ khoảng 180 ngày, xoá từng cuộc được. Vùng đã tìm trong lịch sử được làm tròn khoảng 100 m.",
+      "Chỉ nhận người từ 16 tuổi.",
+    ],
+  },
+  {
+    title: "Ai thấy gì",
+    items: [
+      "Đánh giá được duyệt thì ai cũng đọc được, kèm tên hiển thị và ảnh, dù hồ sơ của bạn kín.",
+      "Hồ sơ mặc định kín. Bạn tự bật công khai thì người khác xem được tên, quán muốn đi, đã đi, đánh giá, quán ruột và cách bạn chấm sao. Ghi chú, mục không hợp và lịch sử hỏi không bao giờ hiện.",
+      "Người quản trị đọc đánh giá và ảnh để duyệt.",
+    ],
+  },
+  {
+    title: "Vị trí",
+    items: [
+      "App chỉ hỏi quyền vị trí khi bạn bấm. Toạ độ được gửi về máy chủ để tìm quán quanh đó; nhật ký máy chủ chỉ giữ toạ độ làm tròn khoảng 1 km.",
+      "Khi gửi đánh giá và tick “Mình đang ở quán”, toạ độ chỉ dùng để so khoảng cách rồi bỏ.",
+    ],
+  },
+  {
+    title: "Gửi ra dịch vụ bên ngoài",
+    items: [
+      "Trợ lý dùng AI bên ngoài (Claude, gọi trực tiếp hoặc qua OpenRouter): câu bạn hỏi, giờ, vùng đang tìm, nhóm tuổi, giới tính, sở thích, nhu cầu và điều bạn tự kể thêm. Bạn bật ghi nhớ gu thì cả lý do gợi ý theo gu đó.",
+      "Chữ trong đánh giá được duyệt được gửi tới AI đó để chấm từng tiêu chí. Đừng ghi thông tin riêng vào đánh giá.",
+      "Tìm địa chỉ dùng Goong: máy chủ gửi chữ bạn tìm hoặc toạ độ cần đọc tên.",
+      "Chỉ đường dùng máy chủ Valhalla của OpenStreetMap: máy chủ gửi điểm đi và điểm đến.",
+      "Nền bản đồ tải thẳng từ OpenFreeMap vào trình duyệt, nên dịch vụ đó thấy địa chỉ mạng của bạn và vùng bạn đang xem.",
+      "Đăng nhập bằng Google (nếu bạn chọn) tải mã của Google, nên Google biết bạn đăng nhập vào đây.",
+    ],
+  },
+  {
+    title: "Chống lạm dụng và số đếm",
+    items: [
+      "Địa chỉ mạng (IP) chỉ được lưu ở dạng đã băm, để giới hạn số lượt và phát hiện nhiều đánh giá gửi từ một chỗ.",
+      "Lượt xem quán và hỏi đường được đếm gộp theo quán, không gắn với người nào.",
+    ],
+  },
+  {
+    title: "Xoá",
+    items: [
+      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán đã lưu, ghi chú, trò chuyện, đánh giá và ảnh bị xoá theo.",
+      "Bản sao lưu để phòng hỏng máy chủ còn giữ dữ liệu cũ cho tới khi bị bản mới đẩy ra (giữ 14 bản gần nhất).",
+    ],
+  },
+];
+
+export default function Page() {
+  return (
+    <main className="h-dvh overflow-y-auto bg-background text-foreground">
+      <ThemeFollow />
+      <article className="mx-auto max-w-xl space-y-6 px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+        <Link href="/" className="inline-flex h-11 items-center gap-2 text-base font-semibold text-link">
+          <ArrowLeft aria-hidden className="size-5" /> Về bản đồ
+        </Link>
+        <header className="space-y-2">
+          <h1 className="font-heading text-2xl leading-snug font-bold">Quyền riêng tư</h1>
+          <p className="text-base text-pretty">Ngõ Ngon đang chạy thử. Trang này nói thật app lưu gì, gửi gì ra ngoài, ai thấy và bạn xoá thế nào.</p>
+          <p className="text-sm text-muted-foreground">Cập nhật ngày 04/12/2026.</p>
+        </header>
+        {SECTIONS.map((section) => (
+          <section key={section.title} className="space-y-2">
+            <h2 className="font-heading text-xl leading-snug font-semibold">{section.title}</h2>
+            <ul className="list-disc space-y-2 pl-5 text-base leading-relaxed text-pretty marker:text-muted-foreground">
+              {section.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <section className="space-y-2">
+          <h2 className="font-heading text-xl leading-snug font-semibold">Liên hệ</h2>
+          <p className="text-base break-words">{CONTACT ? `Muốn hỏi hay yêu cầu xoá dữ liệu: ${CONTACT}` : "Bản này chưa ghi địa chỉ liên hệ."}</p>
+        </section>
+      </article>
+    </main>
+  );
+}

@@ -1,0 +1,33 @@
+{
+	admin off
+}
+
+# SITE_ADDRESS là tên miền thì Caddy tự xin và gia hạn chứng chỉ HTTPS; ":80" thì chỉ chạy HTTP
+# (để thử trên máy). Caddy tự ghi đè X-Forwarded-For của người gọi bằng địa chỉ thật.
+{$SITE_ADDRESS} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+		-Server
+	}
+
+	handle_path /api/* {
+		request_body {
+			max_size 25MB
+		}
+		# Câu trả lời của trợ lý đi theo dòng (SSE), không được gom lại hay nén.
+		@static not path /chat*
+		encode @static zstd gzip
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

@@ -2,11 +2,15 @@ import logging
 import re
 import time
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.db import get_session
 from app.routers import (
     account,
     admin,
@@ -22,6 +26,7 @@ from app.routers import (
     social,
     top,
 )
+from app.routers.chat import get_redis
 from app.services import photos
 from app.tags import CATALOG
 
@@ -30,7 +35,11 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("appfood")
 
-app = FastAPI(title="appfood API", version="0.1.0")
+# Tài liệu API chỉ mở trên máy phát triển.
+HIDDEN = {"docs_url": None, "redoc_url": None, "openapi_url": None}
+app = FastAPI(
+    title="appfood API", version="0.1.0", **(HIDDEN if settings.app_env == "production" else {})
+)
 MAX_UPLOAD = reviews.MAX_PHOTOS * photos.MAX_BYTES + 100_000
 
 
@@ -101,4 +110,17 @@ async def tags():
 
 @app.get("/health")
 async def health():
+    """Tiến trình còn sống."""
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+async def ready(session: AsyncSession = Depends(get_session), redis: Redis = Depends(get_redis)):
+    """Phục vụ được thật: hỏi được database và Redis."""
+    try:
+        await session.execute(text("select 1"))
+        await redis.ping()
+    except Exception as error:  # lỗi nào cũng là chưa sẵn sàng
+        log.error("Chưa sẵn sàng: %s", type(error).__name__)
+        return JSONResponse({"status": "unavailable"}, status_code=503)
     return {"status": "ok"}

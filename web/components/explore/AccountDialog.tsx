@@ -320,6 +320,9 @@ function RegisterForm() {
           Xoá tài khoản là xoá hết.
         </span>
       </label>
+      <a href="/rieng-tu" target="_blank" rel="noreferrer" className="-mt-2 flex h-11 w-fit items-center pl-8 text-sm font-semibold text-link underline">
+        Đọc đủ: quyền riêng tư (mở thẻ mới)
+      </a>
       <Problem text={error} />
       <Button type="submit" className="h-12 w-full text-base" disabled={busy}>
         {busy ? "Đang tạo…" : "Tạo tài khoản"}

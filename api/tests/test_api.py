@@ -123,3 +123,7 @@ def test_changing_category_drops_invalid_tags(admin):
     admin.patch(url, headers=AUTH, json={"tags": ["rooftop"]})
     changed = admin.patch(url, headers=AUTH, json={"category": "restaurant"}).json()
     assert changed["tags"] == []
+
+
+def test_ready(client):
+    assert client.get("/health/ready").json() == {"status": "ok"}
