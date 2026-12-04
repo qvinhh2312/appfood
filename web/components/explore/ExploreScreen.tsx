@@ -19,6 +19,7 @@ import { followedPlaces } from "@/lib/people";
 import { examplesFor } from "@/lib/prompts";
 import { SERVICE_NAMES, startRadius } from "@/lib/services";
 import { askedScope, CITY, getBest, getTop, GROUPS, hit, scopeArea, type Group, type Period, type Scope } from "@/lib/top";
+import { halfTyped, logTouch, showing } from "@/lib/searchLog";
 import { wishes } from "@/lib/wishes";
 import { AccountDialog, type Section } from "./AccountDialog";
 import { AreaDialog, type Point } from "./AreaDialog";
@@ -140,12 +141,22 @@ export function ExploreScreen() {
   const categories = asKind ? [asKind] : kinds;
   const tags = useQuery({ queryKey: ["tags"], queryFn: getTags, staleTime: Infinity });
   const status = useQuery({ queryKey: ["chat-status"], queryFn: getChatStatus });
+  const reading = !!typed && !asKind;
+  const lastTyped = useRef<{ id: string; q: string } | null>(null);
   const browse = useQuery({
-    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed, openOnly],
+    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed, openOnly, reading ? device : null],
     // Gõ chữ (không chỉ tên loại) thì máy chủ đọc cả vị trí, tiêu chí, giá, giờ trong câu.
-    queryFn: ({ signal }): Promise<SearchResult | TextSearchResult> =>
-      typed && !asKind ? searchText(circle, typed, { categories, openNow: openOnly }, signal) : searchPlaces(circle, { categories, openNow: openOnly, limit: 200 }, signal),
+    queryFn: async ({ signal }): Promise<SearchResult | TextSearchResult> => {
+      if (!reading) return searchPlaces(circle, { categories, openNow: openOnly, limit: 200 }, signal);
+      const last = lastTyped.current;
+      const replaces = last && halfTyped(last.q, typed) ? last.id : undefined;
+      const result = await searchText(circle, typed, { categories, openNow: openOnly, device, replaces }, signal);
+      if (result.search_id) lastTyped.current = { id: result.search_id, q: typed };
+      return result;
+    },
     placeholderData: keepPreviousData,
+    // Mỗi lần hỏi lại câu gõ là một lượt tìm trong số đo; quay lại thẻ trình duyệt thì không hỏi lại.
+    refetchOnWindowFocus: !reading,
     enabled: exploring,
   });
 
@@ -254,6 +265,16 @@ export function ExploreScreen() {
   /** Kết quả ô tìm đang hiện; null khi đang xem danh sách thường hay gợi ý. */
   const answer = !picks && tab === "explore" && browse.data && "understood" in browse.data ? browse.data : null;
   const answerWhere = answer?.center ? `quanh ${answer.center.label}` : null;
+  // Đang bày kết quả của lượt tìm nào thì chạm quán được tính cho lượt đó.
+  useEffect(() => {
+    showing(
+      picks
+        ? picks.map((r) => ({ id: r.search_id, places: r.matches.map((m) => m.place.id) }))
+        : answer
+          ? [{ id: answer.search_id, places: answer.places.map((p) => p.id) }]
+          : [],
+    );
+  }, [picks, answer]);
   const selected = rows.find((r) => r.id === selectedId) ?? others.find((r) => r.id === selectedId) ?? honoured.find((r) => r.id === selectedId) ?? null;
   const wide = (size?.w ?? 0) >= 768;
 
@@ -412,6 +433,7 @@ export function ExploreScreen() {
     // Mở xem là tín hiệu gu yếu; lỡ không gửi được cũng không chặn người dùng.
     record(id, "view").catch(() => {});
     hit(id, "view");
+    logTouch(id, "open");
   };
 
   /** Người dùng đã chạm đúng chỗ quanh địa danh: sang bước chọn bán kính. */
@@ -631,6 +653,7 @@ export function ExploreScreen() {
   const showDirections = (row: (typeof rows)[number]) => {
     record(row.id, "directions").catch(() => {});
     hit(row.id, "directions");
+    logTouch(row.id, "directions");
     directions.go(row);
     setFocus(null);
     if (wide) return;

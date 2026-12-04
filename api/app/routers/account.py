@@ -15,7 +15,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Conversation, Interaction, Place, PlaceNote, Review, Session, User
+from app.models import (
+    Conversation,
+    Interaction,
+    Place,
+    PlaceNote,
+    Review,
+    SearchSession,
+    Session,
+    User,
+)
 from app.people import (
     AGE_GROUPS,
     BUDGETS,
@@ -299,6 +308,7 @@ async def remove(
     ]
     for table in (Interaction, PlaceNote):
         await session.execute(delete(table).where(table.user_hash == user.device_hash))
+    await session.execute(delete(SearchSession).where(SearchSession.actor == user.device_hash))
     await session.execute(delete(User).where(User.id == user.id))  # phần còn lại xoá theo
     await session.commit()
     photos.remove(images)

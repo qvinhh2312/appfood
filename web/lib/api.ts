@@ -94,6 +94,8 @@ export function searchPlaces(
 }
 
 export type TextSearchResult = SearchResult & {
+  /** Mã lượt tìm, gửi kèm khi chạm vào một kết quả. */
+  search_id?: string | null;
   /** Máy hiểu câu gõ thành những gì. */
   understood: string[];
   category: Category | null;
@@ -107,7 +109,7 @@ export type TextSearchResult = SearchResult & {
 export async function searchText(
   area: Area,
   q: string,
-  filters: { categories?: Category[]; openNow?: boolean },
+  filters: { categories?: Category[]; openNow?: boolean; device?: string | null; replaces?: string },
   signal?: AbortSignal,
 ): Promise<TextSearchResult> {
   const response = await fetch(`${API}/search`, {
@@ -119,6 +121,8 @@ export async function searchText(
       category: filters.categories ?? [],
       open_now: filters.openNow ?? false,
       limit: 200,
+      device: filters.device ?? null,
+      replaces: filters.replaces,
     }),
     signal,
   });

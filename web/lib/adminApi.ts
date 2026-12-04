@@ -221,3 +221,16 @@ export const listReports = (token: string) => call<{ items: ReportedItem[]; tota
 export const resolveReport = (token: string, item: ReportedItem, status: "done" | "dismissed", action?: ReportAction) =>
   call<void>(token, "/reports", "PUT", { kind: item.kind, target_id: item.target_id, status, action: action ?? null });
 export const listActions = (token: string) => call<AdminLog[]>(token, "/actions");
+
+export type Metric = {
+  key: string;
+  label: string;
+  /** null: chưa đủ dữ liệu để tính. */
+  value: number | null;
+  unit: string;
+  target: number;
+  at_most: boolean;
+  required: boolean;
+  detail: string;
+};
+export const getMetrics = (token: string, days: number) => call<Metric[]>(token, `/metrics?days=${days}`);

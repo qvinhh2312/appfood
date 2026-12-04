@@ -19,8 +19,8 @@ from app.config import settings
 from app.db import SessionLocal, get_session
 from app.models import Conversation, Message, User
 from app.people import age_group, age_of, describe
-from app.schemas import ChatRequest
-from app.services import identity, limits, recommend
+from app.schemas import ChatRequest, RankedResult
+from app.services import identity, limits, recommend, searchlog
 from app.services.accounts import optional_user
 from app.services.opening_hours import DAYS, VN_TZ
 
@@ -226,6 +226,10 @@ async def chat(
                 async for event in run_turn(
                     client, session, history, turn, body.area, refs, body.pinned, taste
                 ):
+                    if event["type"] == "places":
+                        result = RankedResult.model_validate(event["result"])
+                        found = await searchlog.ranked("chat", result, body.area, body.device)
+                        event["result"]["search_id"] = str(found) if found else None
                     shown.append(event)
                     yield _sse(event)
                 if conversation.user_id:

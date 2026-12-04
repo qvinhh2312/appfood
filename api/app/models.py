@@ -167,6 +167,53 @@ class AdminAction(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class SearchSession(Base):
+    """Một lượt tìm và điều đã trả về, để đo ô tìm có giúp được không."""
+
+    __tablename__ = "search_sessions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    source: Mapped[str] = mapped_column(String(8))  # box | criteria | chat
+    # Mã máy đã băm, chỉ khi người tìm đăng nhập hoặc đã đồng ý ghi nhớ gu.
+    actor: Mapped[str | None] = mapped_column(String(64))
+    query: Mapped[str | None] = mapped_column(String(100))
+    filters: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    lat: Mapped[float] = mapped_column(Numeric(6, 3, asdecimal=False))
+    lng: Mapped[float] = mapped_column(Numeric(6, 3, asdecimal=False))
+    radius_m: Mapped[int] = mapped_column(Integer)
+    results: Mapped[int] = mapped_column(Integer)
+    took_ms: Mapped[int | None] = mapped_column(Integer)
+    ranking_version: Mapped[str] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SearchImpression(Base):
+    __tablename__ = "search_impressions"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("search_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    place_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"))
+    score: Mapped[float | None] = mapped_column(Float)
+    reason: Mapped[str | None] = mapped_column(String(300))
+
+
+class SearchEvent(Base):
+    """Người tìm đã chạm gì trong danh sách của một lượt tìm."""
+
+    __tablename__ = "search_events"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("search_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PlaceNote(Base):
     """Ghi chú riêng của người dùng cho một quán; chỉ họ thấy."""
 

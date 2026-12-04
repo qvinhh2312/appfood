@@ -66,6 +66,14 @@ const SECTIONS: { title: string; items: string[] }[] = [
     ],
   },
   {
+    title: "Lượt tìm",
+    items: [
+      "Mỗi lượt tìm được ghi lại để đo app có giúp được không: câu bạn gõ hoặc điều đã tick, vùng tìm làm tròn khoảng 100 m, các quán đã hiện và bạn mở, lưu, chia sẻ hay chỉ đường tới quán nào trong đó. Đừng gõ thông tin riêng vào ô tìm.",
+      "Chỉ khi bạn đăng nhập hoặc đã đồng ý ghi nhớ gu thì lượt tìm mới gắn với mã máy đã băm; còn lại không gắn với ai.",
+      "Tự xoá sau 180 ngày. Xoá gu hoặc xoá tài khoản thì phần gắn với bạn bị xoá ngay.",
+    ],
+  },
+  {
     title: "Chống lạm dụng và số đếm",
     items: [
       "Địa chỉ mạng (IP) chỉ được lưu ở dạng đã băm, để giới hạn số lượt và phát hiện nhiều đánh giá gửi từ một chỗ.",

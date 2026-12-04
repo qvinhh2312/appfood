@@ -20,6 +20,7 @@ import { CATEGORIES } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { AdminGate } from "./AdminGate";
 import { LinkQueue } from "./LinkQueue";
+import { MetricsPanel } from "./MetricsPanel";
 import { PlaceEditor } from "./PlaceEditor";
 import { ReportQueue } from "./ReportQueue";
 import { ReviewQueue } from "./ReviewQueue";
@@ -60,7 +61,7 @@ function Workspace({
     offset: 0,
   });
   const [selection, setSelection] = useState<Selection>(null);
-  const [view, setView] = useState<"places" | "links" | "reviews" | "reports">("places");
+  const [view, setView] = useState<"places" | "links" | "reviews" | "reports" | "metrics">("places");
   const [version, setVersion] = useState(0);
   const dirty = useRef(false);
   const q = useDebounced(filter.q, 300);
@@ -110,7 +111,7 @@ function Workspace({
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-neutral-200 px-4 py-3">
         <h1 className="font-semibold">Nhập liệu quán</h1>
         <div
-          className="flex gap-1 rounded-full bg-neutral-100 p-1"
+          className="flex flex-wrap gap-0.5 rounded-3xl bg-neutral-100 p-1 sm:gap-1"
           role="tablist"
         >
           {(
@@ -119,6 +120,7 @@ function Workspace({
               ["links", "Link"],
               ["reviews", "Đánh giá"],
               ["reports", "Báo cáo"],
+              ["metrics", "Số đo"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -131,7 +133,7 @@ function Workspace({
                 setSelection(null);
                 setView(key);
               }}
-              className={`min-h-11 rounded-full px-3 text-sm whitespace-nowrap ${view === key ? "bg-white shadow" : "text-neutral-500"}`}
+              className={`min-h-11 min-w-11 rounded-full px-2 text-sm whitespace-nowrap sm:px-3 ${view === key ? "bg-white shadow" : "text-neutral-500"}`}
             >
               {label}
             </button>
@@ -177,6 +179,8 @@ function Workspace({
         <LinkQueue token={token} />
       ) : view === "reviews" ? (
         <ReviewQueue token={token} />
+      ) : view === "metrics" ? (
+        <MetricsPanel token={token} />
       ) : view === "reports" ? (
         <ReportQueue
           token={token}

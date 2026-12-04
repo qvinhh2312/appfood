@@ -637,3 +637,20 @@ Chưa làm: ảnh đại diện (dùng chữ cái đầu), bình luận, thông 
   trường đã đổi.
 - Chưa có chế độ không mạng: mất mạng thì giữ nguyên chữ đã chọn để bấm lưu lại.
 
+## 31. Log lượt tìm và số đo pilot (04/12/2026)
+
+Ba bảng, không thêm dịch vụ phân tích bên ngoài.
+
+- `search_sessions`: một lượt tìm (nguồn `box`, `criteria`, `chat`), vùng làm tròn 3 số lẻ, số kết quả,
+  thời gian ở máy chủ, phiên bản xếp hạng. `actor` là mã máy đã băm, trống khi chưa đăng nhập và chưa
+  cho ghi nhớ gu.
+- `search_impressions`: 20 quán đầu đã bày, kèm vị trí, điểm, lý do. Đổi cách xếp thì tăng
+  `ranking.VERSION` để so được trước và sau.
+- `search_events`: chạm vào kết quả. Gắn theo mã lượt tìm ngẫu nhiên, không cần biết người.
+- Ô tìm gọi ngay khi gõ, nên lượt mới nói nó thay lượt gõ dở nào (`replaces`); chỉ xoá lượt chưa ai
+  chạm và mới dưới 60 giây.
+- Ghi log hỏng thì chỉ ghi vào log máy chủ, người tìm vẫn có kết quả.
+- Số đo tính thẳng từ database khi mở tab "Số đo": quán đủ 5 đánh giá, lượt tìm dẫn tới xem, lưu hoặc
+  chỉ đường, p95, lượt rỗng, quay lại tuần 4, tài khoản có theo dõi. Chưa đủ dữ liệu thì ghi "Chưa đủ
+  dữ liệu", không ghi 0 %.
+

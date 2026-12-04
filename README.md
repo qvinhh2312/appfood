@@ -142,7 +142,7 @@ là đoán.
 ## Tài khoản và hồ sơ
 
 Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
-(`alembic upgrade head`, tới 0015). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+(`alembic upgrade head`, tới 0016). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
 chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
 lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
 khẩu thì chưa lấy lại được.
@@ -245,6 +245,18 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
   của nhau, bỏ theo dõi cả hai chiều. Giới hạn 20 lượt mỗi mạng mỗi ngày (`REPORT_DAILY_LIMIT`).
 - Mọi thao tác quản trị được ghi vào "Nhật ký thao tác".
 
+## Log lượt tìm và số đo pilot
+
+- Mỗi lượt tìm (ô tìm, bảng tick, trợ lý) ghi câu tìm hoặc tiêu chí, vùng làm tròn khoảng 100 m, số kết
+  quả, thời gian trả lời, 20 quán đầu kèm lý do và phiên bản xếp hạng. Chỉ người đăng nhập hoặc đã cho
+  ghi nhớ gu mới gắn mã máy đã băm. Giữ 180 ngày.
+- Gõ tiếp trong ô tìm thì lượt gõ dở được thay, không đếm thành nhiều lượt. Mở xem, chỉ đường, lưu,
+  "Đã đi", chia sẻ, "Không hợp" được gắn vào lượt tìm đã bày quán đó.
+- Xem ở `/admin`, tab "Số đo" (7, 28 hoặc 180 ngày), định nghĩa nằm trong
+  [api/app/services/metrics.py](api/app/services/metrics.py). Tài khoản đội khảo sát không được tính,
+  nhưng khách chưa đăng nhập của đội thì không nhận ra được. Số đo trên máy mình có lẫn lượt thử, chỉ
+  số trên máy chủ thật mới dùng để kết luận.
+
 ## Nhập liệu tay (`/admin`)
 
 1. Tạo token và ghi vào `.env` ở gốc repo: `ADMIN_TOKEN=...` (tối thiểu 16 ký tự), rồi chạy lại API.
@@ -302,6 +314,8 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET /health`, `/health/ready` | Tiến trình còn sống; hỏi được database và Redis |
 | `POST /search` | Ô tìm: `{area, q, category, open_now}`. Đọc vị trí ("gần Duy Tân", "trên đường Xuân Thủy"), tiêu chí, giá, giờ; tên gõ sai thì đưa tên gần giống và nói rõ |
 | `POST /search/criteria` | Tìm và xếp hạng theo bảng tick |
+| `POST /search/{id}/events` | Người tìm chạm vào một kết quả (`open`, `directions`, `save`, `been`, `share`, `dismiss`) |
+| `GET /admin/metrics?days=28` | Số đo pilot so với ngưỡng |
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
 | `GET /places/branches` | Mọi cơ sở có tên khớp (`q`, `lat`, `lng`), gần trước |
 | `/account/register`, `/google`, `/login`, `/logout`, `/me`, `/password`, `/delete`, `/reviews`, `/conversations` | Tài khoản, hồ sơ, lịch sử |

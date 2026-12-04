@@ -5,6 +5,7 @@ import { Bookmark, Check } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getProfile, record, remember, useDevice } from "@/lib/me";
+import { logTouch } from "@/lib/searchLog";
 
 export function useProfile() {
   const device = useDevice();
@@ -31,6 +32,7 @@ function useMarks(id: string) {
     setError(null);
     try {
       await record(id, kind, value);
+      if (value) logTouch(id, kind === "hide" ? "dismiss" : kind);
       await Promise.all([queries.invalidateQueries({ queryKey: ["me"] }), queries.invalidateQueries({ queryKey: ["people"] })]);
     } catch (failed) {
       setError(failed instanceof TypeError ? "Không kết nối được máy chủ." : (failed as Error).message);

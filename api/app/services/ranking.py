@@ -9,6 +9,9 @@ from app.schemas import MentionOut, ScorePart
 from app.services.mentions import sources_for
 from app.tags import CATALOG
 
+# Đổi công thức xếp hạng thì đổi số này, để so được số đo trước và sau.
+VERSION = "weighted_v1"
+
 # Trọng số mục 14. "Điểm cùng gu" chưa tính được vì chưa có tài khoản; chỗ của nó tạm cho điểm đánh
 # giá chung. "Độ phổ biến" lấy từ lượt được nhắc. Điểm được chia lại trên các thành phần đang có.
 # "content" và "community" là gợi ý lai theo gu (mục 19), chỉ có khi người dùng cho ghi nhớ.

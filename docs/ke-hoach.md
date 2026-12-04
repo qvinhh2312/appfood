@@ -22,10 +22,10 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 | Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
 | Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín) | % hợp gu, gợi ý người cùng gu, giới hạn trần trọng số |
 | Trợ lý | SSE, nút dừng, giới hạn lượt, ghi token và chi phí | Phân loại ý định, báo đang chạy bước nào, chạy tool song song, tự chuyển sang tìm thường khi AI lỗi, giới hạn theo tiền |
-| Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng | `search_sessions`, `search_impressions`, đo chỉ tiêu pilot |
+| Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng, log lượt tìm, đo chỉ tiêu pilot | Số đo của trợ lý, Precision@5 |
 | Vận hành | Docker, CI, health check, Compose production, HTTPS, sao lưu đã thử khôi phục trên máy | Chạy trên máy chủ thật, Sentry, worker chạy định kỳ |
 
-Bảng trên ghi hiện trạng lúc bắt đầu, trừ dòng Đánh giá đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
+Bảng trên ghi hiện trạng lúc bắt đầu, trừ dòng Đánh giá và Số liệu đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
 giá" đã tính theo tài khoản từ migration 0009. Giữ quyết định trước đó là **đánh giá cần đăng nhập**,
 nên không cần chỉ mục cho khách theo mã máy.
 
@@ -58,7 +58,7 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] Báo thông tin sai, báo cáo và chặn người dùng, nhật ký thao tác quản trị
 - [x] Công cụ nhập dữ liệu tại chỗ (`/admin/tai-cho`), ghi nguồn và ngày kiểm
 - [ ] **Bạn** đi thu dữ liệu bằng trang đó (cần máy chủ có HTTPS để điện thoại cho định vị)
-- [ ] Log lượt tìm và số đo pilot
+- [x] Log lượt tìm và số đo pilot (tab "Số đo" ở `/admin`)
 - [ ] Danh sách đặt tên và link chia sẻ
 - [ ] Trợ lý, kiểm tra chất lượng dữ liệu, % hợp gu, so sánh quán, câu hỏi lúc mới vào
 
@@ -76,8 +76,8 @@ Theo thứ tự:
    lượng cố định.
 4. **Kiểm tra chất lượng dữ liệu**: một job chạy tay trước, hẹn giờ sau; trùng quán, giờ sai, dữ liệu
    cũ, tên dính số điện thoại.
-5. **Log lượt tìm**: `search_sessions`, `search_impressions` (kèm lý do và phiên bản xếp hạng), sự
-   kiện bấm, lưu, chỉ đường gắn với phiên.
+5. ~~**Log lượt tìm**~~ (xong): `search_sessions`, `search_impressions` (kèm lý do và phiên bản xếp
+   hạng), sự kiện bấm, lưu, chỉ đường gắn với phiên.
 6. **Danh sách đặt tên và link chia sẻ**; "Muốn đi", "Đã đi" thành hai danh sách mặc định.
 7. ~~**Báo thông tin sai**~~ (xong; một bảng `reports` chung cho quán, đánh giá, người).
 

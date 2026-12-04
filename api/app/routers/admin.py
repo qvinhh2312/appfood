@@ -21,11 +21,12 @@ from app.schemas import (
     AdminPlace,
     Category,
     LatLng,
+    Metric,
     PlaceCreate,
     PlaceUpdate,
     Progress,
 )
-from app.services import audit
+from app.services import audit, metrics
 from app.services.opening_hours import parse_opening_hours, to_multirange, week_minute
 from app.tags import allowed_tags
 
@@ -128,6 +129,14 @@ async def near(body: LatLng, session: AsyncSession = Depends(get_session)):
         .limit(NEAR_LIMIT)
     )
     return AdminList(places=[_to_admin(row, row.distance) for row in rows], total=total)
+
+
+@router.get("/metrics", response_model=list[Metric])
+async def pilot_metrics(
+    days: int = Query(28, ge=1, le=180), session: AsyncSession = Depends(get_session)
+):
+    """Chỉ tiêu dừng pilot, kèm ngưỡng và cách đếm."""
+    return await metrics.pilot(session, days)
 
 
 @router.get("/progress", response_model=list[Progress])

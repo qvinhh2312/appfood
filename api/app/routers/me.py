@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Interaction, Place, PlaceNote, User
+from app.models import Interaction, Place, PlaceNote, SearchSession, User
 from app.routers.chat import get_redis
 from app.routers.places import columns, to_out
 from app.schemas import (
@@ -188,5 +188,6 @@ async def forget(body: DeviceRequest, session: AsyncSession = Depends(get_sessio
     user = recommend.user_hash(body.device)
     await session.execute(delete(Interaction).where(Interaction.user_hash == user))
     await session.execute(delete(PlaceNote).where(PlaceNote.user_hash == user))
+    await session.execute(delete(SearchSession).where(SearchSession.actor == user))
     await session.commit()
     return Response(status_code=204)

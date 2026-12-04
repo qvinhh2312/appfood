@@ -15,6 +15,7 @@ import { icon3d, iconKey } from "@/lib/icons";
 import { PLATFORM } from "@/lib/mentions";
 import { DID, placePeople } from "@/lib/people";
 import { getReviews, photoUrl } from "@/lib/reviews";
+import { logTouch } from "@/lib/searchLog";
 import { Avatar } from "./Avatar";
 import { ReportDialog } from "./ReportDialog";
 import { KINDS } from "./kinds";
@@ -245,6 +246,7 @@ export function PlaceActions({ row, onDirections }: { row: Row; onDirections: ()
   const [copied, setCopied] = useState<string | null>(null);
   const share = async () => {
     const url = `${location.origin}/?quan=${encodeURIComponent(row.id)}`;
+    logTouch(row.id, "share");
     try {
       if (navigator.share) return await navigator.share({ title: row.name, url });
       await navigator.clipboard.writeText(url);

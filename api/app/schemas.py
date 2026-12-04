@@ -257,6 +257,7 @@ class Match(BaseModel):
 
 
 class RankedResult(BaseModel):
+    search_id: uuid.UUID | None = None  # gửi kèm khi người dùng chạm vào một kết quả
     criteria: Criteria
     radius_m: int
     total: int
@@ -277,6 +278,8 @@ class TextSearchRequest(BaseModel):
     open_now: bool = False
     limit: int = Field(100, ge=1, le=200)
     device: uuid.UUID | None = None
+    # Lượt gõ dở ngay trước: bỏ khỏi số đo nếu người dùng chưa chạm gì vào nó.
+    replaces: uuid.UUID | None = None
 
 
 class Center(BaseModel):
@@ -285,7 +288,24 @@ class Center(BaseModel):
     lng: float
 
 
+class SearchHit(BaseModel):
+    place_id: uuid.UUID
+    kind: Literal["open", "directions", "save", "been", "share", "dismiss"]
+
+
+class Metric(BaseModel):
+    key: str
+    label: str
+    value: float | None  # None: chưa đủ dữ liệu để tính
+    unit: str  # "%", "ms", "quán"
+    target: float
+    at_most: bool = False  # đạt khi không vượt ngưỡng
+    required: bool  # chỉ tiêu bắt buộc để dừng pilot
+    detail: str
+
+
 class TextSearchResult(SearchResult):
+    search_id: uuid.UUID | None = None
     understood: list[str]  # máy hiểu câu gõ thành những gì
     category: Category | None = None  # loại quán đọc được trong câu
     notes: list[str]

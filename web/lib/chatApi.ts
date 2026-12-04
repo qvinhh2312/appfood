@@ -35,6 +35,7 @@ export type Match = {
   quality: Quality | null;
 };
 export type RankedResult = {
+  search_id?: string | null;
   criteria: Criteria;
   radius_m: number;
   total: number;
