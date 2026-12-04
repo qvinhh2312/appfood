@@ -31,7 +31,11 @@ SAME_PLACE_M = 80
 BAR = re.compile(r"\b(bar|pub|lounge|karaoke|club)\b", re.I)
 PHARMACY = re.compile(r"nha thuoc|hieu thuoc|quay thuoc|pharma|long chau|an khang")
 # Công ty, xưởng, dịch vụ khác lẫn trong danh mục ăn uống và bán lẻ.
-NOT_SHOP = re.compile(r"cong ty|thiet bi|\bnails?\b|bam lo|\bspa\b|tuyen dung|si le|nhuong quyen")
+NOT_SHOP = re.compile(
+    r"cong ty|thiet bi|\bnails?\b|bam lo|\bspa\b|tuyen dung|si le|nhuong quyen"
+    r"|cua luoi|\blaptop\b|thue xe|cho thue|bat dong san ha noi|may chieu"
+    r"|day them|gia su|do da 2hand"
+)
 FUEL = re.compile(r"xang|petrol|pvoil|pv oil")
 NOT_FUEL = re.compile(r"\bgas\b|bep|thiet bi|son dau|phu tung|dau nhon|vat tu")
 BOOTH = re.compile(r"photo ?booth|photoism|life ?4 ?cuts|photo ?autom|self ?booth")

@@ -26,7 +26,7 @@ FOOD_WORDS = r"^(phở|bún|cơm|miến|lẩu|nhà hàng|quán ăn)( |$)"
 NOT_FOOD_WORDS = (
     r"(rèm|cửa lưới|laptop|mobile|điện thoại|đồ da|2hand|thuê xe|cho thuê|sửa chữa|bất động sản"
     r"|nội thất|máy chiếu|máy tính|thời trang|giày|túi xách|mỹ phẩm|thẩm mỹ|massage|(^| )spa( |$)"
-    r"|công ty|vật tư|thiết bị|phụ tùng|du học|bảo hiểm)"
+    r"|công ty|vật tư|thiết bị|phụ tùng|du học|bảo hiểm|dạy thêm|gia sư|trung tâm dạy|anh ngữ)"
 )
 
 
