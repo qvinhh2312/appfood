@@ -377,6 +377,11 @@ class DeviceRequest(BaseModel):
     device: uuid.UUID  # mã ngẫu nhiên máy người dùng tự tạo
 
 
+class ForgetRequest(DeviceRequest):
+    # true: chỉ xoá dấu vết (mở xem, chỉ đường, chấm sao, lượt tìm); giữ quán đánh dấu và ghi chú.
+    history_only: bool = False
+
+
 class EventRequest(DeviceRequest):
     place_id: uuid.UUID
     kind: Literal["view", "directions", "save", "hide", "rated", "been"]
@@ -444,6 +449,8 @@ class Prefs(BaseModel):
     )
     dishes: Short | None = None
     avoid: Short | None = None
+    # false: không xếp theo gu và không kể gì về người hỏi cho trợ lý.
+    personal: bool = True
 
 
 class About(BaseModel):

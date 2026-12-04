@@ -1,7 +1,7 @@
 /** Gu của bạn: chỉ ghi nhớ khi bạn đồng ý. Khách dùng một mã ngẫu nhiên của máy; đăng nhập thì dùng
     mã của tài khoản, để quán đã lưu đi theo bạn. */
 import { useSyncExternalStore } from "react";
-import { currentAccount, subscribe } from "./account.ts";
+import { currentAccount, guestAbout, subscribe } from "./account.ts";
 import { API, type Place } from "./api.ts";
 
 const KEY = "appfood.gu";
@@ -19,6 +19,13 @@ export function guestDevice(): string | null {
   } catch {
     return null;
   }
+}
+
+/** Mã gửi kèm lúc tìm và hỏi để xếp theo gu. Khách đã tắt thì không gửi; tài khoản tắt thì máy chủ
+    tự bỏ qua, vẫn gửi để lượt tìm được đếm đúng người. */
+export function tasteDevice(): string | null {
+  if (!currentAccount() && guestAbout()?.prefs?.personal === false) return null;
+  return deviceId();
 }
 
 /** randomUUID chỉ có trên HTTPS hoặc localhost; mở qua địa chỉ mạng nội bộ thì tự ghép. */
@@ -103,4 +110,10 @@ export async function forget(): Promise<void> {
   const device = deviceId();
   if (device) await post("/me/forget", { device });
   if (!currentAccount()) dropGuestDevice();
+}
+
+/** Xoá dấu mở xem, chỉ đường, chấm sao và lượt tìm; quán đã đánh dấu và ghi chú ở lại. */
+export async function forgetHistory(): Promise<void> {
+  const device = deviceId();
+  if (device) await post("/me/forget", { device, history_only: true });
 }

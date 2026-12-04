@@ -73,12 +73,14 @@ async def status():
 
 
 def _about(request: ChatRequest, user: User | None) -> str | None:
-    """Người đã đăng nhập: theo hồ sơ. Khách: theo điều họ vừa tự kể."""
+    """Người đã đăng nhập: theo hồ sơ. Khách: theo điều họ vừa tự kể. Tắt gợi ý theo gu thì thôi."""
+    if user and (user.prefs or {}).get("personal") is False:
+        return None
     if user:
         return describe(
             age_group(age_of(user.birth_year)), user.gender, user.likes, user.note, user.prefs
         )
-    if about := request.about:
+    if (about := request.about) and about.prefs.personal:
         return describe(about.age, about.gender, about.likes, about.note, about.prefs.model_dump())
     return None
 

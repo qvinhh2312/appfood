@@ -15,7 +15,8 @@ needs_db = pytest.mark.skipif(not os.getenv("RUN_DB_TESTS"), reason="cần Postg
 
 
 def test_preference_follows_the_strongest_signal():
-    assert recommend.preference([("view", None)]) == 1
+    assert recommend.preference([("view", None)]) == 0  # một lần chạm chưa phải sở thích
+    assert recommend.preference([("view", None), ("directions", None)]) == 3
     assert recommend.preference([("view", None), ("save", None)]) == 5
     assert recommend.preference([("save", None), ("rated", 1)]) < 0
     assert recommend.preference([("save", None), ("hide", None)]) == recommend.HIDDEN

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,10 +24,11 @@ import {
   type AgeGroup,
   type ProfileInput,
 } from "@/lib/account";
-import { dropGuestDevice, guestDevice } from "@/lib/me";
+import { dropGuestDevice, forgetHistory, guestDevice, useDevice } from "@/lib/me";
 import { photoUrl } from "@/lib/reviews";
-import { Chips, FIELD, GenderField, LABEL, TasteFields, useOptions } from "./AboutFields";
+import { Chips, FIELD, GenderField, LABEL, PersonalField, TasteFields, useOptions } from "./AboutFields";
 import { GoogleButton } from "./GoogleButton";
+import { useProfile } from "./Preference";
 import { Stars } from "./Stars";
 
 /** Ba phần đầu dành cho khách, bốn phần sau cho người đã đăng nhập. */
@@ -345,6 +346,7 @@ const inputOf = (account: Account): ProfileInput => ({
 function SaveForm({ account, children, button }: { account: Account; children: (value: ProfileInput, set: (next: ProfileInput) => void) => React.ReactNode; button: string }) {
   const [profile, setProfile] = useState<ProfileInput>(() => inputOf(account));
   const [saved, setSaved] = useState(false);
+  const queries = useQueryClient();
   const { busy, error, run } = useWork();
   return (
     <form
@@ -352,7 +354,11 @@ function SaveForm({ account, children, button }: { account: Account; children: (
       onSubmit={(e) => {
         e.preventDefault();
         setSaved(false);
-        void run(() => updateProfile(profile)).then(setSaved);
+        void run(async () => {
+          await updateProfile(profile);
+          // Đổi sở thích hay công tắc cá nhân hoá thì phần đoán gu phải hỏi lại.
+          await queries.invalidateQueries({ queryKey: ["me"] });
+        }).then(setSaved);
       }}
     >
       {children(profile, (next) => {
@@ -405,9 +411,86 @@ function Likes({ account }: { account: Account }) {
     <div className="space-y-4">
       <p className="text-sm text-pretty text-muted-foreground">{TASTE_NOTE} Mục nào cũng bỏ trống được.</p>
       <SaveForm account={account} button="Lưu sở thích">
-        {(value, set) => <TasteFields value={value} options={options.data!} onChange={set} />}
+        {(value, set) => (
+          <>
+            <PersonalField value={value} onChange={set} />
+            <TasteFields value={value} options={options.data!} onChange={set} />
+          </>
+        )}
       </SaveForm>
+      <Learned on={account.prefs?.personal !== false} />
     </div>
+  );
+}
+
+/** Điều app tự đoán từ quán đã đánh dấu, và nút xoá dấu vết mà giữ lại các quán đó. */
+function Learned({ on }: { on: boolean }) {
+  const device = useDevice();
+  const profile = useProfile();
+  const queries = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [cleared, setCleared] = useState(false);
+  const { busy, error, run } = useWork();
+  if (!device) return null;
+  const likes = profile.data?.likes ?? [];
+  return (
+    <section aria-label="Mình đoán gu của bạn" className="space-y-2 border-t border-border pt-3 text-sm">
+      <h3 className="font-heading text-lg font-semibold">Mình đoán gu của bạn</h3>
+      <p className="text-pretty">
+        {!on
+          ? "Đang tắt gợi ý theo gu nên mình không đoán."
+          : profile.isError
+            ? "Chưa tải được."
+            : !profile.data
+              ? "Đang xem lại…"
+              : likes.length
+                ? `Từ ${profile.data.known} quán bạn đánh dấu, đi tới hay chấm cao: ${likes.join(", ")}.`
+                : "Chưa đủ để đoán. Đánh dấu thêm vài quán nhé."}
+      </p>
+      {asking ? (
+        <div className="space-y-2">
+          <p className="text-pretty">Xoá dấu mở xem, chỉ đường, chấm sao và lượt tìm gắn với bạn? Quán muốn đi, đã đi, không hợp và ghi chú vẫn còn.</p>
+          <div className="flex gap-2">
+            <Button
+              variant="destructive"
+              className="h-11 flex-1"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await forgetHistory();
+                  await queries.invalidateQueries({ queryKey: ["me"] });
+                }).then((done) => {
+                  setCleared(done);
+                  if (done) setAsking(false);
+                })
+              }
+            >
+              Xoá lịch sử
+            </Button>
+            <Button variant="outline" className="h-11 flex-1" onClick={() => setAsking(false)}>
+              Giữ lại
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button
+          variant="outline"
+          className="h-11"
+          onClick={() => {
+            setCleared(false);
+            setAsking(true);
+          }}
+        >
+          Xoá lịch sử đã ghi nhớ
+        </Button>
+      )}
+      {cleared && (
+        <p role="status" className="font-medium text-open">
+          Đã xoá.
+        </p>
+      )}
+      <Problem text={error} />
+    </section>
   );
 }
 
@@ -424,6 +507,7 @@ function GuestTaste() {
   };
   const ages = (Object.entries(options.data.ages) as [AgeGroup, string][]).map(([k, v]): [AgeGroup, string] => [k, v[0].toUpperCase() + v.slice(1)]);
   return (
+    <div className="space-y-4">
     <form
       className="space-y-4"
       onSubmit={(e) => {
@@ -435,6 +519,7 @@ function GuestTaste() {
       <p className="text-sm text-pretty text-muted-foreground">Không bắt buộc. Lưu trên máy này, gửi cho trợ lý (dịch vụ AI bên ngoài) khi bạn hỏi.</p>
       <Chips legend="Độ tuổi" choices={ages} picked={draft.age ? [draft.age] : []} onToggle={(age) => change({ ...draft, age: draft.age === age ? null : age })} />
       <GenderField value={draft} options={options.data} onChange={change} />
+      <PersonalField value={draft} onChange={change} />
       <TasteFields value={draft} options={options.data} onChange={change} />
       {saved && (
         <p role="status" className="text-sm font-medium text-open">
@@ -461,6 +546,8 @@ function GuestTaste() {
         )}
       </div>
     </form>
+    <Learned on={about?.prefs?.personal !== false} />
+    </div>
   );
 }
 

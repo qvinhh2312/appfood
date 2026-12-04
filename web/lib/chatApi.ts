@@ -1,6 +1,6 @@
 import { authHeaders, currentAccount, guestAbout, signedOutHere } from "./account";
 import { API, type Place } from "./api";
-import { deviceId } from "./me";
+import { tasteDevice } from "./me";
 import type { Criteria } from "./criteria";
 import type { ServiceKind } from "./intent";
 import type { Area } from "./geo";
@@ -74,7 +74,7 @@ const postJson = (path: string, body: unknown, signal?: AbortSignal) =>
 /** Người đã đăng nhập thì máy chủ đọc hồ sơ; khách gửi điều họ tự kể, nếu có. */
 function aboutGuest() {
   const about = currentAccount() ? null : guestAbout();
-  if (!about) return null;
+  if (!about || about.prefs?.personal === false) return null;
   const needs = Object.values(about.prefs ?? {}).some((v) => (Array.isArray(v) ? v.length : v));
   return about.age || about.gender || about.likes.length || about.note || needs ? about : null;
 }
@@ -86,7 +86,7 @@ export async function getChatStatus(): Promise<{ enabled: boolean; via?: string 
 }
 
 export async function searchCriteria(area: Area, criteria: Criteria): Promise<RankedResult> {
-  const response = await postJson("/search/criteria", { area: toArea(area), criteria, device: deviceId() });
+  const response = await postJson("/search/criteria", { area: toArea(area), criteria, device: tasteDevice() });
   if (!response.ok) throw await failure(response);
   return response.json();
 }
@@ -104,7 +104,7 @@ export async function streamChat(
       conversation_id: body.conversationId,
       criteria: body.criteria,
       pinned: body.pinned,
-      device: deviceId(),
+      device: tasteDevice(),
       about: aboutGuest(),
     },
     signal,

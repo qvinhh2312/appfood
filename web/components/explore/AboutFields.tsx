@@ -58,6 +58,24 @@ export type Taste = { likes: string[]; note: string | null; prefs: Prefs };
 
 const flip = (list: string[], value: string) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
 
+/** Công tắc cá nhân hoá. Chưa chạm là đang bật. */
+export function PersonalField<T extends Taste>({ value, onChange }: { value: T; onChange: (next: T) => void }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl bg-muted p-3 text-sm">
+      <input
+        type="checkbox"
+        checked={value.prefs.personal !== false}
+        onChange={(e) => onChange({ ...value, prefs: { ...value.prefs, personal: e.target.checked } })}
+        className="mt-0.5 size-5 shrink-0 accent-primary"
+      />
+      <span className="text-pretty">
+        <span className="block font-semibold">Gợi ý theo gu của mình</span>
+        Tắt thì kết quả không xếp theo gu của bạn và trợ lý không nhận điều bạn khai. Quán đã lưu vẫn còn.
+      </span>
+    </label>
+  );
+}
+
 /** Sở thích và nhu cầu riêng, mọi mục đều bỏ trống được. */
 export function TasteFields<T extends Taste>({ value, options, onChange }: FieldProps<T>) {
   const { prefs } = value;

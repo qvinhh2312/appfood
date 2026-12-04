@@ -288,3 +288,52 @@ def test_branches_lists_every_place_with_the_name_nearest_first(client):
     found = client.get("/places/branches", params={"q": "ca phe", "lat": LAT, "lng": LNG}).json()
     near = [p["name"] for p in found if p["name"] in ("Cà phê Mở", "Cà phê Xa")]
     assert near == ["Cà phê Mở", "Cà phê Xa"]
+
+
+def test_turning_personalization_off_stops_ranking_and_telling_the_assistant(
+    client,
+    people,
+    claude,  # noqa: F811
+):
+    made = people(likes=["nhau"])
+    headers, account = signed(made), made.json()["account"]
+    place = a_place(client)
+    for kind in ("view", "save"):
+        body = {"device": account["device"], "place_id": place, "kind": kind}
+        assert client.post("/me/events", json=body).status_code == 204
+    known = lambda: client.post("/me/profile", json={"device": account["device"]}).json()  # noqa: E731
+    assert known()["known"] == 1
+
+    fields = ("name", "birth_year", "gender", "likes", "note", "prefs")
+    profile = {key: account[key] for key in fields}
+    profile["prefs"] = {"personal": False}
+    saved = client.put("/account/me", headers=headers, json=profile)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["prefs"]["personal"] is False
+    assert known()["known"] == 0
+    assert [p["id"] for p in known()["saved"]] == [place]  # quán đã lưu vẫn còn
+    claude.replies = [reply(text("Được."))]
+    asked = client.post("/chat", headers=headers, json={"message": "đi đâu", "area": AREA})
+    claude.created.append(uuid.UUID(asked.text.split('"id": "')[1].split('"')[0]))
+    assert "Lai rai" not in claude.requests[-1]["messages"][0]["content"][0]["text"]
+
+
+def test_clearing_history_keeps_what_was_marked(client, people):
+    made = people()
+    device = made.json()["account"]["device"]
+    place = a_place(client)
+    for kind in ("view", "directions", "save"):
+        body = {"device": device, "place_id": place, "kind": kind}
+        assert client.post("/me/events", json=body).status_code == 204
+    note = {"device": device, "place_id": place, "note": "ngồi tầng 2"}
+    assert client.post("/me/note", json=note).status_code == 204
+    cleared = client.post("/me/forget", json={"device": device, "history_only": True})
+    assert cleared.status_code == 204
+
+    async def left():
+        async with SessionLocal() as session:
+            mine = Interaction.user_hash == recommend.user_hash(uuid.UUID(device))
+            return list(await session.scalars(select(Interaction.kind).where(mine)))
+
+    assert client.portal.call(left) == ["save"]
+    assert client.post("/me/profile", json={"device": device}).json()["notes"]

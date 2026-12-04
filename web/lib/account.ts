@@ -29,7 +29,15 @@ export type RegisterInput = ProfileInput & { email: string; password: string; de
 /** Khách tự kể; mọi mục đều bỏ trống được. */
 export type About = { age: AgeGroup | null; gender: Gender | null; likes: string[]; note: string | null; prefs?: Prefs };
 /** Nhu cầu riêng, mọi mục đều bỏ trống được. */
-export type Prefs = { budget: string | null; vehicle: string | null; company: string[]; dishes: string | null; avoid: string | null };
+export type Prefs = {
+  budget: string | null;
+  vehicle: string | null;
+  company: string[];
+  dishes: string | null;
+  avoid: string | null;
+  /** false: không xếp theo gu, không kể gì cho trợ lý. Chưa có là đang bật. */
+  personal?: boolean;
+};
 export const EMPTY_PREFS: Prefs = { budget: null, vehicle: null, company: [], dishes: null, avoid: null };
 export type Options = {
   min_age: number;

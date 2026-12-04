@@ -1,7 +1,7 @@
 "use client";
 
 import { AttributionControl, LngLatBounds, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
-import { MapPin, UserRound } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/distance";
 import type { Area as Circle } from "@/lib/geo";
@@ -75,26 +75,26 @@ function image(key: string, size: number) {
   return node;
 }
 
-/** Huy hiệu tròn trắng có biểu tượng 3D, tên đậm và một dòng nghiêng bên cạnh; chật thì còn chấm.
-    Nút luôn rộng đúng 48 px quanh toạ độ, chữ treo ra ngoài nên cũng bấm được. */
+/** Huy hiệu tròn trắng nhỏ có biểu tượng 3D, tên đậm và một dòng nghiêng bên cạnh; chật thì còn
+    chấm. Nút luôn rộng đúng 44 px quanh toạ độ, chữ treo ra ngoài nên cũng bấm được. */
 function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean) {
   const kind = KINDS[row.kind];
   const dot = pin.tier === "dot";
-  const button = el("button", `flex ${dot ? "size-11" : "size-12"} cursor-pointer items-center justify-center rounded-full`) as HTMLButtonElement;
+  const button = el("button", "flex size-11 cursor-pointer items-center justify-center rounded-full") as HTMLButtonElement;
   button.type = "button";
   button.style.zIndex = String(selected ? 30 : dot ? 1 : Math.max(2, 25 - row.rank));
   if (dot) {
-    const mark = el("span", `block size-3.5 rounded-full border-2 border-white shadow ${kind.plate}`);
+    const mark = el("span", `block size-3 rounded-full border-2 border-white shadow ${kind.plate}`);
     button.append(mark);
   } else {
     const medal = el(
       "span",
-      `relative flex size-12 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_3px_10px_rgb(20_20_30/0.25)] ${selected ? "outline-3 outline-pink" : ""}`,
+      `relative flex size-8 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_2px_7px_rgb(20_20_30/0.22)] ${selected ? "outline-3 outline-pink" : ""}`,
     );
     if (row.friend) {
-      medal.append(el("span", "font-heading flex size-10 items-center justify-center rounded-full bg-pink text-xl leading-[1.35] font-bold text-pink-foreground uppercase", [...row.friend.name][0] ?? "?"));
+      medal.append(el("span", "font-heading flex size-7 items-center justify-center rounded-full bg-pink text-[13px] leading-[1.35] font-bold text-pink-foreground uppercase", [...row.friend.name][0] ?? "?"));
     } else {
-      const picture = image(iconKey(row.kind, row.name), 34);
+      const picture = image(iconKey(row.kind, row.name), 22);
       picture.className = "icon3d";
       medal.append(picture);
     }
@@ -104,8 +104,8 @@ function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean) {
       el(
         "span",
         ranked
-          ? "absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-pink px-1 text-xs leading-none font-bold text-pink-foreground"
-          : `absolute top-0 right-0 block size-3.5 rounded-full border-2 border-white ${kind.plate}`,
+          ? "absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full border border-white bg-pink px-0.5 text-[10px] leading-none font-bold text-pink-foreground"
+          : `absolute -top-0.5 -right-0.5 block size-2.5 rounded-full border-[1.5px] border-white ${kind.plate}`,
         ranked ? String(row.rank) : "",
       ),
     );
@@ -113,11 +113,11 @@ function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean) {
     if (pin.tier !== "icon") {
       const words = el(
         "span",
-        `map-label pointer-events-auto absolute top-1/2 flex w-[148px] -translate-y-1/2 flex-col ${pin.tier === "left" ? "right-full mr-0.5 items-end text-right" : "left-full ml-0.5 items-start text-left"}`,
+        `map-label pointer-events-auto absolute top-1/2 flex w-[112px] -translate-y-1/2 flex-col ${pin.tier === "left" ? "right-full -mr-1 items-end text-right" : "left-full -ml-1 items-start text-left"}`,
       );
       words.append(
-        el("span", "font-heading max-w-full truncate text-[15px] leading-[1.3] font-bold", row.name),
-        el("span", "max-w-full truncate text-sm leading-[1.3] italic", pinReason(row)),
+        el("span", "font-heading line-clamp-2 max-w-full text-[11px] leading-[1.3] font-semibold", row.name),
+        el("span", "max-w-full truncate text-[10.5px] leading-[1.3] italic", pinReason(row)),
       );
       button.append(words);
     }
@@ -127,7 +127,7 @@ function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean) {
     button.append(
       el(
         "span",
-        "absolute -bottom-1 left-1/2 flex h-5 min-w-6 -translate-x-1/2 items-center justify-center rounded-full bg-foreground px-1 text-xs leading-none font-bold text-background",
+        "absolute bottom-0 left-1/2 flex h-3.5 min-w-5 -translate-x-1/2 items-center justify-center rounded-full bg-foreground px-1 text-[10px] leading-none font-bold text-background",
         `+${pin.hidden.length}`,
       ),
     );
@@ -141,10 +141,11 @@ function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean) {
   return button;
 }
 
-// Nền sáng nhạt như tờ bản đồ in; nền tối trung tính. Ghim mới là thứ nổi lên.
+// Nền sáng gần trắng, đường trắng viền mảnh, nước và cây xanh nhạt; nền tối trung tính. Ghim mới là thứ
+// nổi lên. `land` sáng khớp --map-land trong globals.css (quầng chữ trên ghim).
 const PALETTE = {
-  light: { land: "#F5F3EE", water: "#BBDDF3", green: "#DDEDD3", block: "#EDEAE3", road: "#FFFFFF", minor: "#FFFFFF", label: "#6F6B73", halo: "#F5F3EE" },
-  dark: { land: "#141417", water: "#14324A", green: "#1B2E22", block: "#1D1D22", road: "#4A4A55", minor: "#33333C", label: "#C9C6D0", halo: "#141417" },
+  light: { land: "#F4F4F2", water: "#BFE3F4", green: "#D6EECB", block: "#EBEBE8", edge: "#DFDFDB", road: "#FFFFFF", minor: "#FFFFFF", casing: "#DEDEDA", label: "#4E4E54", place: "#6C6894", halo: "#FFFFFF" },
+  dark: { land: "#141417", water: "#14324A", green: "#1B2E22", block: "#1D1D22", edge: "#25252B", road: "#4A4A55", minor: "#33333C", casing: "#1D1D22", label: "#C9C6D0", place: "#B8B4D6", halo: "#141417" },
 };
 
 /** Tên đường, tên khu lấy tên tại chỗ (tiếng Việt) thay vì bản tiếng Anh của nền bản đồ. */
@@ -158,18 +159,20 @@ function restyle(instance: MapLibre, dark: boolean) {
       if (!field.includes("name")) continue;
       instance.setLayoutProperty(id, "text-field", ["coalesce", ["get", "name:vi"], ["get", "name"]]);
       if (tone) {
-        instance.setPaintProperty(id, "text-color", tone.label);
+        instance.setPaintProperty(id, "text-color", /^label_/.test(id) ? tone.place : tone.label);
         instance.setPaintProperty(id, "text-halo-color", tone.halo);
         instance.setPaintProperty(id, "text-halo-width", 1.5);
       }
     } else if (!tone) continue;
     else if (layer.type === "background") instance.setPaintProperty(id, "background-color", tone.land);
     else if (layer.type === "fill") {
-      const color = id.includes("water") ? tone.water : /park|wood|grass/.test(id) ? tone.green : /building|residential/.test(id) ? tone.block : null;
+      const color = id.includes("water") ? tone.water : /park|wood|grass/.test(id) ? tone.green : id.includes("building") ? tone.block : id.includes("residential") ? tone.land : null;
       if (color) instance.setPaintProperty(id, "fill-color", color);
+      if (id.includes("water")) instance.setPaintProperty(id, "fill-opacity", 1);
+      if (id.includes("building")) instance.setPaintProperty(id, "fill-outline-color", tone.edge);
     } else if (layer.type === "line" && id.includes("water")) instance.setPaintProperty(id, "line-color", tone.water);
     else if (layer.type === "line" && /highway|road/.test(id)) {
-      instance.setPaintProperty(id, "line-color", /major|motorway/.test(id) ? tone.road : tone.minor);
+      instance.setPaintProperty(id, "line-color", id.includes("casing") ? tone.casing : /major|motorway/.test(id) ? tone.road : tone.minor);
     }
   }
 }
@@ -328,9 +331,8 @@ export default function ExploreMap(props: Props) {
     const instance = map.current;
     if (!instance || !me) return;
     const dot = el("span", "z-40 block");
-    const person = el("span", "me-dot flex size-8 items-center justify-center rounded-full border-2 border-white bg-[#1D63D8] text-white shadow-lg");
-    person.append(icons.current!.querySelector('[data-kind="me"] svg')!.cloneNode(true));
-    dot.append(person);
+    // Chấm xanh viền trắng có quầng, khác hẳn ghim đỏ.
+    dot.append(el("span", "me-dot block size-[18px] rounded-full border-[3px] border-white bg-[#2A6FF0] shadow-md"));
     const marker = new Marker({ element: dot }).setLngLat([me.lng, me.lat]).addTo(instance);
     dot.setAttribute("aria-label", "Vị trí của bạn");
     return () => {
@@ -480,11 +482,8 @@ export default function ExploreMap(props: Props) {
       <div ref={container} className="h-full w-full" />
       {/* Mẫu biểu tượng để chép vào ghim dựng bằng DOM. */}
       <div ref={icons} hidden>
-        <span data-kind="me">
-          <UserRound aria-hidden className="size-5 shrink-0 fill-current" />
-        </span>
         <span data-kind="pin">
-          <MapPin aria-hidden strokeWidth={1.6} className="size-11 shrink-0 fill-food stroke-white drop-shadow-[0_3px_4px_rgb(8_16_36/0.5)]" />
+          <MapPin aria-hidden strokeWidth={1.6} className="size-9 shrink-0 fill-food stroke-white drop-shadow-[0_3px_4px_rgb(8_16_36/0.5)]" />
         </span>
       </div>
     </>

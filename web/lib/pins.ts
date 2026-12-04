@@ -7,11 +7,13 @@ export type Tier = "right" | "left" | "icon" | "dot";
 export type Pin = { id: string; tier: Tier; hidden: string[] };
 
 /** Đường kính huy hiệu, chấm và bề ngang phần chữ (px). */
-export const MEDAL = 48;
-export const DOT = 16;
-export const LABEL = 150;
-const LABELLED = 9;
-const MEDALS = 16;
+export const MEDAL = 32;
+export const DOT = 12;
+export const LABEL = 116;
+/** Chữ cạnh huy hiệu: tên tối đa hai dòng và một dòng nghiêng, cao hơn huy hiệu. */
+export const LABEL_HEIGHT = 44;
+const LABELLED = 8;
+const MEDALS = 12;
 const GAP = 2;
 /** Chấm cách nhau thưa hơn, để vùng đông không thành một mảng đặc. */
 const LOOSE = 12;
@@ -21,11 +23,12 @@ type Box = { left: number; right: number; top: number; bottom: number };
 function box({ x, y }: Candidate, tier: Tier): Box {
   const size = tier === "dot" ? DOT : MEDAL;
   const half = size / 2;
+  const tall = (tier === "left" || tier === "right" ? LABEL_HEIGHT : size) / 2;
   return {
     left: x - half - (tier === "left" ? LABEL : 0),
     right: x + half + (tier === "right" ? LABEL : 0),
-    top: y - half,
-    bottom: y + half,
+    top: y - tall,
+    bottom: y + tall,
   };
 }
 
@@ -44,8 +47,8 @@ export function layoutPins(
   start = 0,
 ): Pin[] {
   const kept: Box[] = [];
-  if (me) kept.push({ left: me.x - 20, right: me.x + 20, top: me.y - 20, bottom: me.y + 20 });
-  if (flag) kept.push({ left: flag.x - 24, right: flag.x + 24, top: flag.y - 44, bottom: flag.y });
+  if (me) kept.push({ left: me.x - 14, right: me.x + 14, top: me.y - 14, bottom: me.y + 14 });
+  if (flag) kept.push({ left: flag.x - 18, right: flag.x + 18, top: flag.y - 36, bottom: flag.y });
   const order = [...candidates].sort(
     (a, b) => Number(b.id === selectedId) - Number(a.id === selectedId) || a.rank - b.rank,
   );

@@ -17,7 +17,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Không đăng nhập",
     items: [
       "Giao diện sáng tối và điều bạn tự kể ở mục Sở thích được lưu trong trình duyệt của bạn.",
-      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn muốn đi, đã đi, không hợp và ghi chú, gắn với một mã máy đã băm. Xoá được ở mục Gu của bạn. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới.",
+      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn muốn đi, đã đi, không hợp và ghi chú, gắn với một mã máy đã băm. Xoá được ở mục Gu của bạn. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới, hoặc bạn xoá ngay ở mục Sở thích. Tắt Gợi ý theo gu của mình ở đó thì kết quả không xếp theo gu và trợ lý không nhận điều bạn khai.",
       "Câu bạn hỏi trợ lý, câu trả lời và điều bạn kể kèm theo được lưu trên máy chủ, không gắn với tên bạn, và tự xoá sau khoảng 180 ngày.",
     ],
   },

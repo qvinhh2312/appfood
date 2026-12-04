@@ -106,6 +106,7 @@ body {
   --hospital: #6A3FB5;
   --open: #19683F;
   --radius: 0.75rem;
+  --map-land: #F4F4F2;
   color-scheme: light;
 }
 
@@ -141,6 +142,7 @@ body {
   --booth: #C2185B;
   --hospital: #7C55C8;
   --open: #6FD39B;
+  --map-land: #141417;
 }
 
 @layer base {
@@ -186,9 +188,9 @@ body {
   scrollbar-color: var(--border) transparent;
 }
 
-/* Vị trí của bạn: hình người trong vòng tròn xanh, có quầng nhạt; ghim là biểu tượng đỏ. */
+/* Vị trí của bạn: chấm xanh viền trắng, có quầng nhạt; ghim là biểu tượng đỏ. */
 .me-dot {
-  outline: 7px solid rgb(42 123 255 / 0.22);
+  outline: 9px solid rgb(42 111 240 / 0.18);
 }
 
 /* Chấm vinh danh: phát sáng theo màu loại quán, lan một vòng chậm. */
@@ -241,6 +243,16 @@ body {
   }
 }
 
+/* Nút trên bản đồ nhìn nhỏ nhưng vùng chạm vẫn đủ 44 px: nới thêm một viền vô hình. */
+@utility tap {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
+}
+
 /* Khối nổi: bo mềm, đổ bóng nhẹ. */
 @utility enamel {
   border-radius: 16px;
@@ -256,11 +268,11 @@ body {
 .map-label {
   color: var(--foreground);
   text-shadow:
-    0 0 3px var(--background),
-    0 0 3px var(--background),
-    0 0 6px var(--background),
-    1px 1px 2px var(--background),
-    -1px -1px 2px var(--background);
+    0 0 2px var(--map-land),
+    0 0 2px var(--map-land),
+    0 0 4px var(--map-land),
+    1px 1px 1px var(--map-land),
+    -1px -1px 1px var(--map-land);
 }
 
 /* Mép trên răng cưa của tờ phiếu. */
@@ -280,7 +292,7 @@ body {
 }
 
 .explore .maplibregl-ctrl-attrib {
-  font-size: 11px;
+  font-size: 10px;
 }
 
 /* Ghi nguồn luôn nằm trên biển quán và các chấm. */
@@ -301,12 +313,12 @@ body {
 /* Điện thoại: ghi nguồn nằm ngay dưới thanh tìm kiếm. */
 @media (width < 48rem) {
   .explore .maplibregl-ctrl-top-left {
-    top: 4.5rem;
+    top: 3.75rem;
     max-width: calc(100% - 4.5rem);
   }
   /* Chú thích chấm vinh danh chiếm thêm một hàng. */
   .explore[data-honour] .maplibregl-ctrl-top-left {
-    top: 7.25rem;
+    top: 6.5rem;
   }
 }
 

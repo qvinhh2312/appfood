@@ -23,11 +23,11 @@ export function ProfileMenu({ onOpen, className }: { onOpen: (section: Section) 
       <DropdownMenu.Trigger asChild>
         <button type="button" aria-label={label} title={label} className={`pointer-events-auto flex shrink-0 items-center justify-center ${className}`}>
           {account ? (
-            <span aria-hidden className="font-heading text-2xl leading-[1.35] font-bold uppercase">
+            <span aria-hidden className="font-heading text-base leading-[1.35] font-bold uppercase">
               {[...account.name][0]}
             </span>
           ) : (
-            <UserRound aria-hidden className="size-6" />
+            <UserRound aria-hidden className="size-5" />
           )}
         </button>
       </DropdownMenu.Trigger>

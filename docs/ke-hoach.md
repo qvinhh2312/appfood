@@ -16,7 +16,7 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 
 | Mảng | Đã có | Còn thiếu |
 | --- | --- | --- |
-| Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán, danh sách đặt tên và link chia sẻ, báo thông tin sai, so sánh quán | Câu hỏi lúc mới vào, xem và sửa sở thích |
+| Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán, danh sách đặt tên và link chia sẻ, báo thông tin sai, so sánh quán, 3 câu lúc mới vào, quản lý sở thích | Kiểm trên điện thoại thật |
 | Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS, `POST /search` hiểu câu chữ và chịu gõ sai | Dữ liệu đặc điểm và giá để lọc; trợ lý dùng phần đọc câu |
 | Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán, chấm theo tiêu chí, sửa đánh giá đã gửi | Nút báo cáo, nhật ký thao tác admin |
 | Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
@@ -63,7 +63,8 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] Kiểm tra chất lượng dữ liệu (tab "Số đo" ở `/admin`)
 - [x] % hợp gu và gợi ý người cùng gu (từ 3 quán cùng đánh giá)
 - [x] So sánh 2 đến 3 quán
-- [ ] Câu hỏi lúc mới vào, xem và sửa sở thích
+- [x] Câu hỏi lúc mới vào, xem, sửa, tắt và xoá sở thích
+- [x] Bản đồ sáng, cỡ chữ và biểu tượng theo mẫu (04/12/2026)
 - [ ] Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí
 
 ## Phase 1: nền sản phẩm (14/12 đến 03/01)
@@ -97,7 +98,7 @@ Theo thứ tự:
 
 1. Đưa lên máy chủ thật theo [trien-khai.md](trien-khai.md), thử khôi phục trên chính máy đó, thêm
    theo dõi lỗi. Nên xong trước 25/01.
-2. ~~% hợp gu~~, ~~so sánh quán~~ (xong, làm sớm), câu hỏi lúc mới vào.
+2. ~~% hợp gu~~, ~~so sánh quán~~, ~~câu hỏi lúc mới vào~~ (xong, làm sớm).
 3. Đo chỉ tiêu mỗi tuần.
 
 ## Rủi ro lớn nhất: chỉ tiêu số 1

@@ -22,6 +22,7 @@ from app.schemas import (
     Criteria,
     DeviceRequest,
     EventRequest,
+    ForgetRequest,
     NoteRequest,
     ProfileOut,
     SuggestOut,
@@ -184,10 +185,14 @@ async def suggest(body: SuggestRequest, session: AsyncSession = Depends(get_sess
 
 
 @router.post("/forget", status_code=204)
-async def forget(body: DeviceRequest, session: AsyncSession = Depends(get_session)):
+async def forget(body: ForgetRequest, session: AsyncSession = Depends(get_session)):
     user = recommend.user_hash(body.device)
-    await session.execute(delete(Interaction).where(Interaction.user_hash == user))
-    await session.execute(delete(PlaceNote).where(PlaceNote.user_hash == user))
+    mine = [Interaction.user_hash == user]
+    if body.history_only:
+        mine.append(Interaction.kind.not_in(KEPT))
+    else:
+        await session.execute(delete(PlaceNote).where(PlaceNote.user_hash == user))
+    await session.execute(delete(Interaction).where(*mine))
     await session.execute(delete(SearchSession).where(SearchSession.actor == user))
     await session.commit()
     return Response(status_code=204)

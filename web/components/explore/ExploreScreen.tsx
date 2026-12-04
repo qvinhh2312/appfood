@@ -15,7 +15,7 @@ import { bestRows, browseRows, searchRows, circleOf, criteriaLines, friendRows, 
 import { formatDistance } from "@/lib/geo";
 import { readIntent, type ServiceKind } from "@/lib/intent";
 import { viewList, type ListRef } from "@/lib/lists";
-import { record, useDevice } from "@/lib/me";
+import { record, tasteDevice, useDevice } from "@/lib/me";
 import { followedPlaces } from "@/lib/people";
 import { examplesFor } from "@/lib/prompts";
 import { SERVICE_NAMES, startRadius } from "@/lib/services";
@@ -30,6 +30,7 @@ import { CHAT_LOW, CHAT_WIDTH, ChatDrawer } from "./ChatDrawer";
 import { DirectionsPanel } from "./DirectionsPanel";
 import { GuPanel } from "./GuPanel";
 import { Dock, DOCK_HEIGHT, type Tab } from "./Dock";
+import { FirstAsk } from "./FirstAsk";
 import { KINDS } from "./kinds";
 import { ListPanel } from "./Lists";
 import { PinGuide } from "./PinGuide";
@@ -56,7 +57,7 @@ const DETAIL_WIDTH = 380;
 const TOOLS = 76;
 const NEAR_RADIUS = 1500;
 /** Màn đầu phóng sát khoảng này (mét) để ghim đủ thưa mà đọc; lấy quán rộng hơn khung một chút. */
-const HOME_FRAME = 320;
+const HOME_FRAME = 220;
 const HOME_RADIUS = 600;
 const HOME_KINDS: Kind[] = ["restaurant", "cafe", "photobooth"];
 /** Vòng khoanh địa danh lúc mời ghim (mét). */
@@ -149,13 +150,13 @@ export function ExploreScreen() {
   const reading = !!typed && !asKind;
   const lastTyped = useRef<{ id: string; q: string } | null>(null);
   const browse = useQuery({
-    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed, openOnly, reading ? device : null],
+    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed, openOnly, reading ? device : null, (account ?? about)?.prefs?.personal],
     // Gõ chữ (không chỉ tên loại) thì máy chủ đọc cả vị trí, tiêu chí, giá, giờ trong câu.
     queryFn: async ({ signal }): Promise<SearchResult | TextSearchResult> => {
       if (!reading) return searchPlaces(circle, { categories, openNow: openOnly, limit: 200 }, signal);
       const last = lastTyped.current;
       const replaces = last && halfTyped(last.q, typed) ? last.id : undefined;
-      const result = await searchText(circle, typed, { categories, openNow: openOnly, device, replaces }, signal);
+      const result = await searchText(circle, typed, { categories, openNow: openOnly, device: tasteDevice(), replaces }, signal);
       if (result.search_id) lastTyped.current = { id: result.search_id, q: typed };
       return result;
     },
@@ -969,7 +970,7 @@ export function ExploreScreen() {
   const askPill = <AskPill hint={hint} onClick={openChat} />;
   const friendsButton = (
     <RoundButton label="Bạn bè" onClick={() => showPeople()} pressed={social}>
-      <UsersRound className="size-6" />
+      <UsersRound className="size-5" />
     </RoundButton>
   );
   const mapTools = (
@@ -1023,17 +1024,17 @@ export function ExploreScreen() {
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 space-y-2 p-3 pb-0 md:w-[400px]">
         <div className="flex items-center gap-2">
           {!naming && friendsButton}
-          <div className="enamel pointer-events-auto flex h-14 min-w-0 flex-1 items-center gap-2 !rounded-full bg-primary pr-1.5 pl-4 text-primary-foreground">
+          <div className="enamel pointer-events-auto flex h-11 min-w-0 flex-1 items-center gap-2 !rounded-full bg-primary pr-1 pl-3.5 text-primary-foreground">
             {naming ? (
               <>
-                <span className="font-heading min-w-0 flex-1 truncate text-lg font-semibold">{selected!.name}</span>
-                <button type="button" aria-label="Đóng quán đang xem" onClick={() => setSelectedId(null)} className="flex size-11 shrink-0 items-center justify-center rounded-full">
-                  <X aria-hidden className="size-6" />
+                <span className="font-heading min-w-0 flex-1 truncate text-base font-semibold">{selected!.name}</span>
+                <button type="button" aria-label="Đóng quán đang xem" onClick={() => setSelectedId(null)} className="tap flex size-9 shrink-0 items-center justify-center rounded-full">
+                  <X aria-hidden className="size-5" />
                 </button>
               </>
             ) : (
               <>
-                <Search aria-hidden className="size-5 shrink-0 max-md:hidden" />
+                <Search aria-hidden className="size-4 shrink-0 max-md:hidden" />
                 <input
                   type="search"
                   value={query}
@@ -1055,20 +1056,20 @@ export function ExploreScreen() {
                   }}
                   aria-label="Tìm quán theo tên hoặc đường"
                   placeholder="Tìm quán"
-                  className="h-11 w-full min-w-0 flex-1 bg-transparent text-base text-primary-foreground placeholder:text-primary-foreground/80 focus-visible:outline-2 focus-visible:outline-pink"
+                  className="h-9 w-full min-w-0 flex-1 bg-transparent text-base text-primary-foreground placeholder:text-primary-foreground/80 focus-visible:outline-2 focus-visible:outline-pink"
                 />
                 <button
                   type="button"
                   onClick={openAreaDialog}
                   aria-label={`Đổi vùng tìm. Đang xem ${areaLabel}`}
-                  className="flex h-11 max-w-28 shrink-0 items-center gap-1 rounded-full bg-card px-2.5 text-card-foreground md:max-w-36"
+                  className="tap flex h-9 max-w-28 shrink-0 items-center gap-1 rounded-full bg-card px-2.5 text-card-foreground md:max-w-36"
                 >
                   {area.type === "district" ? (
-                    <span className="font-heading truncate text-sm font-semibold">{area.name}</span>
+                    <span className="font-heading truncate text-xs font-semibold">{area.name}</span>
                   ) : (
-                    <span className="flex min-w-0 flex-col items-start leading-tight">
-                      <span className="max-w-full truncate text-sm">{areaTitle}</span>
-                      <span className="font-heading text-sm font-semibold">{formatDistance(area.radius)}</span>
+                    <span className="flex min-w-0 flex-col items-start leading-[1.3]">
+                      <span className="max-w-full truncate text-[11px]">{areaTitle}</span>
+                      <span className="font-heading text-[11px] font-semibold">{formatDistance(area.radius)}</span>
                     </span>
                   )}
                   <ChevronDown aria-hidden className="size-4 shrink-0" />
@@ -1077,11 +1078,11 @@ export function ExploreScreen() {
             )}
           </div>
           {/* Điện thoại: nút cá nhân cạnh thanh tìm kiếm; máy tính ở góc trên bên phải. */}
-          {size && !wide && !naming && <ProfileMenu onOpen={setSection} className="size-12 rounded-full bg-card text-card-foreground shadow-[0_3px_12px_rgb(20_20_30/0.2)]" />}
+          {size && !wide && !naming && <ProfileMenu onOpen={setSection} className="tap size-10 rounded-full bg-card text-card-foreground shadow-[0_2px_9px_rgb(20_20_30/0.18)]" />}
         </div>
         {/* Danh sách kéo hết cỡ thì chú thích nhường chỗ, không đè lên quán. */}
         {legend && (wide || home || snap !== "full" || !!selected) && (
-          <p className="flex w-fit items-center gap-2.5 rounded-full bg-card py-1.5 pr-3 pl-3.5 text-sm font-medium shadow-md md:fixed md:top-5 md:left-[412px]">
+          <p className="flex w-fit items-center gap-2.5 rounded-full bg-card py-1.5 pr-3 pl-3.5 text-sm font-medium shadow-md md:fixed md:top-3.5 md:left-[412px]">
             <span aria-hidden className="glow-dot" style={{ "--glow": "var(--sign)" } as React.CSSProperties} />
             Đang được nhiều người chấm cao
           </p>
@@ -1090,7 +1091,7 @@ export function ExploreScreen() {
 
       {size && wide && (
         <div className="fixed top-3 z-30 transition-[right] duration-250" style={{ right: chatSide ? CHAT_WIDTH + 24 : detailOpen ? DETAIL_WIDTH + 24 : 12 }}>
-          <ProfileMenu onOpen={setSection} className="size-14 rounded-full bg-card text-card-foreground shadow-[0_3px_12px_rgb(20_20_30/0.2)]" />
+          <ProfileMenu onOpen={setSection} className="size-11 rounded-full bg-card text-card-foreground shadow-[0_2px_9px_rgb(20_20_30/0.18)]" />
         </div>
       )}
 
@@ -1105,7 +1106,7 @@ export function ExploreScreen() {
 
       {/* Công cụ bản đồ: điện thoại xếp dọc dưới nút cá nhân; máy tính ở góc dưới bên phải. */}
       {size && !wide && !chatOpen && !guide && !detailOpen && (home || trip || snap !== "full") && (
-        <div className="pointer-events-none fixed right-3 z-20 flex flex-col gap-2" style={{ top: 76 + under }}>
+        <div className="pointer-events-none fixed right-3 z-20 flex flex-col gap-2" style={{ top: 64 + under }}>
           {mapTools}
           {trip && locateButton}
         </div>
@@ -1127,14 +1128,14 @@ export function ExploreScreen() {
         (wide ? (
           <>
             {guide ? (
-              <section aria-label="Ghim vị trí" className="fixed top-[76px] left-3 z-20 max-h-[calc(100dvh-88px)] overflow-y-auto rounded-3xl bg-card shadow-xl" style={{ width: LIST_WIDTH - 24 }}>
+              <section aria-label="Ghim vị trí" className="fixed top-[64px] left-3 z-20 max-h-[calc(100dvh-76px)] overflow-y-auto rounded-3xl bg-card shadow-xl" style={{ width: LIST_WIDTH - 24 }}>
                 {pinGuide}
               </section>
             ) : (
               !home && (
                 <section
                   aria-label={trip ? "Chỉ đường" : gu ? "Gu của bạn" : social ? "Bạn bè" : inList ? "Danh sách đã lưu" : topping ? "Bảng xếp hạng" : "Danh sách địa điểm"}
-                  className="fixed top-[76px] bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-3xl bg-card shadow-xl"
+                  className="fixed top-[64px] bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-3xl bg-card shadow-xl"
                   style={{ width: LIST_WIDTH - 24 }}
                 >
                   <div className="min-h-0 flex-1 overflow-y-auto pt-3">
@@ -1161,8 +1162,8 @@ export function ExploreScreen() {
             )}
             {docked && (
               <div className="pointer-events-none fixed bottom-3 z-20 flex flex-col items-center gap-2 transition-[right] duration-250" style={{ left: home ? TOOLS : LIST_WIDTH, right: rightEdge + TOOLS - 16 }}>
-                {home && <div className="w-[420px] max-w-full space-y-2">{askPill}{pills}</div>}
-                <nav aria-label="Điều hướng chính" className="pointer-events-auto max-w-full rounded-[28px] bg-card/95 shadow-[0_6px_24px_rgb(20_20_30/0.2)]">
+                {home && <div className="w-[420px] max-w-full space-y-2"><FirstAsk />{askPill}{pills}</div>}
+                <nav aria-label="Điều hướng chính" className="pointer-events-auto max-w-full rounded-[22px] bg-card/95 shadow-[0_3px_14px_rgb(20_20_30/0.16)]">
                   {dock}
                 </nav>
               </div>
@@ -1170,7 +1171,7 @@ export function ExploreScreen() {
             {detailOpen && (
               <aside
                 aria-label="Chi tiết quán"
-                className={`fixed bottom-3 z-40 animate-in overflow-y-auto rounded-3xl bg-card pt-3 shadow-xl duration-200 fade-in ${chatSide ? "top-[76px] left-3" : "top-3 right-3"}`}
+                className={`fixed bottom-3 z-40 animate-in overflow-y-auto rounded-3xl bg-card pt-3 shadow-xl duration-200 fade-in ${chatSide ? "top-[64px] left-3" : "top-3 right-3"}`}
                 style={{ width: chatSide ? LIST_WIDTH - 24 : DETAIL_WIDTH }}
               >
                 {detail(false)}
@@ -1186,10 +1187,11 @@ export function ExploreScreen() {
             ) : home ? (
               <div key="home" ref={measureHome} className="pointer-events-none fixed inset-x-0 bottom-0 z-20 space-y-2">
                 <div className="space-y-2 px-3">
+                  <FirstAsk />
                   {askPill}
                   {pills}
                 </div>
-                <nav aria-label="Điều hướng chính" className="pointer-events-auto rounded-t-3xl bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(20_20_30/0.18)]" style={{ minHeight: DOCK_HEIGHT }}>
+                <nav aria-label="Điều hướng chính" className="pointer-events-auto bg-card/95 pb-[env(safe-area-inset-bottom)]" style={{ minHeight: DOCK_HEIGHT }}>
                   {dock}
                 </nav>
               </div>

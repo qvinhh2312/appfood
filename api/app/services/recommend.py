@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Interaction, Place
+from app.models import Interaction, Place, User
 from app.routers.places import columns, to_out
 from app.services import identity, ranking
 from app.services.opening_hours import week_minute
@@ -40,6 +40,8 @@ def preference(events: Iterable[tuple[str, int | None]]) -> float:
         return HIDDEN
     if "rated" in seen:  # đã tự chấm sao thì lời chấm quyết định
         return RATED_WEIGHT.get(seen["rated"] or 0, 0.0)
+    if seen.keys() == {"view"}:  # chạm xem một lần chưa nói lên sở thích
+        return 0.0
     return max((ACTION_WEIGHT[k] for k in seen if k in ACTION_WEIGHT), default=0.0)
 
 
@@ -134,10 +136,13 @@ class Taste:
 
 
 async def load(session: AsyncSession, device: uuid.UUID | None) -> Taste | None:
-    """Gu của một máy; None khi chưa ghi nhớ gì."""
+    """Gu của một máy; None khi chưa ghi nhớ gì, hoặc chủ tài khoản đã tắt gợi ý theo gu."""
     if device is None:
         return None
     me = user_hash(device)
+    prefs = await session.scalar(select(User.prefs).where(User.device_hash == me))
+    if prefs and prefs.get("personal") is False:
+        return None
     events: dict[uuid.UUID, list] = defaultdict(list)
     for row in await session.scalars(select(Interaction).where(Interaction.user_hash == me)):
         events[row.place_id].append((row.kind, row.value))

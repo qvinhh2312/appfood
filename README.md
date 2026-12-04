@@ -254,6 +254,14 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
 - Người nhận báo cáo được danh sách; báo cáo tính cho người chia sẻ, xử lý ở `/admin` ("Chuyển hồ sơ
   về kín" tắt luôn các link).
 
+## Sở thích và cá nhân hoá
+
+- Người mới được mời 3 câu (đi để làm gì, mức chi, không gian), bỏ qua được. Câu trả lời vào mục "Sở
+  thích": khách lưu trên máy, tài khoản lưu trên máy chủ.
+- Công tắc "Gợi ý theo gu của mình": tắt thì tìm kiếm không xếp theo gu và trợ lý không nhận điều đã
+  khai. "Xoá lịch sử đã ghi nhớ" (`POST /me/forget` với `history_only`) giữ quán đã đánh dấu và ghi chú.
+- Chỉ mở xem một quán thì không tính vào gu.
+
 ## So sánh quán
 
 Trong danh sách (gợi ý, "Gu của bạn", danh sách đã lưu) bấm "So sánh quán", chạm 2 đến 3 quán rồi

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, LocateFixed } from "lucide-react";
+import { Check, ChevronDown, Clock, LoaderCircle, Navigation } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import type { Tab } from "./Dock";
 import { Logo } from "./Logo";
@@ -13,14 +13,14 @@ export function RoundButton({ label, onClick, pressed, children }: { label: stri
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={`pointer-events-auto flex size-12 shrink-0 items-center justify-center rounded-full shadow-[0_3px_12px_rgb(20_20_30/0.2)] ${pressed ? "bg-pink text-pink-foreground" : "bg-card text-card-foreground"}`}
+      className={`tap pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full shadow-[0_2px_9px_rgb(20_20_30/0.18)] ${pressed ? "bg-pink text-pink-foreground" : "bg-card text-card-foreground"}`}
     >
       {children}
     </button>
   );
 }
 
-const PILL = "pointer-events-auto flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-base font-semibold whitespace-nowrap shadow-[0_3px_12px_rgb(20_20_30/0.18)]";
+const PILL = "tap pointer-events-auto flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold whitespace-nowrap shadow-[0_2px_8px_rgb(20_20_30/0.16)]";
 const ITEM = "flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl px-3 text-base outline-none select-none data-highlighted:bg-muted";
 
 type Props = {
@@ -49,7 +49,7 @@ export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFol
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger asChild>
           <button type="button" aria-label={`Đang xem: ${whose}. Đổi`} className={`${PILL} bg-card text-card-foreground`}>
-            {whose} <ChevronDown aria-hidden className="size-4" />
+            {whose} <ChevronDown aria-hidden className="size-3.5" />
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -63,10 +63,18 @@ export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFol
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       <button type="button" aria-pressed={openOnly} onClick={onOpenOnly} className={`${PILL} ${openOnly ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"}`}>
-        Đang mở
+        <Clock aria-hidden className="size-3.5" /> Đang mở
       </button>
-      <button type="button" onClick={onLocate} disabled={locating} className={`${PILL} ml-auto ${nearMe ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"}`}>
-        <LocateFixed aria-hidden className="size-5" /> {locating ? "Định vị…" : "Quanh tôi"}
+      <button
+        type="button"
+        aria-label={locating ? "Đang định vị" : "Quanh tôi"}
+        title="Quanh tôi"
+        aria-pressed={nearMe}
+        onClick={onLocate}
+        disabled={locating}
+        className={`tap pointer-events-auto ml-auto flex size-10 shrink-0 items-center justify-center rounded-full shadow-[0_2px_9px_rgb(20_20_30/0.18)] ${nearMe ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"}`}
+      >
+        {locating ? <LoaderCircle aria-hidden className="size-5 animate-spin" /> : <Navigation aria-hidden className="size-[18px] fill-current" />}
       </button>
     </div>
   );
@@ -75,11 +83,11 @@ export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFol
 /** Màn đầu: một câu mời hỏi, ngay trên hàng lọc. */
 export function AskPill({ hint, onClick }: { hint: string; onClick: () => void }) {
   return (
-    <button type="button" aria-label="Hỏi trợ lý" onClick={onClick} className="pointer-events-auto flex min-h-16 w-full items-center gap-3 rounded-3xl bg-card py-2 pr-4 pl-3 text-left text-card-foreground shadow-[0_6px_24px_rgb(20_20_30/0.2)]">
-      <Logo className="size-11 shrink-0" />
+    <button type="button" aria-label="Hỏi trợ lý" onClick={onClick} className="pointer-events-auto flex min-h-11 w-full items-center gap-2.5 rounded-full bg-card py-1 pr-4 pl-1.5 text-left text-card-foreground shadow-[0_3px_14px_rgb(20_20_30/0.18)]">
+      <Logo className="size-9 shrink-0" />
       <span className="min-w-0 flex-1">
-        <span className="font-heading block text-xl leading-[1.35] font-bold">Bạn cần gì?</span>
-        <span className="block truncate text-sm text-muted-foreground">{hint}</span>
+        <span className="font-heading block text-sm leading-[1.35] font-bold">Bạn cần gì?</span>
+        <span className="block truncate text-xs text-muted-foreground">{hint}</span>
       </span>
     </button>
   );

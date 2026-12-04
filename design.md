@@ -696,3 +696,21 @@ Câu hỏi chỉ đọc, chạy khi người quản trị bấm; chưa cần b�
 - Khoảng cách và "Hợp, Chưa thấy" lấy từ danh sách đang xem nên không gửi thêm vị trí đi đâu.
 - Chỉ ghi "Gần nhất" khi mọi quán đều có khoảng cách. Không tính điểm hơn thua giữa các quán: ít đánh
   giá thì kết luận sẽ sai.
+
+## 36. Sở thích: hỏi lúc mới vào, xem, sửa, tắt, xoá (04/12/2026)
+
+- 3 câu lúc mới vào nằm trong một thẻ nhỏ trên màn đầu, không phải hộp chặn bản đồ.
+- `prefs.personal = false`: tài khoản thì máy chủ bỏ gu khi xếp hạng và không kể gì cho trợ lý; khách
+  thì trình duyệt không gửi mã gu và lời kể.
+- "Một lần chạm không phải sở thích": quán chỉ mới mở xem có mức thích 0 (trước là 1), mục 19 theo đó.
+- Xoá lịch sử là xoá dấu mở xem, chỉ đường, chấm sao và lượt tìm; muốn đi, đã đi, không hợp, ghi chú
+  giữ nguyên.
+
+## 37. Bản đồ sáng và cỡ chữ theo mẫu (04/12/2026)
+
+- Người làm dự án đưa ảnh một app bản đồ làm mẫu: nền gần trắng, ghim và chữ nhỏ, thanh biểu tượng
+  phẳng. Học bố cục và cỡ, biểu tượng và chữ vẫn là của mình.
+- Chữ trên bản đồ 10,5 đến 12 px, thấp hơn mức 14 px của phần nội dung: đổi lấy bản đồ thoáng. Nút
+  nhìn nhỏ nhưng vùng chạm vẫn 44 px.
+- Màn đầu phóng gần hơn (khung 220 m), tối đa 8 ghim có chữ và 12 huy hiệu, còn lại là chấm.
+- Vị trí của bạn đổi thành chấm xanh. Chưa vẽ hướng nhìn vì app không đọc la bàn.

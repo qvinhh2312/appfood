@@ -25,7 +25,7 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 
 | Thành phần | Yêu cầu |
 | --- | --- |
-| Màn đầu | Bản đồ full màn có sẵn ghim quán ăn, cafe, photobooth quanh giữa khu (hoặc quanh bạn nếu đã cho vị trí), chưa bày danh sách. Dưới đáy: viên "Bạn cần gì?" kèm logo (mở trợ lý), hàng lọc "Mọi người", "Đang mở", "Quanh tôi" (lối khám phá chính), rồi thanh biểu tượng 3D. Chạm ghim mở thẳng quán. Chấm vinh danh (nếu có) vẫn hiện |
+| Màn đầu | Bản đồ full màn có sẵn ghim quán ăn, cafe, photobooth quanh giữa khu (hoặc quanh bạn nếu đã cho vị trí), chưa bày danh sách. Dưới đáy: viên "Bạn cần gì?" kèm logo (mở trợ lý), hàng lọc "Mọi người", "Đang mở", "Quanh tôi" (lối khám phá chính), rồi thanh biểu tượng 3D. Người mới thấy thêm thẻ "Kể gu trong 3 câu" (đi để làm gì, mức chi, không gian), bỏ qua được và chỉ mời một lần. Chạm ghim mở thẳng quán. Chấm vinh danh (nếu có) vẫn hiện |
 | Hỏi trước | Chọn vùng, quán ăn hay cafe mà chưa nói nhu cầu thì chưa bày quán: hỏi trước, "Tự xem cả danh sách" là lựa chọn phụ. Loại khác hiện luôn |
 | Cần gấp | Xăng, thuốc, tiện lợi tự đặt bán kính 2 km (bệnh viện 5 km), đang mở xếp trước, chưa rõ giờ ghi riêng; không có nơi chắc chắn mở thì nói thẳng, hỏi mở rộng, người dùng chọn bán kính. Trong chat: ốm thì hỏi nặng hay nhẹ; nặng chỉ bệnh viện kèm gọi 115; không chẩn đoán. Quán nhiều cơ sở thì cho chọn trước khi chỉ đường |
 | Lý do gợi ý | Mỗi gợi ý nói vì sao đứng ở đó (điểm từng phần, so với quán dưới, điểm đánh giá từng tiêu chí) và "Đọc hết và cách xếp" nói công thức bằng lời thường. Chỉ quán có bằng chứng khớp ít nhất một điều cần tìm mới là gợi ý; không có thì nói thẳng, đưa "Tự xem cả danh sách" (giữ đúng loại), không lấy quán khác lấp chỗ |
@@ -36,7 +36,7 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 | Chỉ đường | Trong app, không đẩy sang Google Maps. Chỉ hỏi quyền vị trí khi người dùng bấm; bị từ chối thì cho đi từ điểm ghim hoặc giữa khu. Nói rõ vị trí được gửi tới đâu |
 | Đánh giá | Cần đăng nhập. Chấm nửa sao (chạm lại ngôi sao vừa chọn để bớt nửa), chấm nhanh từng tiêu chí (Tốt, Không tốt, bỏ trống; lấy từ `GET /review-criteria`), một mức đã trả, viết ngắn, ảnh tại quán; số sao kèm số lượt; chờ duyệt mới hiện, sửa thì duyệt lại. Quán hiện khen chê theo tiêu chí chỉ từ đánh giá đã duyệt. "Nhờ người đã đến đánh giá" chép link `/?quan=<id>&viet=1` mở thẳng form |
 | Bạn bè | Theo kiểu Letterboxd: bảng tin của người mình theo dõi, người để hồ sơ công khai (người hợp gu rồi tới ai trùng quán với bạn đứng trước; % hợp gu chỉ hiện khi đủ 3 quán cùng đánh giá), trang cá nhân (đã đi, muốn đi, đánh giá, quán ruột nhất, cách chấm sao). Bản đồ ghim quán của họ bằng chữ cái đầu tên. Hồ sơ mặc định kín, chỉ công khai khi tự bật, và nói rõ ai thấy gì. Ghi chú, "không hợp", lịch sử hỏi không bao giờ hiện |
-| Bản đồ | Full màn hình, MapLibre GL, nền sáng nhạt kiểu bản đồ in (đất kem, nước xanh nhạt) và nền tối trung tính, tô lại trên style OpenFreeMap (đổi qua `NEXT_PUBLIC_MAP_STYLE`, khi đó giữ màu của nền). Tên đường tiếng Việt. Ghi nguồn luôn nhìn thấy được |
+| Bản đồ | Full màn hình, MapLibre GL, nền sáng gần trắng (đường trắng viền mảnh, nước và cây xanh nhạt, nhà mờ) và nền tối trung tính, tô lại trên style OpenFreeMap (đổi qua `NEXT_PUBLIC_MAP_STYLE`, khi đó giữ màu của nền). Tên đường tiếng Việt. Ghi nguồn luôn nhìn thấy được |
 | Thanh tìm kiếm | Viên mực nổi trên bản đồ, tìm tên không dấu và đọc cả câu (`POST /search`: "cafe gần Duy Tân", "mở sau 22h"); danh sách ghi "Mình hiểu: …", gõ sai thì nói đây là tên gần giống, không khớp thì nói thẳng và đưa "Tự xem cả danh sách", cho biết đang xem vùng nào. Bên trái là nút "Bạn bè", bên phải là nút cá nhân. Điện thoại đang xem một quán thì thanh ghi tên quán kèm nút đóng |
 | Chọn vùng | Không có thanh trượt hay vòng bán kính thường trực. Người dùng chọn vị trí của mình, một quận, hoặc ghim một điểm; chỉ khi dùng vị trí hoặc ghim mới chọn bán kính, kèm loại nơi muốn đi |
 | Ghim | Long-press để thả (chuột phải trên máy tính), luôn có nút "Ghim" thay thế |
@@ -46,12 +46,13 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 | Lý do theo đánh giá | Gợi ý nói số sao, số lượt, và người tick giống bạn chấm từ 4 sao bao nhiêu phần (từ 3 người mới tính %) |
 | Xếp hạng | Hai bước: chọn mục (Cafe, Quán ăn, Nhà hàng chia theo tên và phải ghi rõ, Photobooth), rồi mới xem bảng. Lọc theo thời gian (Tuần 7 ngày, Tháng 30 ngày, Tổng) và phạm vi (cả Hà Nội, một quận, vùng điểm đang xem); nói công thức điểm và số đếm từng quán; chưa có dữ liệu thì nói chưa có |
 | Chấm vinh danh | Quán ăn, cafe, photobooth được từ 3 người chấm 4 sao trở lên trong 30 ngày (trung bình từ 4), tối đa 3 quán mỗi loại trong vùng: chấm phát sáng theo màu loại, có chú thích, chạm mở chi tiết kèm số liệu. Chưa đủ đánh giá thì không có chấm nào. Tắt chuyển động khi `prefers-reduced-motion` |
-| Vị trí của bạn và ghim | Phải phân biệt được bằng hình: vị trí là hình người trong vòng tròn xanh dương, luôn hiện khi đã biết; điểm ghim chỉ là biểu tượng ghim đỏ, không chữ. Vùng đã chọn viền rõ, phóng tới, bên ngoài làm mờ |
+| Vị trí của bạn và ghim | Phải phân biệt được bằng hình: vị trí là chấm xanh dương viền trắng có quầng, luôn hiện khi đã biết; điểm ghim chỉ là biểu tượng ghim đỏ, không chữ. Vùng đã chọn viền rõ, phóng tới, bên ngoài làm mờ |
 | Gu của bạn | Chỉ những quán muốn đi, đã đi hoặc đã ghi chú, sửa và xoá được ghi chú; không chèn thêm gợi ý hay chấm vinh danh. Chỉ ghi nhớ sau khi người dùng đồng ý; xoá được |
 | Danh sách | Hàng "Danh sách của bạn" ở đầu "Gu của bạn"; mở một danh sách thì bản đồ chỉ ghim quán trong đó. Mặc định riêng tư; "Tạo link chia sẻ" phải nói rõ ai thấy gì. Link `/?ds=<mã>` xem được không cần đăng nhập, người nhận báo cáo được |
 | Khung chat | Không khoá màn hình: vẫn dùng bản đồ, ô tìm, hàng loại (máy tính cả danh sách và chi tiết). Tiêu đề "Trợ lý ăn chơi" viết hoa, dưới là hai ô "Chat ngay" và "Lịch sử". Câu "Chào bạn, bạn cần thông tin gì?" nằm giữa khung, dưới không có gì thêm, ẩn sau tin đầu tiên. Hỏi 3 đến 4 câu sát nhu cầu, đáp án là nút chạm, chọn được nhiều và có ô gõ thêm. Lịch sử chỉ có khi đã đăng nhập: mở lại, hỏi tiếp, tìm lại trên bản đồ, xoá |
 | Báo sai, báo cáo, chặn | "Thông tin sai? Báo cho mình" ở cuối trang quán, không cần đăng nhập. Báo cáo đánh giá (nút cờ) và người, chặn (cuối trang cá nhân) thì cần. Nói rõ gửi xong thì chuyện gì xảy ra; chặn phải hỏi lại. Không tự ẩn theo số lượt: người quản trị quyết ở `/admin` |
 | Khách chưa đăng nhập | Kể tuổi, giới tính, sở thích ở nút cá nhân, mục "Sở thích" (không bắt buộc, xoá được); chỉ lưu trong trình duyệt và gửi kèm câu hỏi |
+| Cá nhân hoá | Mục "Sở thích" có công tắc "Gợi ý theo gu của mình" (tắt thì không xếp theo gu, trợ lý không nhận điều đã khai), phần "Mình đoán gu của bạn" nói đoán từ mấy quán, và "Xoá lịch sử đã ghi nhớ" giữ lại quán đã đánh dấu. Chạm xem một lần không tính là sở thích |
 | Cá nhân | Nút tròn ở góc trên bên phải (điện thoại: cạnh thanh tìm kiếm), bấm thì xổ bảng chọn. Đăng nhập (email hoặc Google), tạo tài khoản; hộp hồ sơ chia Hồ sơ, Sở thích, Đánh giá, Bảo mật. Trước khi tạo phải nói rõ lưu gì và gửi gì cho AI |
 | Phiếu của bạn | Gom mọi điều đang lọc (vùng, loại, mong muốn) thành một tờ phiếu, gỡ được từng dòng. Luôn thấy được khi có điều đang lọc |
 | Form tick tiêu chí | Chỉ mở khi người dùng muốn tự chọn (hoặc khi chat chưa bật). Danh sách tag lấy từ `GET /tags` |
@@ -61,6 +62,7 @@ Mobile-first, thiết kế ở **375 px** trước, rồi mới mở rộng.
 - Màu theo loại: quán ăn đỏ, cafe vàng, trạm xăng xanh dương, hiệu thuốc xanh lá, tiện lợi xanh
   mòng két. Là chấm nhỏ trên ghim và dòng chữ loại; luôn kèm biểu tượng hoặc chữ. Thanh biểu tượng
   đáy vừa là bộ lọc vừa là chú thích.
+- Cỡ trên bản đồ theo mẫu người dùng đưa ngày 04/12/2026: huy hiệu 32 px, biểu tượng 22 px, tên 11 px, dòng nghiêng 10,5 px; thanh biểu tượng cao 68 px, biểu tượng 30 px, nhãn 11 px; viên lọc 32 px, chữ 12 px; nút tròn 40 px. Vùng chạm vẫn đủ 44 px (utility `tap`).
 - Ghim là huy hiệu tròn trắng có biểu tượng 3D (chọn theo tên quán, chỉ để trang trí), tên đậm và
   một dòng nghiêng bên cạnh: người mình theo dõi, vinh danh, số sao và số lượt, điều khớp (đoán thì
   ghi đoán), số nguồn nhắc, hoặc "chưa có sao". Chật thì còn huy hiệu, rồi chấm màu. Huy hiệu mang
@@ -116,7 +118,7 @@ nảy. Không hiệu ứng xuất hiện hàng loạt.
   nội dung dùng `font-sans`.
 - Nạp bằng `next/font/google` với `subsets: ["latin", "vietnamese"]`.
 - Thang chữ cố định (khai báo trong `globals.css`): phụ 15 px, nội dung và ô nhập 16 px, tên quán 18 px,
-  tiêu đề 20 và 24 px. Không chữ nội dung nào dưới 14 px.
+  tiêu đề 20 và 24 px. Không chữ nội dung nào dưới 14 px, trừ lớp điều khiển trên bản đồ (nhãn ghim, thanh biểu tượng, viên lọc, thanh trên cùng, viên "Bạn cần gì?").
 - Thanh biểu tượng đáy cuộn ngang (`ScrollRow`), không hiện thanh cuộn; máy tính có nút lùi, tiến
   nhỏ, chỉ hiện khi rê chuột vào hàng hoặc dùng bàn phím (máy cảm ứng thì luôn hiện).
 - Không đặt `line-height` dưới 1.25 hay viết hoa toàn bộ câu dài: dấu tiếng Việt bị cắt, khó đọc.
