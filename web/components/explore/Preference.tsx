@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, BookmarkCheck, ThumbsDown } from "lucide-react";
+import { Bookmark, Check } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getProfile, record, remember, useDevice } from "@/lib/me";
@@ -11,42 +11,44 @@ export function useProfile() {
   return useQuery({ queryKey: ["me", "profile", device], queryFn: () => getProfile(device!), enabled: !!device });
 }
 
-/** Nói rõ trước khi ghi nhớ: lưu gì, gắn với đâu, bỏ thế nào. */
+/** Nói rõ trước khi ghi nhớ: lưu gì, gắn với đâu, ai thấy, bỏ thế nào. */
 export const WHAT_IS_KEPT =
-  "Mình sẽ nhớ quán bạn lưu, đánh dấu không hợp, mở xem, hỏi đường và chấm sao, gắn với một mã ngẫu nhiên của máy này. Không cần tên hay số điện thoại, và bạn xoá được bất cứ lúc nào ở Gu của bạn.";
+  "Mình sẽ nhớ quán bạn muốn đi, đã đi, đánh dấu không hợp, mở xem, hỏi đường và chấm sao, gắn với một mã ngẫu nhiên của máy này. Không cần tên hay số điện thoại. Người khác chỉ thấy quán muốn đi và đã đi khi bạn có tài khoản và tự bật công khai hồ sơ. Bạn xoá được bất cứ lúc nào ở Gu của bạn.";
 
-/** "Lưu" và "Không hợp" trên một quán: tín hiệu rõ nhất về gu. */
-export function Preference({ id, children }: { id: string; children?: React.ReactNode }) {
+type Mark = "save" | "been" | "hide";
+
+/** "Muốn đi", "Đã đi", "Không hợp": tín hiệu rõ nhất về gu. */
+function useMarks(id: string) {
   const profile = useProfile();
   const queries = useQueryClient();
   const device = useDevice();
-  const [asking, setAsking] = useState<"save" | "hide" | null>(null);
+  const [asking, setAsking] = useState<Mark | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const saved = !!device && !!profile.data?.saved.some((p) => p.id === id);
-  const hidden = !!device && !!profile.data?.hidden.some((p) => p.id === id);
+  const has = (list: "saved" | "been" | "hidden") => !!device && !!profile.data?.[list]?.some((p) => p.id === id);
+  const on: Record<Mark, boolean> = { save: has("saved"), been: has("been"), hide: has("hidden") };
 
-  const send = async (kind: "save" | "hide", on: boolean) => {
+  const send = async (kind: Mark, value: boolean) => {
     setError(null);
     try {
-      await record(id, kind, on);
-      await queries.invalidateQueries({ queryKey: ["me"] });
+      await record(id, kind, value);
+      await Promise.all([queries.invalidateQueries({ queryKey: ["me"] }), queries.invalidateQueries({ queryKey: ["people"] })]);
     } catch (failed) {
       setError(failed instanceof TypeError ? "Không kết nối được máy chủ." : (failed as Error).message);
     }
   };
-  const press = (kind: "save" | "hide") => {
+  const press = (kind: Mark) => {
     if (!device) return setAsking(kind);
-    void send(kind, !(kind === "save" ? saved : hidden));
+    void send(kind, !on[kind]);
   };
 
-  return (
-    <div className="space-y-2">
+  const prompt = (
+    <>
       {asking && (
-        <div role="group" aria-label="Cho phép ghi nhớ gu" className="space-y-2 rounded-lg bg-muted p-3 text-sm">
+        <div role="group" aria-label="Cho phép ghi nhớ gu" className="space-y-2 rounded-2xl bg-muted p-3 text-sm">
           <p className="text-pretty">{WHAT_IS_KEPT}</p>
           <div className="flex gap-2">
             <Button
-              className="h-11 flex-1"
+              className="h-11 flex-1 rounded-full"
               onClick={() => {
                 remember();
                 void send(asking, true);
@@ -55,7 +57,7 @@ export function Preference({ id, children }: { id: string; children?: React.Reac
             >
               Đồng ý, ghi nhớ
             </Button>
-            <Button variant="outline" className="h-11" onClick={() => setAsking(null)}>
+            <Button variant="outline" className="h-11 rounded-full" onClick={() => setAsking(null)}>
               Thôi
             </Button>
           </div>
@@ -66,15 +68,46 @@ export function Preference({ id, children }: { id: string; children?: React.Reac
           {error}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button variant={saved ? "default" : "outline"} aria-pressed={saved} className="h-12 flex-1 gap-1.5 px-2 text-base" onClick={() => press("save")}>
-          {saved ? <BookmarkCheck aria-hidden className="size-5" /> : <Bookmark aria-hidden className="size-5" />}
-          {saved ? "Đã lưu" : "Lưu"}
-        </Button>
-        <Button variant={hidden ? "default" : "outline"} aria-pressed={hidden} className="h-12 flex-1 gap-1.5 px-2 text-base" onClick={() => press("hide")}>
-          <ThumbsDown aria-hidden className="size-5" /> Không hợp
-        </Button>
+    </>
+  );
+  return { on, press, prompt };
+}
+
+/** Hai nút tròn dưới tên quán, giống sổ "muốn xem, đã xem". */
+export function Marks({ id }: { id: string }) {
+  const { on, press, prompt } = useMarks(id);
+  const items = [
+    { kind: "save" as const, icon: Bookmark, label: on.save ? "Đã lưu" : "Muốn đi", fill: on.save },
+    { kind: "been" as const, icon: Check, label: "Đã đi", fill: false },
+  ];
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-5">
+        {items.map(({ kind, icon: Icon, label, fill }) => (
+          <button key={kind} type="button" aria-pressed={on[kind]} onClick={() => press(kind)} className="group flex min-w-16 flex-col items-center gap-1 rounded-2xl">
+            <span className={`flex size-14 items-center justify-center rounded-full border-2 ${on[kind] ? "border-foreground bg-pink text-pink-foreground" : "border-input bg-card group-hover:bg-muted"}`}>
+              <Icon aria-hidden className={`size-6 ${fill ? "fill-current" : ""}`} strokeWidth={kind === "been" ? 3 : 2} />
+            </span>
+            <span className="text-sm font-semibold">{label}</span>
+          </button>
+        ))}
+      </div>
+      {prompt}
+    </div>
+  );
+}
+
+/** Hàng nút nổi ở đáy thẻ quán: "Không hợp" kèm các việc khác. */
+export function ActionPills({ id, children }: { id: string; children?: React.ReactNode }) {
+  const { on, press, prompt } = useMarks(id);
+  return (
+    <div className="space-y-2">
+      {prompt}
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto p-1">
         {children}
+        <Button variant={on.hide ? "default" : "outline"} aria-pressed={on.hide} className="h-12 shrink-0 gap-1.5 rounded-full px-3 text-sm" onClick={() => press("hide")}>
+          Không hợp
+        </Button>
       </div>
     </div>
   );

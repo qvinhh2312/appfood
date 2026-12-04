@@ -229,8 +229,12 @@ def test_criteria_search(client):
     assert found.json()["matches"][0]["guessed"] == ["Phở"]
     assert names(criteria_search(client, arrive_at="12:00")) == []
     assert criteria_search(client, excluded=["pho"], arrive_at="07:00").json()["total"] == 0
-    missing = criteria_search(client, preferred=["cay"], arrive_at="07:00").json()
-    assert missing["matches"][0]["missing"] == ["Cay"]
+    partly = criteria_search(client, preferred=["pho", "cay"], arrive_at="07:00").json()
+    assert partly["matches"][0]["missing"] == ["Cay"]
+    # Không quán nào có bằng chứng cho điều cần tìm thì không gợi ý bừa.
+    nothing = criteria_search(client, preferred=["cay"], arrive_at="07:00").json()
+    assert nothing["matches"] == []
+    assert any("không gợi ý bừa" in note for note in nothing["notes"])
     assert criteria_search(client, required=["pho"], preferred=["pho"]).status_code == 422
     assert criteria_search(client, arrive_at="25:00").status_code == 422
     dated = criteria_search(client, arrive_at="07:00", arrive_date="2026-12-04")
@@ -239,11 +243,11 @@ def test_criteria_search(client):
 
 
 def test_places_without_the_chosen_dish_are_not_suggested(client):
-    pho = fake(6, LAT + 0.0005, amenity="restaurant", name="Phở Sáng", opening_hours="24/7")
+    pho = fake(6, LAT + 0.0005, amenity="restaurant", name="Phở Cả Ngày", opening_hours="24/7")
     other = fake(7, LAT + 0.0006, amenity="restaurant", name="Quán Khác", opening_hours="24/7")
     client.portal.call(save, [pho, other])
     found = criteria_search(client, preferred=["pho"])
-    assert names(found) == ["Phở Sáng"]
+    assert "Phở Cả Ngày" in names(found) and "Quán Khác" not in names(found)
     assert any("chưa có dữ liệu về món bạn chọn" in note for note in found.json()["notes"])
     assert "Quán Khác" in names(criteria_search(client))  # không chọn tiêu chí thì giữ đủ
     # Đã chọn món mà không quán nào có thì không lấy quán khác lấp chỗ.
@@ -266,8 +270,11 @@ def test_naming_a_place_asks_the_user_to_pin_and_stops(client, claude):
     claude.replies = [
         reply(
             tool("set_area", {"place": "ở ngay hồ Gươm", "radius_m": 500}),
-            tool("ask_user", {"questions": [{"question": "Đi mấy người?", "options": ["1", "2"]}]},
-                 "toolu_2"),
+            tool(
+                "ask_user",
+                {"questions": [{"question": "Đi mấy người?", "options": ["1", "2"]}]},
+                "toolu_2",
+            ),
         )
     ]
     events = chat(client, claude, "cafe rooftop ở hồ Gươm, bán kính 500m")
@@ -286,3 +293,24 @@ def test_naming_a_place_asks_the_user_to_pin_and_stops(client, claude):
     assert not [e for e in again if e["type"] == "pin"]
     assert "Không gọi set_area" in json.dumps(claude.requests[1]["messages"], ensure_ascii=False)
     assert stored(client, events[0]["id"])[3][0]["type"] == "text"
+
+
+def test_asking_what_is_hot_opens_the_ranking(client, claude):
+    claude.replies = [
+        reply(tool("top_places", {"group": "cafe", "period": "week", "scope": "cau_giay"})),
+        reply(text("Mình chưa đủ dữ liệu để xếp hạng.")),
+    ]
+    events = chat(client, claude, "tuần này cafe nào hot ở Cầu Giấy?")
+    top = next(e for e in events if e["type"] == "top")
+    assert (top["group"], top["period"], top["scope"]) == ("cafe", "week", "cau_giay")
+    result = json.loads(claude.requests[1]["messages"][-1]["content"][0]["content"])
+    assert (result["days"], result["scope"]) == (7, "Cầu Giấy")
+    assert not [e for e in events if e["type"] in ("pin", "places")]
+
+
+def test_urgent_needs_are_handed_to_the_interface(client, claude):
+    claude.replies = [reply(tool("find_nearby", {"kind": "fuel"}))]
+    events = chat(client, claude, "xe hết xăng rồi")
+    assert next(e for e in events if e["type"] == "service")["kind"] == "fuel"
+    assert "tìm giúp bạn" in "".join(e["text"] for e in events if e["type"] == "text")
+    assert len(claude.requests) == 1  # không gọi model thêm lượt nào

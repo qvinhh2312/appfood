@@ -7,7 +7,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import admin, chat, geocode, links, me, places, reviews, route, search
+from app.routers import (
+    account,
+    admin,
+    chat,
+    geocode,
+    links,
+    me,
+    places,
+    reviews,
+    route,
+    search,
+    social,
+    top,
+)
 from app.services import photos
 from app.tags import CATALOG
 
@@ -51,7 +64,7 @@ async def access_log(request: Request, call_next):
     except (KeyError, ValueError):
         pass
     # Mã cuộc trò chuyện là khoá truy cập, không ghi vào log.
-    path = re.sub(r"^/chat/[0-9a-fA-F-]{36}", "/chat/{id}", request.url.path)
+    path = re.sub(r"^(/chat|/account/conversations)/[0-9a-fA-F-]{36}", r"\1/{id}", request.url.path)
     log.info(
         "%s %s %s %.0fms%s",
         request.method,
@@ -63,6 +76,7 @@ async def access_log(request: Request, call_next):
     return response
 
 
+app.include_router(account.router)
 app.include_router(places.router)
 app.include_router(geocode.router)
 app.include_router(admin.router)
@@ -74,6 +88,8 @@ app.include_router(reviews.router)
 app.include_router(reviews.admin)
 app.include_router(route.router)
 app.include_router(me.router)
+app.include_router(top.router)
+app.include_router(social.router)
 
 
 @app.get("/tags")

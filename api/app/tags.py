@@ -13,6 +13,14 @@ def _group(label: str, *tags: tuple[str, str], any_of: bool = False) -> dict:
 CATALOG: dict[str, list[dict]] = {
     "restaurant": [
         _group(
+            "Đi để làm gì",
+            ("nhau", "Đi nhậu, có bia"),
+            ("an_la_chinh", "Đồ ăn ngon là chính"),
+            ("hen_ho", "Hẹn hò"),
+            ("gia_dinh", "Đi cùng gia đình"),
+            ("trang_tri_dep", "Trang trí đẹp, chụp ảnh"),
+        ),
+        _group(
             "Món nước",
             ("pho", "Phở"),
             ("bun_cha", "Bún chả"),
@@ -170,6 +178,15 @@ CATALOG: dict[str, list[dict]] = {
 
 # Nhóm nói quán bán món gì. Người đã chọn món thì quán không có món đó không phải gợi ý.
 DISH_GROUPS = {"Món nước", "Món khô, cơm", "Nhóm tụ tập", "Ẩm thực nước ngoài"}
+
+
+# Nhóm nói người ta đi để làm gì. Sao của người đi cùng mục đích đáng tin hơn sao chung.
+PURPOSE_GROUPS = {"Đi để làm gì", "Mục đích"}
+
+
+def purpose_tags(category: str) -> set[str]:
+    groups = (g for g in CATALOG.get(category, []) if g["label"] in PURPOSE_GROUPS)
+    return {tag["key"] for group in groups for tag in group["tags"]}
 
 
 def dish_tags(category: str) -> set[str]:

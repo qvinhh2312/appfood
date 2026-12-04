@@ -1,4 +1,5 @@
 /** Đánh giá kèm ảnh. */
+import { authHeaders, signedOutHere } from "./account";
 import { API } from "./api";
 import type { LatLng } from "./distance";
 
@@ -14,6 +15,8 @@ export type Review = {
   photos: string[];
   verified: boolean;
   created_at: string;
+  /** Chỉ có khi người viết để hồ sơ công khai. */
+  author_id?: string | null;
 };
 
 export type ReviewInput = {
@@ -67,7 +70,8 @@ export async function sendReview(placeId: string, input: ReviewInput): Promise<{
     form.set("lat", String(input.at.lat));
     form.set("lng", String(input.at.lng));
   }
-  const response = await fetch(`${API}/places/${encodeURIComponent(placeId)}/reviews`, { method: "POST", body: form });
+  const response = await fetch(`${API}/places/${encodeURIComponent(placeId)}/reviews`, { method: "POST", body: form, headers: authHeaders() });
+  if (response.status === 401) signedOutHere();
   if (!response.ok) throw await failure(response, "Chưa gửi được đánh giá, bạn thử lại nhé.");
   return response.json();
 }

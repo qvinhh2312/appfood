@@ -1,8 +1,9 @@
-"""Đánh giá kèm ảnh. Chưa có tài khoản nên mọi đánh giá chờ người quản trị duyệt mới hiện."""
+"""Đánh giá kèm ảnh. Phải đăng nhập mới viết được, và chờ người quản trị duyệt mới hiện."""
 
 import logging
 import uuid
 
+import anthropic
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from geoalchemy2 import Geography
@@ -14,11 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Place, Review
+from app.models import Place, Review, User
 from app.routers.admin import require_admin
-from app.routers.chat import get_redis
+from app.routers.chat import get_optional_client, get_redis
 from app.schemas import AdminReview, AdminReviewList, ReviewDecision, ReviewOut, ReviewStatus
-from app.services import limits, photos
+from app.services import aspects, limits, photos
+from app.services.accounts import current_user
 from app.tags import allowed_tags
 
 router = APIRouter(tags=["reviews"])
@@ -30,7 +32,7 @@ MAX_TAGS = 12
 CHECK_IN_METERS = 150  # mục 15: gửi ngay tại quán thì đáng tin hơn
 
 
-def _out(review: Review) -> dict:
+def review_out(review: Review) -> dict:
     return {
         "id": review.id,
         "place_id": review.place_id,
@@ -48,8 +50,9 @@ def _out(review: Review) -> dict:
 @router.get("/places/{place_id}/reviews", response_model=list[ReviewOut])
 async def listing(place_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
     """Có ảnh và gửi tại quán đứng trước, rồi tới mới nhất."""
-    rows = await session.scalars(
-        select(Review)
+    rows = await session.execute(
+        select(Review, User.public)
+        .outerjoin(User, User.id == Review.user_id)
         .where(Review.place_id == place_id, Review.status == "approved")
         .order_by(
             (func.cardinality(Review.photos) > 0).desc(),
@@ -58,14 +61,17 @@ async def listing(place_id: uuid.UUID, session: AsyncSession = Depends(get_sessi
         )
         .limit(50)
     )
-    return [ReviewOut.model_validate(_out(r)) for r in rows]
+    return [
+        ReviewOut.model_validate(review_out(r) | {"author_id": r.user_id if public else None})
+        for r, public in rows
+    ]
 
 
 @router.post("/places/{place_id}/reviews", status_code=202)
 async def submit(
     place_id: uuid.UUID,
     request: Request,
-    rating: int = Form(ge=1, le=5),
+    rating: float = Form(ge=0.5, le=5, multiple_of=0.5),
     text: str = Form("", max_length=1000),
     author_name: str = Form("", max_length=40),
     tags: list[str] = Form(default=[]),
@@ -74,6 +80,7 @@ async def submit(
     files: list[UploadFile] = File(default=[], alias="photos"),
     session: AsyncSession = Depends(get_session),
     redis: Redis = Depends(get_redis),
+    user: User = Depends(current_user),
 ):
     place = await session.get(Place, place_id)
     if place is None:
@@ -114,11 +121,12 @@ async def submit(
             place_id=place_id,
             rating=rating,
             body=text.strip() or None,
-            author_name=author_name.strip() or None,
+            author_name=author_name.strip() or user.name,
             tags=chosen,
             photos=saved,
             verified=verified,
             author_hash=limits.who(ip),
+            user_id=user.id,
         )
     )
     try:
@@ -170,7 +178,9 @@ async def queue(
         .limit(limit)
     )
     return AdminReviewList(
-        reviews=[AdminReview.model_validate(_out(r) | {"place_name": name}) for r, name in rows],
+        reviews=[
+            AdminReview.model_validate(review_out(r) | {"place_name": name}) for r, name in rows
+        ],
         total=total,
     )
 
@@ -182,7 +192,10 @@ async def pending_photo(name: str):
 
 @admin.put("/{review_id}", response_model=ReviewOut)
 async def decide(
-    review_id: uuid.UUID, body: ReviewDecision, session: AsyncSession = Depends(get_session)
+    review_id: uuid.UUID,
+    body: ReviewDecision,
+    session: AsyncSession = Depends(get_session),
+    client: anthropic.AsyncAnthropic | None = Depends(get_optional_client),
 ):
     review = await session.get(Review, review_id, with_for_update=True)
     if review is None:
@@ -195,4 +208,13 @@ async def decide(
     await session.commit()
     photos.remove(removed)
     await session.refresh(review)
-    return ReviewOut.model_validate(_out(review))
+    # Duyệt xong mới đọc khía cạnh: AI lỗi thì đánh giá vẫn hiện, chỉ thiếu điểm riêng.
+    if review.status == "approved" and review.body and review.aspects is None and client:
+        category = await session.scalar(select(Place.category).where(Place.id == review.place_id))
+        try:
+            review.aspects = await aspects.rate(client, category, review.body)
+            await session.commit()
+        except anthropic.APIError as error:
+            log.error("Không chấm được khía cạnh: %s", type(error).__name__)
+        await session.refresh(review)
+    return ReviewOut.model_validate(review_out(review))

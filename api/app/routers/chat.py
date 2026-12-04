@@ -17,9 +17,11 @@ from app.agent.prompt import PROMPT_VERSION
 from app.agent.refs import Refs
 from app.config import settings
 from app.db import SessionLocal, get_session
-from app.models import Conversation, Message
+from app.models import Conversation, Message, User
+from app.people import age_group, age_of, describe
 from app.schemas import ChatRequest
 from app.services import limits, recommend
+from app.services.accounts import optional_user
 from app.services.opening_hours import DAYS, VN_TZ
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -41,6 +43,11 @@ def _anthropic() -> anthropic.AsyncAnthropic:
             timeout=60,
         )
     return anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, timeout=60)
+
+
+def get_optional_client() -> anthropic.AsyncAnthropic | None:
+    """Cho việc phụ: chưa có key thì bỏ qua, không báo lỗi."""
+    return _anthropic() if settings.chat_enabled else None
 
 
 def get_client() -> anthropic.AsyncAnthropic:
@@ -65,12 +72,25 @@ async def status():
     }
 
 
-def _user_message(request: ChatRequest) -> dict:
+def _about(request: ChatRequest, user: User | None) -> str | None:
+    """Người đã đăng nhập: theo hồ sơ. Khách: theo điều họ vừa tự kể."""
+    if user:
+        return describe(
+            age_group(age_of(user.birth_year)), user.gender, user.likes, user.note, user.prefs
+        )
+    if about := request.about:
+        return describe(about.age, about.gender, about.likes, about.note, about.prefs.model_dump())
+    return None
+
+
+def _user_message(request: ChatRequest, user: User | None = None) -> dict:
     now = datetime.now(VN_TZ)
     context = [
         f"Giờ Hà Nội: {DAYS[now.weekday()]} {now:%H:%M %d/%m/%Y}",
         f"Bán kính vùng ghim: {request.area.radius_m} m",
     ]
+    if about := _about(request, user):
+        context.append(f"Về người hỏi (họ tự khai): {about}")
     if request.pinned:
         context.append(
             f"Người dùng đã tự ghim vị trí và chọn bán kính ở {request.pinned}. "
@@ -87,14 +107,15 @@ def _user_message(request: ChatRequest) -> dict:
     }
 
 
-async def _load(session: AsyncSession, conversation_id: uuid.UUID | None):
+async def _load(session: AsyncSession, conversation_id: uuid.UUID | None, user: User | None = None):
     """Trả về (cuộc trò chuyện, lịch sử). Cuộc không nối tiếp được thì mở cuộc mới."""
     if conversation_id:
         conversation = await session.get(Conversation, conversation_id)
+        # Cuộc có chủ thì chỉ chủ hỏi tiếp được.
         if (
             conversation
-            and conversation.prompt_version == PROMPT_VERSION
-            and conversation.turns < MAX_TURNS
+            and conversation.user_id in (None, user.id if user else None)
+            and resumable(conversation)
         ):
             rows = await session.scalars(
                 select(Message)
@@ -106,6 +127,8 @@ async def _load(session: AsyncSession, conversation_id: uuid.UUID | None):
         Conversation(
             id=uuid.uuid4(),
             prompt_version=PROMPT_VERSION,
+            user_id=user.id if user else None,
+            log=[],
             refs=[],
             turns=0,
             input_tokens=0,
@@ -116,6 +139,37 @@ async def _load(session: AsyncSession, conversation_id: uuid.UUID | None):
         ),
         [],
     )
+
+
+def resumable(conversation: Conversation) -> bool:
+    return conversation.prompt_version == PROMPT_VERSION and conversation.turns < MAX_TURNS
+
+
+def _shown(request: ChatRequest, events: list[dict]) -> list[dict]:
+    """Những gì người dùng thấy trong một lượt, đủ để mở lại cuộc cũ."""
+    reply: dict = {"from": "bot", "text": "".join(e["text"] for e in events if e["type"] == "text")}
+    searches = [
+        {
+            # Làm tròn khoảng 100 m: đủ để tìm lại, không giữ vị trí chính xác.
+            "area": {
+                "lat": round(request.area.lat, 3),
+                "lng": round(request.area.lng, 3),
+                "radius_m": request.area.radius_m,
+            },
+            "criteria": e["result"]["criteria"],
+            "names": [m["place"]["name"] for m in e["result"]["matches"]],
+        }
+        for e in events
+        if e["type"] == "places"
+    ]
+    if searches:
+        reply["searches"] = searches
+    for e in events:
+        if e["type"] == "questions":
+            reply["questions"] = e["questions"]
+        elif e["type"] == "top":
+            reply["top"] = {k: e[k] for k in ("group", "period", "scope")}
+    return [{"from": "me", "text": request.message}, reply]
 
 
 async def _save(session, conversation: Conversation, history: list, turn: Turn, refs: Refs):
@@ -150,6 +204,7 @@ async def chat(
     request: Request,
     client: anthropic.AsyncAnthropic = Depends(get_client),
     redis: Redis = Depends(get_redis),
+    user: User | None = Depends(optional_user),
 ):
     try:
         reason = await limits.take_chat_quota(
@@ -164,15 +219,20 @@ async def chat(
     async def events():
         try:
             async with SessionLocal() as session:
-                conversation, history = await _load(session, body.conversation_id)
+                conversation, history = await _load(session, body.conversation_id, user)
                 refs = Refs(conversation.refs)
-                turn = Turn(messages=[_user_message(body)])
+                turn = Turn(messages=[_user_message(body, user)])
+                shown: list[dict] = []
                 yield _sse({"type": "conversation", "id": str(conversation.id)})
                 taste = await recommend.load(session, body.device)
                 async for event in run_turn(
                     client, session, history, turn, body.area, refs, body.pinned, taste
                 ):
+                    shown.append(event)
                     yield _sse(event)
+                if conversation.user_id:
+                    conversation.title = conversation.title or body.message[:80]
+                    conversation.log = [*conversation.log, *_shown(body, shown)]
                 await _save(session, conversation, history, turn, refs)
             log.info(
                 "chat tokens in=%d out=%d cache_read=%d cost=%.6f USD",
@@ -204,10 +264,14 @@ async def chat(
 
 @router.delete("/{conversation_id}", status_code=204)
 async def delete_conversation(
-    conversation_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+    conversation_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User | None = Depends(optional_user),
 ):
-    # Mã cuộc trò chuyện ngẫu nhiên chỉ người tạo biết; thay bằng kiểm tra chủ sở hữu khi có
-    # tài khoản.
-    await session.execute(delete(Conversation).where(Conversation.id == conversation_id))
+    # Cuộc của khách: mã ngẫu nhiên chỉ người tạo biết. Cuộc có chủ: chỉ chủ xoá được.
+    owner = Conversation.user_id.is_(None)
+    if user:
+        owner = owner | (Conversation.user_id == user.id)
+    await session.execute(delete(Conversation).where(Conversation.id == conversation_id, owner))
     await session.commit()
     return Response(status_code=204)

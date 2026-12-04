@@ -10,6 +10,12 @@ class Settings(BaseSettings):
     upload_dir: str = str(API_DIR / "uploads")
     event_daily_limit: int = 600  # lượt ghi nhớ gu mỗi người mỗi ngày
     event_daily_limit_total: int = 50_000
+    # Mã ứng dụng OAuth của Google; để trống thì không hiện nút "Đăng nhập bằng Google".
+    google_client_id: str = ""
+    signup_daily_limit: int = 5  # tài khoản mới mỗi mạng mỗi ngày
+    signup_daily_limit_total: int = 300
+    login_daily_limit: int = 30  # lần thử đăng nhập mỗi mạng, và mỗi email, mỗi ngày
+    login_daily_limit_total: int = 20_000
     review_daily_limit: int = 5  # đánh giá mỗi người mỗi ngày (mục 15)
     review_daily_limit_total: int = 500
     # Máy chủ Valhalla; để trống thì tắt chỉ đường trong app.

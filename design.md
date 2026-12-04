@@ -420,7 +420,7 @@ Mục này thay phần bảng tick của mục 12 và cách hiện kết quả c
 | --- | --- | --- | --- |
 | A | Hội thoại hỏi đúng nhu cầu, hiểu ngày đến | | Đã làm |
 | B | Ghim đánh số, phóng bản đồ, danh sách bên phải, trang chi tiết quán (dữ liệu hiện có) | A | Đã làm |
-| C | Tài khoản, đăng nhập, giới hạn tuổi | Chọn cách đăng nhập | Chưa |
+| C | Tài khoản, đăng nhập, giới hạn tuổi | Chọn cách đăng nhập | Đã làm một phần (mục 23) |
 | D | Đánh giá, ảnh, đồng tình, trả lời, thông báo, hồ sơ gu | C, nơi lưu ảnh | Chưa |
 | E | Điểm đánh giá, lọc review ảo, xếp hạng theo người cùng gu | D | Chưa |
 | F | Lịch trình có thời gian di chuyển, địa điểm vui chơi | Dữ liệu vui chơi, định tuyến | Chưa |
@@ -451,4 +451,133 @@ Chưa có tài khoản nên "người dùng" là một mã ngẫu nhiên trên m
 - Mã máy không gửi cho model; model chỉ nhận lý do bằng chữ.
 
 Chưa làm: matrix factorization (cần nhiều dữ liệu hơn), tính theo nhóm tuổi và gu tự khai của mục 14 (cần tài khoản).
+
+## 20. Bảng xếp hạng, lý do theo đánh giá và ghim tên quán (03/12/2026)
+
+- **Bảng xếp hạng** theo loại (Cafe, Quán ăn, Nhà hàng, Photobooth), 30 ngày: điểm = lượt xem + 2 x hỏi đường + 3 x lượt lưu + 4 x đánh giá đã duyệt từ 4 sao. Lượt xem và hỏi đường đếm gộp theo quán và ngày, không gắn với ai, mỗi mạng một lượt mỗi quán mỗi ngày. Lượt lưu đếm theo mạng. Nhà hàng và quán ăn tạm chia theo tên quán vì dữ liệu chưa tách.
+- **Người tick giống bạn**: trong các đánh giá đã duyệt của quán, lấy những đánh giá tick ít nhất một đặc điểm bạn đang tìm (chưa tick thì theo gu đã nhớ); tỉ lệ chấm từ 4 sao. Dưới 3 người thì chỉ nói số người, không tính phần trăm.
+- **Bản đồ**: biển ghi tên và sao thay cho số thứ hạng; ngoài 5 quán gợi ý vẫn hiện các quán khác quanh vùng.
+- **Photobooth** là loại mới. OpenStreetMap gần như chưa có (nhận theo `amenity=photo_booth` hoặc tên), cần nhập thêm ở `/admin`.
+
+## 21. Lọc bảng xếp hạng, chấm vinh danh và trợ lý (03/12/2026)
+
+- **Bảng xếp hạng** lọc thêm theo thời gian (7 hoặc 30 ngày) và phạm vi: cả Hà Nội, một trong ba quận đã có dữ liệu (vòng tròn gần đúng), hoặc vùng điểm đang xem. `GET /top?group=&period=week|month&lat=&lng=&radius_m=`.
+- **Chấm vinh danh** (`GET /top/best`): quán có ít nhất 3 đánh giá đã duyệt từ 4 sao trong 30 ngày và trung bình kỳ đó từ 4; mỗi người chỉ có một đánh giá cho một quán. Chỉ dựa trên đánh giá, không dựa trên lượt xem. Đây là ngoại lệ có điều kiện cho mục 18.4: được nói một quán được vinh danh khi kèm đúng số người và điểm trung bình. Ngưỡng 3 người còn thấp, nên nâng khi có nhiều người dùng.
+- **Trợ lý**: thêm tool `top_places` (hỏi quán đang hot thì trả lời từ bảng xếp hạng và hiện nút mở bảng đúng bộ lọc), hiểu một số tiếng lóng, xưng "mình", từ chối việc ngoài đi ăn đi chơi. Không huấn luyện lại model; cải tiến bằng prompt, tool và bộ tình huống chấm `api/evals/agent_eval.py`.
+
+## 22. Xếp hạng hai bước, hàng loại cuộn ngang và thang chữ (03/12/2026)
+
+- **Xếp hạng**: chọn mục trước, rồi xem bảng theo Tuần, Tháng hoặc **Tổng** và theo khu vực. Tổng tính mọi lượt đếm và đánh giá; lượt lưu chỉ còn trong 180 ngày máy chủ giữ.
+- **Loại địa điểm** sẽ còn thêm, nên hàng chọn loại cuộn ngang thay vì chia cột.
+- **Chữ**: tiêu đề chuyển sang Barlow Semi Condensed cho dễ đọc; cỡ chữ phụ nâng lên 15 px.
+
+## 23. Tài khoản, hồ sơ người hỏi, mục đích đi và lịch sử (03/12/2026)
+
+### 23.1 Tài khoản
+
+- Email và mật khẩu, không dùng dịch vụ ngoài. Mật khẩu băm bằng scrypt; phiên là token 30 ngày, máy chủ chỉ lưu bản băm. Đổi mật khẩu thì đăng xuất các máy khác; xoá tài khoản thì xoá lượt lưu, ghi chú, đánh giá kèm ảnh và lịch sử chat.
+- Chỉ nhận người từ 16 tuổi theo năm sinh, vì chưa làm bước xác nhận của phụ huynh (mục 16). Người 15 tuổi dùng chế độ khách.
+- Chưa làm: xác nhận email, quên mật khẩu. Cần làm trước khi mở công khai, cùng việc rà soát chính sách riêng tư. Đăng nhập Google thêm ở mục 24.
+
+### 23.2 Hồ sơ gửi cho trợ lý
+
+- Tuổi (gửi theo nhóm), giới tính, sở thích và ghi chú đều không bắt buộc. Trợ lý nhận chúng thành một dòng "Về người hỏi (họ tự khai)" trong tin nhắn, nên dữ liệu này đi tới dịch vụ AI bên ngoài; màn tạo tài khoản nói rõ.
+- Khách chưa đăng nhập được hỏi cùng các điều đó; chỉ lưu trong trình duyệt.
+- Thứ tự ưu tiên: điều nói trong câu hỏi, rồi sở thích đã khai. Đã nói mục đích lần này thì sở thích chụp ảnh, trang trí, sang trọng không được tự chen vào. Không suy sở thích từ giới tính hay tuổi. Người 15 đến 17 tuổi không được gợi ý chỗ nhậu.
+- Giới tính không dùng làm trọng số xếp hạng.
+
+### 23.3 Xếp theo đúng mục đích
+
+Quán trang trí đẹp có thể được chấm cao bởi người đi chụp ảnh mà không hợp người đi nhậu. Quán ăn có thêm nhóm tag "Đi để làm gì" (nhậu, ăn là chính, hẹn hò, gia đình, trang trí đẹp). Khi trong số quán đang xét có quán được ít nhất 3 đánh giá tick đúng mục đích đang tìm, điểm sao của mọi quán được thay bằng điểm chỉ tính từ các đánh giá cùng mục đích ("Người đi cùng mục đích chấm"). Hiện dữ liệu mục đích còn rất thưa: ngoài tên quán có chữ "bia", "nhậu" (ghi là đoán) thì cần nhập tay hoặc chờ đánh giá.
+
+### 23.4 Lịch sử và Gu của bạn
+
+- Người đã đăng nhập có danh sách các lần hỏi: xem lại, hỏi tiếp, tìm lại trên bản đồ (chạy lại tiêu chí trên dữ liệu hôm nay), xoá từng cuộc. Toạ độ trong lịch sử làm tròn khoảng 100 m. Cuộc quá 180 ngày bị xoá.
+- "Gu của bạn" chỉ còn quán đã lưu và ghi chú riêng (tối đa 300 ký tự). Gợi ý lai ở mục 19 vẫn tham gia xếp hạng khi tìm quán.
+
+## 24. Ngõ Ngon: khám phá là lối chính, việc cần gấp, dữ liệu dày hơn (04/12/2026)
+
+### 24.1 Quyết định
+
+- Tên sản phẩm **Ngõ Ngon** (chưa tra nhãn hiệu và tên miền). Biểu tượng: ghim bản đồ ôm bát nóng trên nền men xanh.
+- **Khám phá** là lối chính, trợ lý đứng ngay sau. Làm dày một khu trước: Cầu Giấy. Chưa tính thu tiền.
+- Đánh giá **cần đăng nhập**, mỗi tài khoản một đánh giá cho một quán. Thêm đăng nhập Google.
+
+### 24.2 Việc cần gấp và chỉ đường
+
+- Hết xăng, ốm, cần tạp hóa, xin đường: nhận ra bằng luật trên máy, trả thẻ trong khung chat; câu không bắt được thì trợ lý dùng tool `find_nearby`, `find_branches` để chuyển sang cùng thẻ.
+- Xăng, thuốc, tiện lợi: bán kính 2 km, nơi đang mở xếp trước theo độ gần, nơi chưa rõ giờ ghi riêng. Không có nơi chắc chắn mở thì nói thẳng và hỏi có mở rộng không (3, 5, 10 km).
+- Ốm: hỏi nặng hay nhẹ. Nhẹ thì hiệu thuốc; nặng thì bệnh viện trong 5 km kèm nút gọi 115. Không chẩn đoán. Bỏ bệnh viện chuyên khoa theo tên, và vẫn nói là dữ liệu không ghi nơi nào nhận cấp cứu.
+- Quán nhiều cơ sở: liệt kê, hỏi gần nhất hay ưu tiên khu, tên phố, rồi mới chỉ đường.
+
+### 24.3 Giao diện
+
+- Khung trợ lý **không khoá màn hình**: máy tính nằm bên phải, chi tiết quán chuyển sang trái; điện thoại chiếm 60% (kéo cao được), bản đồ phía trên vẫn dùng được, mở chi tiết quán thì khung tạm đóng.
+- Nút cá nhân xổ bảng chọn. Hồ sơ chia Hồ sơ, Sở thích, Đánh giá, Bảo mật; Sở thích gồm gu, mức chi, đi cùng ai, phương tiện, món thích, điều muốn tránh.
+- Vị trí của bạn: hình người xanh. Ghim: chỉ biểu tượng đỏ. Vùng đã chọn được viền rõ, bên ngoài làm mờ.
+- Bo góc mềm hơn, chuyển trạng thái 200 ms. Một phông Be Vietnam Pro cho cả tiêu đề (bỏ Barlow Semi Condensed).
+
+### 24.4 Dữ liệu
+
+OpenStreetMap nội thành cộng Overture Maps, khoảng 24.900 địa điểm. Overture không có giờ mở cửa và chưa kiểm chứng. Google Maps không dùng được: điều khoản cấm lưu nội dung và buộc hiện trên bản đồ Google; muốn dùng thì chỉ lưu `place_id` và hiển thị theo đúng điều khoản, cần quyết định riêng vì tốn tiền.
+
+## 25. Chỉ gợi ý khi có bằng chứng, điểm theo tiêu chí và bằng chứng từ web (04/12/2026)
+
+**Gợi ý.** Có điều cần tìm thì chỉ quán khớp ít nhất một điều (từ đánh giá, bài đã duyệt, tag nhập tay, tên quán hoặc dữ liệu bản đồ; đoán thì ghi là đoán) mới được gợi ý. Không quán nào khớp thì trả danh sách rỗng kèm lý do. Gợi ý chỉ hiện ở danh sách. Câu hỏi quyết định loại chỗ được hỏi riêng. Mục này thay quy tắc "điểm người đi cùng mục đích" ở mục 23.
+
+**Điểm đánh giá theo tiêu chí** (`app/services/quality.py`):
+
+    w_i   = w_time * w_sim * w_trust
+    S_a   = (C * m_a + tổng w_i * r_ia) / (C + tổng w_i)
+    Score = tổng k_a * S_a / tổng k_a
+
+| Thành phần | Cách tính |
+| --- | --- |
+| w_time | 0,5^(số ngày / 180) |
+| w_sim | 0,5 + cosine giữa điều đang tìm (cộng gu đã nhớ) và các đặc điểm người viết hay tick; chưa biết thì trọng số 1 |
+| w_trust | Bắt đầu 1; không gửi tại quán x0,9; tài khoản dưới 7 ngày x0,6; trên 3 đánh giá một ngày x0,5; chia cho số đánh giá cùng mạng cùng quán; chữ chép lại x0,3 |
+| r_ia | Điểm khía cạnh đọc từ chữ; không có thì số sao nếu người viết tick đặc điểm đó |
+| C | Trung vị số đánh giá trên mỗi quán đã có đánh giá, tối thiểu 5; chưa có đánh giá nào thì 20 |
+| m_a | Trung bình toàn hệ thống của khía cạnh đó trong cùng loại quán; chưa có thì m chung, rồi 3,8 |
+| k_a | 2 cho tiêu chí đang tìm; 0,5 cho số sao chung và các khía cạnh khác đã có dữ liệu |
+
+Score chia 5 là phần "Đánh giá theo điều bạn cần" trong điểm hợp (trọng số 0,35 trước khi chia lại theo các phần có mặt). Quán chưa có đánh giá nhận đúng mức chung. Wilson score chưa dùng vì app không có kiểu thích/không thích để đếm.
+
+**Khía cạnh** (`app/services/aspects.py`). Khi duyệt một đánh giá có chữ, chữ được gửi cho model để chấm 1 tới 5 từng khía cạnh người viết có nói (đồ ăn hoặc đồ uống, nước dùng, giá, không gian, vệ sinh, phục vụ, và các đặc điểm trong danh mục). Chỉ giữ khoá hợp lệ. Form đánh giá nói trước điều này. AI lỗi thì đánh giá vẫn được duyệt.
+
+**Bằng chứng từ web** (`app/jobs/gather_evidence.py`). Người quản trị chạy theo từng nhu cầu và khu. Chỉ nhận link nằm trong kết quả tìm, bỏ Google Maps (điều khoản không cho lưu), quán phải khớp đúng một nơi, và luôn chờ duyệt ở `/admin`. Bài web không rõ ngày đăng nên không tính vào "đang được nhắc". Độ phủ trên mạng không phải chất lượng: bài gom có thể là quảng cáo hoặc cũ.
+
+## 26. Bố cục lấy bản đồ làm trang chính và theo dõi gu của nhau (04/12/2026)
+
+Thay phần giao diện của mục 17, 18, 22, 24 ở những chỗ khác nhau.
+
+**Tham khảo.** Corner (bản đồ nhạt, huy hiệu 3D kèm tên và một dòng lý do, thanh biểu tượng đáy, viên
+lọc nổi, thẻ quán với "muốn đi", "đã đi", "ai đã lưu") và Letterboxd (nửa sao, đánh giá ngắn, theo
+dõi, trang cá nhân có quán ruột nhất và biểu đồ số sao). Material 3, Apple HIG (vùng chạm từ 44 px,
+thang khoảng cách) và Laws of UX (đích to ở gần ngón cái, ít lựa chọn mỗi tầng). Chỉ học bố cục và
+cách tương tác; không dùng tên, hình hay chữ của họ. Không thêm Vaul: sheet ba nấc đang có đáp ứng đủ.
+
+**Màn đầu.** Có ghim ngay quanh giữa khu (khung khoảng 320 m, lấy quán trong 600 m), thay quy tắc
+"chưa hỏi thì không bày ghim". Danh sách vẫn chỉ hiện khi người dùng chọn loại, tìm hoặc hỏi.
+
+**Ghim** (`web/lib/pins.ts`). Hai lượt: lượt đầu đặt tối đa 9 huy hiệu có chữ (phải, không được thì
+trái) và 16 huy hiệu trên cả khung theo thứ hạng; lượt sau đặt chấm, chấm đè nhau thì gộp. Chữ chỉ
+nói điều dữ liệu có.
+
+**Theo dõi gu** (migration 0011, `api/app/routers/social.py`).
+
+| Đường | Việc |
+| --- | --- |
+| `PUT /account/public` | Bật, tắt công khai hồ sơ (mặc định tắt) |
+| `GET /people`, `GET /people/{id}` | Người để công khai; trang cá nhân |
+| `PUT`, `DELETE /people/{id}/follow` | Theo dõi, bỏ theo dõi (cần đăng nhập) |
+| `GET /feed`, `GET /feed/places` | Việc mới và quán của người mình theo dõi |
+| `GET /places/{id}/people` | Số muốn đi, đã đi, khen, chê (đếm theo mạng) và người công khai |
+
+Người khác chỉ thấy tên, quán muốn đi, đã đi và đánh giá đã duyệt. Ghi chú, "không hợp", lượt xem,
+lịch sử hỏi không bao giờ ra ngoài. Tắt công khai là biến mất khỏi mọi danh sách. Đánh giá nhận bước
+0,5 sao; điểm gửi vào "gu" vẫn làm tròn thành số nguyên.
+
+Chưa làm: ảnh đại diện (dùng chữ cái đầu), bình luận, chặn và báo cáo người dùng, thông báo. Cần có
+chặn và báo cáo trước khi mở công khai cho nhiều người.
 

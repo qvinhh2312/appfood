@@ -9,19 +9,20 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, not_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Interaction, Place
+from app.models import Interaction, Place, PlaceNote, User
 from app.routers.chat import get_redis
 from app.routers.places import columns, to_out
 from app.schemas import (
     Criteria,
     DeviceRequest,
     EventRequest,
+    NoteRequest,
     ProfileOut,
     SuggestOut,
     SuggestRequest,
@@ -36,16 +37,11 @@ log = logging.getLogger("appfood.me")
 
 RETENTION = timedelta(days=180)
 OPPOSITE = {"save": "hide", "hide": "save"}
+KEPT = ("save", "hide", "been")
 SUGGESTIONS = 10
 
 
-@router.post("/events", status_code=204)
-async def record(
-    body: EventRequest,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-    redis: Redis = Depends(get_redis),
-):
+async def _quota(redis: Redis, request: Request) -> str:
     ip = request.client.host if request.client else "unknown"
     try:
         over = await limits.take(
@@ -56,13 +52,28 @@ async def record(
         raise HTTPException(503, "Chưa ghi nhớ được, bạn thử lại sau.") from error
     if over:
         raise HTTPException(429, "Hôm nay đã ghi nhớ đủ nhiều, mai mình ghi tiếp nhé.")
+    return ip
+
+
+@router.post("/events", status_code=204)
+async def record(
+    body: EventRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+):
+    ip = await _quota(redis, request)
     if await session.get(Place, body.place_id) is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")
 
     user = recommend.user_hash(body.device)
     mine = (Interaction.user_hash == user, Interaction.place_id == body.place_id)
+    # Quán người có tài khoản đã lưu hay đánh dấu thì giữ tới khi họ tự xoá.
+    kept = and_(Interaction.kind.in_(KEPT), Interaction.user_hash.in_(select(User.device_hash)))
     await session.execute(
-        delete(Interaction).where(Interaction.updated_at < datetime.now(UTC) - RETENTION)
+        delete(Interaction).where(
+            Interaction.updated_at < datetime.now(UTC) - RETENTION, not_(kept)
+        )
     )
     if not body.on:
         await session.execute(delete(Interaction).where(*mine, Interaction.kind == body.kind))
@@ -101,12 +112,56 @@ async def profile(body: DeviceRequest, session: AsyncSession = Depends(get_sessi
         if taste
         else []
     )
+    notes = {
+        n.place_id: n.note
+        for n in await session.scalars(select(PlaceNote).where(PlaceNote.user_hash == user))
+    }
+    saved = await _places(session, user, "save")
+    only_noted = notes.keys() - {p.id for p in saved}
+    noted = []
+    if only_noted:
+        rows = await session.execute(
+            select(*columns(week_minute())).where(Place.id.in_(only_noted)).order_by(Place.name)
+        )
+        noted = [to_out(row) for row in rows]
     return ProfileOut(
-        saved=await _places(session, user, "save"),
+        noted=noted,
+        notes=notes,
+        saved=saved,
+        been=await _places(session, user, "been"),
         hidden=await _places(session, user, "hide"),
         likes=[label_of(t) for t in likes[:6]],
         known=len(taste.liked) if taste else 0,
     )
+
+
+@router.post("/note", status_code=204)
+async def note(
+    body: NoteRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+):
+    """Ghi chú riêng cho một quán. Gửi rỗng là xoá."""
+    await _quota(redis, request)
+    if await session.get(Place, body.place_id) is None:
+        raise HTTPException(404, "Không tìm thấy địa điểm")
+    user = recommend.user_hash(body.device)
+    if not body.note:
+        await session.execute(
+            delete(PlaceNote).where(
+                PlaceNote.user_hash == user, PlaceNote.place_id == body.place_id
+            )
+        )
+    else:
+        values = {"note": body.note, "updated_at": func.now()}
+        await session.execute(
+            insert(PlaceNote)
+            .values(user_hash=user, place_id=body.place_id, **values)
+            .on_conflict_do_update(index_elements=["user_hash", "place_id"], set_=values)
+        )
+    await session.commit()
+    return Response(status_code=204)
 
 
 @router.post("/suggest", response_model=SuggestOut)
@@ -132,5 +187,6 @@ async def suggest(body: SuggestRequest, session: AsyncSession = Depends(get_sess
 async def forget(body: DeviceRequest, session: AsyncSession = Depends(get_session)):
     user = recommend.user_hash(body.device)
     await session.execute(delete(Interaction).where(Interaction.user_hash == user))
+    await session.execute(delete(PlaceNote).where(PlaceNote.user_hash == user))
     await session.commit()
     return Response(status_code=204)

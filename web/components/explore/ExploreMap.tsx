@@ -1,10 +1,12 @@
 "use client";
 
 import { AttributionControl, LngLatBounds, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource } from "maplibre-gl";
-import { Star } from "lucide-react";
+import { MapPin, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "@/lib/distance";
-import { circleOf, type Area, type Row } from "@/lib/explore";
+import type { Area as Circle } from "@/lib/geo";
+import { circleOf, pinReason, type Area, type Row } from "@/lib/explore";
+import { icon3d, iconKey } from "@/lib/icons";
 import { circleRing } from "@/lib/geo";
 import { layoutPins, type Pin } from "@/lib/pins";
 import { KINDS } from "./kinds";
@@ -13,18 +15,31 @@ const OVERRIDE = process.env.NEXT_PUBLIC_MAP_STYLE;
 const styleFor = (dark: boolean) =>
   OVERRIDE || `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
 const LONG_PRESS_MS = 600;
+const WORLD: [number, number][] = [
+  [-180, -85],
+  [180, -85],
+  [180, 85],
+  [-180, 85],
+  [-180, -85],
+];
 
 export type Padding = { top: number; bottom: number; left: number; right: number };
 const NO_PADDING: Padding = { top: 0, bottom: 0, left: 0, right: 0 };
 
 type Props = {
   rows: Row[];
+  /** Quán được vinh danh: vẽ chấm phát sáng. */
+  honoured: Row[];
+  /** Khung nhìn khi chưa có quán nào để ôm; bỏ trống thì lấy vùng đang xem. */
+  frame: Circle | null;
   area: Area;
   selectedId: string | null;
   dark: boolean;
   placing: boolean;
   /** Phần bản đồ bị thanh tìm kiếm, sheet và các khung che. */
   padding: Padding;
+  /** Bề ngang hai bên bị khung che hẳn (máy tính). */
+  covered?: { left: number; right: number };
   /** Tăng lên khi cần đưa khung nhìn về vừa các quán. */
   fitKey: number;
   me: LatLng | null;
@@ -51,81 +66,122 @@ function el(tag: string, className: string, text = "") {
   return node;
 }
 
-function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean, icon: Node, star: Node) {
+function image(key: string, size: number) {
+  const node = document.createElement("img");
+  node.src = icon3d(key);
+  node.alt = "";
+  node.draggable = false;
+  node.width = node.height = size;
+  return node;
+}
+
+/** Huy hiệu tròn trắng có biểu tượng 3D, tên đậm và một dòng nghiêng bên cạnh; chật thì còn chấm.
+    Nút luôn rộng đúng 48 px quanh toạ độ, chữ treo ra ngoài nên cũng bấm được. */
+function pinElement(pin: Pin, row: Row, selected: boolean, numbered: boolean) {
   const kind = KINDS[row.kind];
-  const button = el("button", "block cursor-pointer") as HTMLButtonElement;
+  const dot = pin.tier === "dot";
+  const button = el("button", `flex ${dot ? "size-11" : "size-12"} cursor-pointer items-center justify-center rounded-full`) as HTMLButtonElement;
   button.type = "button";
-  button.style.zIndex = String(selected ? 30 : 20 - Math.min(row.rank, 19));
-  const plate = el(
-    "span",
-    `enamel relative flex items-center gap-1.5 ${kind.plate} ${
-      selected ? "outline-3 outline-offset-1 outline-foreground" : ""
-    } ${pin.tier === "sign" ? "h-11 max-w-[156px] px-2" : "h-9 min-w-11 justify-center gap-0.5! px-1.5"}`,
-  );
-  const rating = row.rating === null ? null : row.rating.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-  const rank = numbered ? el("span", "font-heading text-xl leading-none font-bold", String(row.rank)) : null;
-  // Loại quán luôn có biểu tượng, không chỉ dựa vào màu.
-  const mark = el("span", pin.tier === "sign" ? "flex shrink-0 flex-col items-center" : "contents");
-  if (rank) mark.append(rank);
-  mark.append(icon);
-  plate.append(mark);
-  const note = rating ? `${rating} (${row.reviews})` : row.sources ? `${row.sources} nguồn nhắc` : kind.label;
-  if (pin.tier === "sign") {
-    const words = el("span", "flex min-w-0 flex-col items-start");
-    const line = el("span", "flex items-center gap-1 text-sm leading-tight font-medium");
-    if (rating) line.append(star.cloneNode(true));
-    line.append(note);
-    words.append(el("span", "font-heading max-w-full truncate text-[15px] leading-tight font-semibold", row.name), line);
-    plate.append(words);
-  } else if (rating) {
-    plate.append(star.cloneNode(true), el("span", "font-heading text-base leading-none font-bold", rating));
-  }
-  if (pin.hidden.length) {
-    plate.append(
+  button.style.zIndex = String(selected ? 30 : dot ? 1 : Math.max(2, 25 - row.rank));
+  if (dot) {
+    const mark = el("span", `block size-3.5 rounded-full border-2 border-white shadow ${kind.plate}`);
+    button.append(mark);
+  } else {
+    const medal = el(
+      "span",
+      `relative flex size-12 shrink-0 items-center justify-center rounded-full bg-white shadow-[0_3px_10px_rgb(20_20_30/0.25)] ${selected ? "outline-3 outline-pink" : ""}`,
+    );
+    if (row.friend) {
+      medal.append(el("span", "font-heading flex size-10 items-center justify-center rounded-full bg-pink text-xl leading-[1.35] font-bold text-pink-foreground uppercase", [...row.friend.name][0] ?? "?"));
+    } else {
+      const picture = image(iconKey(row.kind, row.name), 34);
+      picture.className = "icon3d";
+      medal.append(picture);
+    }
+    // Chấm màu góc trên: loại quán; số thứ hạng khi đang xem gợi ý.
+    const ranked = numbered && !row.extra;
+    medal.append(
       el(
         "span",
-        "absolute -top-2.5 -right-2.5 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-foreground px-1 text-xs font-bold text-background",
+        ranked
+          ? "absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-pink px-1 text-xs leading-none font-bold text-pink-foreground"
+          : `absolute top-0 right-0 block size-3.5 rounded-full border-2 border-white ${kind.plate}`,
+        ranked ? String(row.rank) : "",
+      ),
+    );
+    button.append(medal);
+    if (pin.tier !== "icon") {
+      const words = el(
+        "span",
+        `map-label pointer-events-auto absolute top-1/2 flex w-[148px] -translate-y-1/2 flex-col ${pin.tier === "left" ? "right-full mr-0.5 items-end text-right" : "left-full ml-0.5 items-start text-left"}`,
+      );
+      words.append(
+        el("span", "font-heading max-w-full truncate text-[15px] leading-[1.3] font-bold", row.name),
+        el("span", "max-w-full truncate text-sm leading-[1.3] italic", pinReason(row)),
+      );
+      button.append(words);
+    }
+  }
+  // Chấm không mang số: vùng đông chỉ cần thấy là còn nhiều, chạm thì phóng to.
+  if (pin.hidden.length && !dot) {
+    button.append(
+      el(
+        "span",
+        "absolute -bottom-1 left-1/2 flex h-5 min-w-6 -translate-x-1/2 items-center justify-center rounded-full bg-foreground px-1 text-xs leading-none font-bold text-background",
         `+${pin.hidden.length}`,
       ),
     );
   }
-  const stem = el("span", "mx-auto block h-2 w-0.5 bg-foreground");
-  button.append(plate, stem);
   button.setAttribute(
     "aria-label",
     pin.hidden.length
       ? `${row.name} và ${pin.hidden.length} quán sát bên, chạm để phóng to`
-      : [numbered && `Gợi ý ${row.rank}`, row.name, kind.label, rating && `${rating} sao, ${row.reviews} đánh giá`].filter(Boolean).join(", "),
+      : [numbered && !row.extra && `Gợi ý ${row.rank}`, row.name, kind.label, pinReason(row)].filter(Boolean).join(", "),
   );
   return button;
 }
 
-// Nền tối gốc gần như đen, khó đọc: tô lại theo tông xanh của app.
-const NIGHT = { land: "#131F3D", water: "#0B3A66", green: "#173A35", road: "#46598C", minor: "#31416E", label: "#D5DEF5" };
+// Nền sáng nhạt như tờ bản đồ in; nền tối trung tính. Ghim mới là thứ nổi lên.
+const PALETTE = {
+  light: { land: "#F5F3EE", water: "#BBDDF3", green: "#DDEDD3", block: "#EDEAE3", road: "#FFFFFF", minor: "#FFFFFF", label: "#6F6B73", halo: "#F5F3EE" },
+  dark: { land: "#141417", water: "#14324A", green: "#1B2E22", block: "#1D1D22", road: "#4A4A55", minor: "#33333C", label: "#C9C6D0", halo: "#141417" },
+};
 
 /** Tên đường, tên khu lấy tên tại chỗ (tiếng Việt) thay vì bản tiếng Anh của nền bản đồ. */
 function restyle(instance: MapLibre, dark: boolean) {
+  // Nền riêng đặt qua biến môi trường thì giữ nguyên màu của nó.
+  const tone = OVERRIDE ? null : PALETTE[dark ? "dark" : "light"];
   for (const layer of instance.getStyle().layers) {
     const id = layer.id;
     if (layer.type === "symbol") {
       const field = JSON.stringify(layer.layout?.["text-field"] ?? "");
       if (!field.includes("name")) continue;
       instance.setLayoutProperty(id, "text-field", ["coalesce", ["get", "name:vi"], ["get", "name"]]);
-      if (dark) {
-        instance.setPaintProperty(id, "text-color", NIGHT.label);
-        instance.setPaintProperty(id, "text-halo-color", NIGHT.land);
+      if (tone) {
+        instance.setPaintProperty(id, "text-color", tone.label);
+        instance.setPaintProperty(id, "text-halo-color", tone.halo);
         instance.setPaintProperty(id, "text-halo-width", 1.5);
       }
-    } else if (!dark) continue;
-    else if (layer.type === "background") instance.setPaintProperty(id, "background-color", NIGHT.land);
+    } else if (!tone) continue;
+    else if (layer.type === "background") instance.setPaintProperty(id, "background-color", tone.land);
     else if (layer.type === "fill") {
-      const color = id.includes("water") ? NIGHT.water : /park|wood/.test(id) ? NIGHT.green : null;
+      const color = id.includes("water") ? tone.water : /park|wood|grass/.test(id) ? tone.green : /building|residential/.test(id) ? tone.block : null;
       if (color) instance.setPaintProperty(id, "fill-color", color);
-      else if (/building|residential/.test(id)) instance.setPaintProperty(id, "fill-color", "#1B2950");
-    } else if (layer.type === "line" && /highway|road/.test(id)) {
-      instance.setPaintProperty(id, "line-color", /major|motorway/.test(id) ? NIGHT.road : NIGHT.minor);
+    } else if (layer.type === "line" && id.includes("water")) instance.setPaintProperty(id, "line-color", tone.water);
+    else if (layer.type === "line" && /highway|road/.test(id)) {
+      instance.setPaintProperty(id, "line-color", /major|motorway/.test(id) ? tone.road : tone.minor);
     }
   }
+}
+
+function honourElement(row: Row) {
+  // Vùng chạm 44 px quanh chấm nhỏ.
+  const button = el("button", "z-0 flex size-11 cursor-pointer items-center justify-center rounded-full") as HTMLButtonElement;
+  button.type = "button";
+  const dot = el("span", "glow-dot");
+  dot.style.setProperty("--glow", KINDS[row.kind].glow);
+  button.append(dot);
+  return button;
 }
 
 export default function ExploreMap(props: Props) {
@@ -150,7 +206,7 @@ export default function ExploreMap(props: Props) {
       attributionControl: false,
     });
     const narrow = window.innerWidth < 768;
-    instance.addControl(new AttributionControl({ compact: narrow }), narrow ? "top-left" : "bottom-left");
+    instance.addControl(new AttributionControl({ compact: narrow, customAttribution: "Overture Maps" }), narrow ? "top-left" : "bottom-left");
     map.current = instance;
     const bump = () => setView((v) => v + 1);
     instance.on("moveend", bump);
@@ -159,6 +215,12 @@ export default function ExploreMap(props: Props) {
       if (instance.isStyleLoaded() && !instance.getSource("radius")) bump();
     });
     instance.on("load", bump);
+    // Tô nền ngay khi đọc xong style, chưa cần đợi ô bản đồ: không bị lỡ nhịp lúc đang tải.
+    instance.on("style.load", () => restyle(instance, latest.current.dark));
+    // Vòng bán kính và tuyến đường thêm không kịp vì ô còn đang tải thì thêm lại lúc bản đồ yên.
+    instance.on("idle", () => {
+      if (!instance.getSource("radius")) bump();
+    });
     // Điện thoại có thể thu hồi đồ hoạ; mất lúc style chưa tải xong thì bản đồ trắng luôn.
     instance.on("webglcontextrestored", () => {
       setTimeout(() => {
@@ -189,31 +251,28 @@ export default function ExploreMap(props: Props) {
     };
   }, []);
 
-  const { rows, area, selectedId, dark, placing, fitKey, me, pending, home, numbered, route, focus } = props;
+  const { rows, honoured, area, selectedId, dark, placing, fitKey, me, pending, home, numbered, route, focus, covered } = props;
 
   const firstDark = useRef(dark);
   useEffect(() => {
     if (firstDark.current === dark) return;
     firstDark.current = dark;
-    map.current?.setStyle(styleFor(dark));
+    map.current?.setStyle(styleFor(dark), { diff: false });
   }, [dark]);
 
   // Vòng bán kính chỉ vẽ khi người dùng đã chọn điểm và bán kính.
   useEffect(() => {
     const instance = map.current;
     if (!instance?.isStyleLoaded()) return;
+    const ring = area.type === "point" && area.from !== "place" && !home && !route ? circleRing(area.at, area.radius) : null;
     const data = {
       type: "FeatureCollection" as const,
-      features:
-        area.type === "point" && !home && !route
-          ? [
-              {
-                type: "Feature" as const,
-                properties: {},
-                geometry: { type: "LineString" as const, coordinates: circleRing(area.at, area.radius) },
-              },
-            ]
-          : [],
+      features: ring ? [{ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: ring } }] : [],
+    };
+    // Cả thế giới khoét một lỗ đúng bằng vùng chọn: phần ngoài mờ đi để mắt dồn vào trong.
+    const shade = {
+      type: "FeatureCollection" as const,
+      features: ring ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Polygon" as const, coordinates: [WORLD, ring] } }] : [],
     };
     const line = {
       type: "FeatureCollection" as const,
@@ -222,32 +281,44 @@ export default function ExploreMap(props: Props) {
     const source = instance.getSource<GeoJSONSource>("radius");
     if (source) {
       source.setData(data);
+      instance.getSource<GeoJSONSource>("shade")?.setData(shade);
       instance.getSource<GeoJSONSource>("route")?.setData(line);
     } else {
-      restyle(instance, latest.current.dark); // chạy một lần cho mỗi style
+      instance.addSource("shade", { type: "geojson", data: shade });
+      instance.addLayer({ id: "shade", type: "fill", source: "shade", paint: { "fill-color": dark ? "#000000" : "#17171A", "fill-opacity": dark ? 0.5 : 0.22 } });
       instance.addSource("radius", { type: "geojson", data });
       instance.addLayer({
         id: "radius",
         type: "line",
         source: "radius",
-        paint: { "line-color": dark ? "#FFC72C" : "#12469B", "line-width": 2, "line-dasharray": [2, 2] },
+        paint: { "line-color": dark ? "#FF6FA8" : "#B3155B", "line-width": 3 },
       });
       instance.addSource("route", { type: "geojson", data: line });
       const round = { "line-cap": "round" as const, "line-join": "round" as const };
-      instance.addLayer({ id: "route-edge", type: "line", source: "route", layout: round, paint: { "line-color": dark ? "#0E1730" : "#FFFFFF", "line-width": 10 } });
-      instance.addLayer({ id: "route", type: "line", source: "route", layout: round, paint: { "line-color": dark ? "#FFC72C" : "#12469B", "line-width": 6 } });
+      instance.addLayer({ id: "route-edge", type: "line", source: "route", layout: round, paint: { "line-color": dark ? "#101013" : "#FFFFFF", "line-width": 10 } });
+      instance.addLayer({ id: "route", type: "line", source: "route", layout: round, paint: { "line-color": dark ? "#FF6FA8" : "#B3155B", "line-width": 6 } });
     }
   }, [area, dark, view, home, route]);
+
+  /** Ghim đỏ: chỉ biểu tượng. Lớp ngoài để MapLibre đặt vị trí, lớp trong chạy chuyển động cắm. */
+  const pinMark = () => {
+    const holder = el("span", "z-30 block");
+    const drop = el("span", "pin-plant block");
+    const shape = el("span", "block");
+    shape.append(icons.current!.querySelector('[data-kind="pin"] svg')!.cloneNode(true));
+    drop.append(shape);
+    holder.append(drop);
+    return holder;
+  };
 
   // Điểm người dùng ghim hoặc chỗ họ nói tên.
   useEffect(() => {
     const instance = map.current;
-    if (!instance || home || route || area.type !== "point" || (area.from === "me" && me)) return;
-    // Lớp ngoài để MapLibre đặt vị trí, lớp trong chạy chuyển động cắm biển.
-    const dot = el("span", "z-40 block");
-    dot.append(el("span", "pin-plant block size-6 rounded-full border-4 border-white bg-primary shadow-lg outline-2 outline-foreground"));
-    dot.setAttribute("aria-label", area.label);
-    const marker = new Marker({ element: dot }).setLngLat([area.at.lng, area.at.lat]).addTo(instance);
+    if (!instance || home || route || area.type !== "point" || area.from === "place" || area.from === "centre" || (area.from === "me" && me)) return;
+    // Ghim đỏ, khác hẳn hình người màu xanh của vị trí bạn.
+    const holder = pinMark();
+    const marker = new Marker({ element: holder, anchor: "bottom" }).setLngLat([area.at.lng, area.at.lat]).addTo(instance);
+    holder.setAttribute("aria-label", area.label);
     return () => {
       marker.remove();
     };
@@ -257,13 +328,32 @@ export default function ExploreMap(props: Props) {
     const instance = map.current;
     if (!instance || !me) return;
     const dot = el("span", "z-40 block");
-    dot.append(el("span", "me-dot block size-5 rounded-full border-[3px] border-white bg-[#2A7BFF] shadow-lg"));
+    const person = el("span", "me-dot flex size-8 items-center justify-center rounded-full border-2 border-white bg-[#1D63D8] text-white shadow-lg");
+    person.append(icons.current!.querySelector('[data-kind="me"] svg')!.cloneNode(true));
+    dot.append(person);
     const marker = new Marker({ element: dot }).setLngLat([me.lng, me.lat]).addTo(instance);
     dot.setAttribute("aria-label", "Vị trí của bạn");
     return () => {
       marker.remove();
     };
   }, [me]);
+
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance) return;
+    const drawn = honoured.map((row) => {
+      const element = honourElement(row);
+      element.addEventListener("click", (event) => {
+        event.stopPropagation();
+        latest.current.onSelect(row.id);
+      });
+      const marker = new Marker({ element }).setLngLat([row.lng, row.lat]).addTo(instance);
+      element.setAttribute("aria-label", `${row.name}, ${KINDS[row.kind].label} được vinh danh`);
+      element.removeAttribute("role");
+      return marker;
+    });
+    return () => drawn.forEach((marker) => marker.remove());
+  }, [honoured]);
 
   useEffect(() => {
     if (!focus || !map.current) return;
@@ -274,14 +364,12 @@ export default function ExploreMap(props: Props) {
     const instance = map.current;
     if (!instance || !pending) return;
     // Chỉ điểm người dùng vừa thả mới có chuyển động cắm biển; lớp ngoài để MapLibre đặt vị trí.
-    const holder = el("span", "z-40 block");
-    const plate = el("span", "pin-plant block");
-    plate.append(el("span", "enamel font-heading block bg-primary px-3 py-1.5 text-base font-bold text-white", "Ghim ở đây"), el("span", "mx-auto block h-3 w-1 bg-foreground"));
-    holder.append(plate);
+    const holder = pinMark();
     const marker = new Marker({ element: holder, anchor: "bottom" }).setLngLat([pending.lng, pending.lat]).addTo(instance);
+    holder.setAttribute("aria-label", "Điểm vừa ghim");
     // Đưa điểm lên phần trên màn hình, chỗ hộp chọn bán kính không che.
     instance.setPadding(NO_PADDING);
-    instance.easeTo({ center: [pending.lng, pending.lat], offset: [0, -instance.getContainer().clientHeight * 0.17], duration: 300 });
+    instance.easeTo({ center: [pending.lng, pending.lat], zoom: Math.max(instance.getZoom(), 15.5), offset: [0, -instance.getContainer().clientHeight * 0.17], duration: 400 });
     return () => {
       marker.remove();
     };
@@ -292,9 +380,15 @@ export default function ExploreMap(props: Props) {
     if (!instance) return;
     const byId = new Map(rows.map((r) => [r.id, r]));
     const pins = layoutPins(
-      rows.map((r) => ({ id: r.id, rank: r.rank, ...instance.project([r.lng, r.lat]) })),
+      rows.map((r) => {
+        const { x, y } = instance.project([r.lng, r.lat]);
+        return { id: r.id, rank: r.rank, x, y, big: numbered ? !r.extra : undefined };
+      }),
       selectedId,
       me ? instance.project([me.lng, me.lat]) : null,
+      !home && !route && area.type === "point" && area.from !== "place" && area.from !== "centre" && !(area.from === "me" && me) ? instance.project([area.at.lng, area.at.lat]) : null,
+      instance.getContainer().clientWidth - (covered?.right ?? 0),
+      covered?.left ?? 0,
     );
     const keep = new Set(pins.map((p) => p.id));
     for (const [id, { marker }] of markers.current) {
@@ -306,14 +400,14 @@ export default function ExploreMap(props: Props) {
     for (const pin of pins) {
       const row = byId.get(pin.id)!;
       const selected = pin.id === selectedId;
-      const key = [pin.tier, pin.hidden.join(), selected, numbered, row.rank, row.rating, row.reviews].join("|");
+      const key = [pin.tier, pin.hidden.join(), selected, numbered, row.rank, row.extra, pinReason(row)].join("|");
       if (markers.current.get(pin.id)?.key === key) continue;
       markers.current.get(pin.id)?.marker.remove();
-      const icon = icons.current!.querySelector(`[data-kind="${row.kind}"] svg`)!.cloneNode(true);
-      const star = icons.current!.querySelector('[data-kind="star"] svg')!;
-      const element = pinElement(pin, row, selected, numbered, icon, star);
+      const element = pinElement(pin, row, selected, numbered);
       element.addEventListener("click", (event) => {
         event.stopPropagation();
+        // Đang ghim thì chạm trúng quán vẫn là ghim đúng chỗ đó, không mở quán.
+        if (latest.current.placing) return latest.current.onDrop({ lat: row.lat, lng: row.lng });
         if (!pin.hidden.length) return latest.current.onSelect(pin.id);
         const bounds = new LngLatBounds();
         for (const id of [pin.id, ...pin.hidden]) {
@@ -332,17 +426,17 @@ export default function ExploreMap(props: Props) {
         });
       });
       const label = element.getAttribute("aria-label")!;
-      const marker = new Marker({ element, anchor: "bottom" }).setLngLat([row.lng, row.lat]).addTo(instance);
+      const marker = new Marker({ element, anchor: "center" }).setLngLat([row.lng, row.lat]).addTo(instance);
       // MapLibre ghi đè nhãn và role; trả lại nhãn có tên quán.
       element.setAttribute("aria-label", label);
       element.removeAttribute("role");
       markers.current.set(pin.id, { marker, key });
     }
-  }, [rows, selectedId, numbered, me, view]);
+  }, [rows, selectedId, numbered, me, view, area, home, route, covered?.left, covered?.right]);
 
   useEffect(() => {
     const instance = map.current;
-    const { rows, area, padding, fitRows, home, me, route, selectedId } = latest.current;
+    const { rows, area, frame, padding, fitRows, route, selectedId } = latest.current;
     if (!instance) return;
     // Đang xem một quán thì sheet đổi cỡ không được kéo khung nhìn ra khỏi quán đó.
     const chosen = route ? undefined : rows.find((r) => r.id === selectedId);
@@ -351,10 +445,12 @@ export default function ExploreMap(props: Props) {
       return;
     }
     const bounds = new LngLatBounds();
+    // Không có gợi ý nào thì chỉ còn quán tham khảo: giữ khung theo vùng đang xem.
+    const fitted = fitRows ? rows.filter((r) => !r.extra) : [];
     if (route) route.forEach((c) => bounds.extend(c));
-    else if (fitRows && rows.length) rows.forEach((r) => bounds.extend([r.lng, r.lat]));
+    else if (fitted.length) fitted.forEach((r) => bounds.extend([r.lng, r.lat]));
     else {
-      const circle = home && me ? { ...me, radius: 800 } : circleOf(area);
+      const circle = frame ?? circleOf(area);
       circleRing(circle, circle.radius, 16).forEach((c) => bounds.extend(c));
     }
     // easeTo trước đó để lại lề trong bản đồ; không xoá thì lề bị cộng dồn.
@@ -384,13 +480,11 @@ export default function ExploreMap(props: Props) {
       <div ref={container} className="h-full w-full" />
       {/* Mẫu biểu tượng để chép vào ghim dựng bằng DOM. */}
       <div ref={icons} hidden>
-        {Object.entries(KINDS).map(([kind, { icon: Icon }]) => (
-          <span key={kind} data-kind={kind}>
-            <Icon aria-hidden className="size-3.5 shrink-0" />
-          </span>
-        ))}
-        <span data-kind="star">
-          <Star aria-hidden className="size-3 shrink-0 fill-current" />
+        <span data-kind="me">
+          <UserRound aria-hidden className="size-5 shrink-0 fill-current" />
+        </span>
+        <span data-kind="pin">
+          <MapPin aria-hidden strokeWidth={1.6} className="size-11 shrink-0 fill-food stroke-white drop-shadow-[0_3px_4px_rgb(8_16_36/0.5)]" />
         </span>
       </div>
     </>

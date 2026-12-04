@@ -119,9 +119,11 @@ export function LinkQueue({ token }: { token: string }) {
                     link.url}
                 </span>
                 <span className="block text-xs text-neutral-400">
-                  {link.submitted_by === "public"
-                    ? "Người dùng gửi"
-                    : "Quản trị thêm"}
+                  {link.platform === "web"
+                    ? "Máy tìm trên web, mở bài đối chiếu trước khi duyệt"
+                    : link.submitted_by === "public"
+                      ? "Người dùng gửi"
+                      : "Quản trị thêm"}
                 </span>
               </button>
             </li>

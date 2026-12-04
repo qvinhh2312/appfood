@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { LatLng } from "@/lib/distance";
-import { DISTRICTS, type Area, type Kind } from "@/lib/explore";
+import { DISTRICTS, isService, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { KINDS } from "./kinds";
 
@@ -36,7 +36,7 @@ export function AreaDialog(props: Props) {
       <DialogContent
         showCloseButton={false}
         // Bước bán kính nằm sát đáy để còn thấy cái biển vừa cắm trên bản đồ.
-        className={`max-h-[88dvh] gap-3 overflow-y-auto rounded-[14px] sm:max-w-md ${point ? "top-auto bottom-3 translate-y-0" : ""}`}
+        className={`max-h-[88dvh] gap-3 overflow-y-auto rounded-3xl sm:max-w-md ${point ? "top-auto bottom-3 translate-y-0" : ""}`}
       >
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -89,8 +89,10 @@ export function AreaDialog(props: Props) {
 }
 
 function RadiusStep({ point, kinds, onConfirm }: Props & { point: Point }) {
-  const [radius, setRadius] = useState(1000);
+  const [picked, setRadius] = useState<number | null>(null);
   const [chosen, setChosen] = useState<Kind[]>(kinds);
+  // Xăng, thuốc, tạp hóa: tự đặt 2 km cho tới khi người dùng chọn khác.
+  const radius = picked ?? (chosen.length > 0 && chosen.every(isService) ? 2000 : 1000);
   return (
     <>
       <h3 className="text-sm font-semibold">Bán kính</h3>

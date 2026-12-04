@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, MessageCircle, X } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { RankedResult } from "@/lib/chatApi";
@@ -114,59 +114,72 @@ export function NeedStep({ kinds, where, count, failed, enabled, said, onAsk, on
   );
 }
 
+/** Cách xếp hạng, nói bằng lời thường. Công thức đầy đủ ở design.md mục 25. */
+function HowRanked() {
+  return (
+    <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+      <li>Chỉ quán có bằng chứng khớp ít nhất một điều bạn cần mới được gợi ý.</li>
+      <li>Bằng chứng: đánh giá đã duyệt, bài đăng và bài web đã duyệt; đoán từ tên quán thì ghi là đoán.</li>
+      <li>Điểm đánh giá chấm riêng từng tiêu chí; điều bạn chọn tính nặng gấp 4 điều khác.</li>
+      <li>Đánh giá mới và của người cùng gu nặng hơn; tài khoản mới, gửi dồn dập, chép chữ thì nhẹ đi.</li>
+      <li>Quán ít đánh giá bị kéo về mức trung bình chung, nên vài lượt 5 sao chưa đủ đứng đầu.</li>
+    </ul>
+  );
+}
+
 /** Phần "vì sao" đứng trên danh sách gợi ý. */
 export function Reasoning({ results, said, onAll }: { results: RankedResult[]; said: string | null; onAll: () => void }) {
   const parts = results[0]?.matches[0]?.breakdown ?? [];
   const notes = [...new Set(results.flatMap((r) => r.notes))];
-  const matches = results.flatMap((r) => r.matches);
-  const nothingFits = matches.length > 0 && matches.every((m) => !m.matched.length && m.missing.length);
+  const nothing = results.every((r) => !r.matches.length);
   // Lời giải thích gọn lại để danh sách quán ló ra ngay bên dưới.
   const [open, setOpen] = useState(false);
 
   return (
     <section aria-label="Vì sao gợi ý" className="space-y-1 text-sm text-pretty">
-      <h2 className="font-heading text-lg font-semibold">Vì sao mình gợi ý</h2>
-      {nothingFits && (
-        <p className="rounded-lg bg-sign px-3 py-2 font-medium text-sign-foreground">Chưa quán nào có dữ liệu khớp điều bạn cần, nên đang xếp theo độ gần và độ đầy đủ dữ liệu.</p>
+      <h2 className="font-heading text-lg font-semibold">{nothing ? "Mình chưa dám gợi ý quán nào" : "Vì sao mình gợi ý"}</h2>
+      {nothing && (
+        <div className="space-y-1 rounded-lg bg-sign px-3 py-2 font-medium text-sign-foreground">
+          {(notes.length ? notes : ["Chưa quán nào trong vùng khớp điều bạn cần."]).map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
       )}
-      {said && (
+      {said && !nothing && (
         <div className="rounded-lg bg-muted px-3 py-2">
           <p className={`whitespace-pre-line ${open ? "" : "line-clamp-3"}`}>{said}</p>
         </div>
       )}
       {open && (
         <>
-          {parts.length > 0 && <p className="text-muted-foreground">Thứ tự theo điểm hợp: {weights(parts)}. Chạm một quán để xem điểm từng phần.</p>}
-          {notes.map((note) => (
-            <p key={note} className="text-muted-foreground">
-              {note}
-            </p>
-          ))}
+          <HowRanked />
+          {parts.length > 0 && <p className="text-muted-foreground">Lần này điểm hợp gồm: {weights(parts)}. Chạm một quán để xem điểm từng phần.</p>}
+          {!nothing &&
+            notes.map((note) => (
+              <p key={note} className="text-muted-foreground">
+                {note}
+              </p>
+            ))}
         </>
       )}
       <div className="flex flex-wrap justify-between gap-x-3">
         <button type="button" aria-expanded={open} className="h-11 font-medium text-link underline" onClick={() => setOpen(!open)}>
           {open ? "Thu gọn" : "Đọc hết và cách xếp"}
         </button>
-        <button type="button" className="h-11 font-medium text-link underline" onClick={onAll}>
-          Xem cả danh sách
-        </button>
+        {!nothing && (
+          <button type="button" className="h-11 font-medium text-link underline" onClick={onAll}>
+            Xem cả danh sách
+          </button>
+        )}
       </div>
+      {nothing && (
+        <>
+          <Button className="h-12 w-full text-base" onClick={onAll}>
+            Tự xem cả danh sách
+          </Button>
+          <p className="text-muted-foreground">Danh sách chung xếp theo sao, nguồn nhắc tới và độ gần, không phải theo điều bạn vừa kể.</p>
+        </>
+      )}
     </section>
-  );
-}
-
-/** Máy tính: lối vào trợ lý và gu luôn nằm ở đáy khung. Điện thoại dùng thanh đáy. */
-export function AskBar({ followUp, onClick, onGu }: { followUp: boolean; onClick: () => void; onGu: () => void }) {
-  return (
-    <div className="flex gap-2 px-3 py-2">
-      <Button className="enamel h-12 flex-1 gap-2 bg-food text-base font-semibold text-white hover:bg-food/90" onClick={onClick}>
-        <MessageCircle aria-hidden className="size-5" />
-        {followUp ? "Hỏi thêm trợ lý" : "Hỏi trợ lý"}
-      </Button>
-      <Button variant="outline" className="h-12 gap-2 text-base" onClick={onGu}>
-        <Heart aria-hidden className="size-5" /> Gu của bạn
-      </Button>
-    </div>
   );
 }

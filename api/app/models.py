@@ -1,10 +1,11 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from geoalchemy2 import Geography
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -64,10 +65,74 @@ class PlaceAttribute(Base):
     confidence: Mapped[float] = mapped_column(Float, server_default="1")
 
 
+class User(Base):
+    """Tài khoản. Chỉ giữ những gì người dùng tự khai, xoá tài khoản là xoá hết."""
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(String(40))
+    birth_year: Mapped[int] = mapped_column(SmallInteger)
+    gender: Mapped[str | None] = mapped_column(String(8))  # nam | nu | khac
+    likes: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)  # khoá trong app/people.py
+    note: Mapped[str | None] = mapped_column(String(200))
+    # Nhu cầu tự khai (ngân sách, phương tiện...): xem schemas.Prefs.
+    prefs: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # Mã người dùng của Google; password_hash rỗng khi chỉ đăng nhập bằng Google.
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Người dùng tự bật thì người khác mới xem được trang và theo dõi.
+    public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Mã máy gắn với tài khoản: quán đã lưu đi theo người dùng sang máy khác.
+    device: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True)
+    device_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Session(Base):
+    __tablename__ = "sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Follow(Base):
+    __tablename__ = "follows"
+
+    follower_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    followee_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlaceNote(Base):
+    """Ghi chú riêng của người dùng cho một quán; chỉ họ thấy."""
+
+    __tablename__ = "place_notes"
+
+    user_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    place_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    note: Mapped[str] = mapped_column(String(300))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    # Chỉ cuộc của người đã đăng nhập mới có chủ, tiêu đề và hiện trong lịch sử.
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    title: Mapped[str | None] = mapped_column(String(120))
+    log: Mapped[list] = mapped_column(JSONB, default=list)  # những gì đã hiện trên màn hình
     # Đổi system prompt hoặc tool thì không nối tiếp cuộc cũ được.
     prompt_version: Mapped[str] = mapped_column(String(16))
     refs: Mapped[list] = mapped_column(JSONB, default=list)  # [[place_id, tên]], P1 là phần tử đầu
@@ -134,14 +199,17 @@ class Review(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     place_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"))
-    rating: Mapped[int] = mapped_column(SmallInteger)
+    rating: Mapped[float] = mapped_column(Numeric(2, 1, asdecimal=False))  # nửa sao
     body: Mapped[str | None] = mapped_column("text", Text)
     author_name: Mapped[str | None] = mapped_column(Text)
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    # Điểm 1 tới 5 từng khía cạnh đọc từ chữ viết, chấm lúc duyệt (services/aspects.py).
+    aspects: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     photos: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     verified: Mapped[bool] = mapped_column(Boolean, default=False)  # gửi ngay tại quán
     status: Mapped[str] = mapped_column(String(16), server_default="pending")
     author_hash: Mapped[str] = mapped_column(String(64))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -159,3 +227,16 @@ class Interaction(Base):
     value: Mapped[int | None] = mapped_column(SmallInteger)
     net_hash: Mapped[str] = mapped_column(String(64))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlaceCount(Base):
+    """Lượt quan tâm đếm gộp theo quán và ngày, không gắn với người nào."""
+
+    __tablename__ = "place_counts"
+
+    place_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    views: Mapped[int] = mapped_column(Integer, server_default="0")
+    directions: Mapped[int] = mapped_column(Integer, server_default="0")

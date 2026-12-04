@@ -16,7 +16,7 @@ WEIGHTS = {
     "match": 0.40,
     "content": 0.25,
     "community": 0.20,
-    "rating": 0.25,
+    "quality": 0.35,  # điểm đánh giá theo tiêu chí, services/quality.py
     "trust": 0.15,
     "near": 0.10,
     "popularity": 0.10,
@@ -25,14 +25,11 @@ PART_LABELS = {
     "match": "Khớp điều bạn cần",
     "content": "Giống gu của bạn",
     "community": "Người cùng gu cũng thích",
-    "rating": "Đánh giá trong app",
+    "quality": "Đánh giá theo điều bạn cần",
     "trust": "Dữ liệu đáng tin",
     "near": "Gần chỗ bạn tìm",
     "popularity": "Được nhắc trên mạng",
 }
-# Ít lượt thì điểm bị kéo về mức trung bình: (điểm giả định, số lượt giả định).
-RATING_PRIOR = (3.5, 5)
-
 MANUAL_CONFIDENCE = 1.0
 # Theo số người đăng khác nhau cùng gợi ý; luôn thấp hơn tag nhập tay vì có thể là quảng cáo.
 MENTION_CONFIDENCE = (0.7, 0.8, 0.9)
@@ -86,10 +83,18 @@ NAME_TAGS = {
     "chay": "chay",
     "rooftop": "rooftop",
     "roof top": "rooftop",
+    "nhậu": "nhau",
+    "bia": "nhau",
+    "beer": "nhau",
     "sân thượng": "rooftop",
     "tầng thượng": "rooftop",
 }
 _NAME_PATTERNS = [(re.compile(rf"(?<!\w){re.escape(k)}(?!\w)"), v) for k, v in NAME_TAGS.items()]
+
+
+def name_words(tags: set[str]) -> list[str]:
+    """Những chữ trong tên quán giúp đoán ra các tag này."""
+    return [word for word, tag in NAME_TAGS.items() if tag in tags]
 
 
 def tag_confidence(
@@ -161,11 +166,6 @@ def trust(verified_at: datetime | None, has_hours: bool, now: datetime | None = 
         return 0.5 if has_hours else 0.35
     days = ((now or datetime.now(UTC)) - verified_at).days
     return 1.0 - 0.5 * min(max(days, 0) / 365, 1.0)
-
-
-def rating_value(rating: float | None, count: int) -> float:
-    prior, weight = RATING_PRIOR
-    return ((rating or 0.0) * count + prior * weight) / (count + weight) / 5
 
 
 def score(components: dict[str, float]) -> float:

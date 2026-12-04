@@ -21,6 +21,14 @@ MAX_TOKENS = 8_000  # gồm cả phần suy nghĩ của model
 PRICE = {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125}
 
 
+# Sự kiện chuyển việc cho giao diện -> câu nói kèm.
+HANDOFFS = {
+    "pin": "Bạn ghim giúp mình chỗ muốn đến quanh {label} trên bản đồ rồi chọn bán kính nhé.",
+    "service": "Mình tìm giúp bạn ngay bên dưới nhé.",
+    "branches": 'Mình tìm các chỗ tên "{name}" ngay bên dưới, bạn chọn chỗ muốn tới nhé.',
+}
+
+
 class AgentError(Exception):
     """Lỗi có thông báo hiện được cho người dùng. Lượt chat lỗi không được lưu."""
 
@@ -106,10 +114,10 @@ async def run_turn(
             return
 
         results = []
-        pin = None
+        handoff = None
         for call in calls:
-            if pin:  # đang chờ người dùng ghim thì không hỏi hay tìm gì thêm
-                results.append(_result(call.id, "Chưa chạy: đang chờ người dùng ghim vị trí."))
+            if handoff:  # đang chờ người dùng làm tiếp trên giao diện thì không hỏi hay tìm thêm
+                results.append(_result(call.id, "Chưa chạy: đang chờ người dùng."))
                 continue
             try:
                 output, ui_event = await run_tool(
@@ -120,15 +128,12 @@ async def run_turn(
                 continue
             results.append(_result(call.id, output))
             if ui_event:
-                if ui_event["type"] == "pin":
-                    pin = ui_event
+                if ui_event["type"] in HANDOFFS:
+                    handoff = ui_event
                 yield ui_event
         turn.messages.append({"role": "user", "content": results})
-        if pin:  # lượt dừng ở đây; câu mời ghim là cố định, không cần gọi model thêm
-            invite = (
-                f"Bạn ghim giúp mình chỗ muốn đến quanh {pin['label']} trên bản đồ "
-                "rồi chọn bán kính nhé."
-            )
+        if handoff:  # lượt dừng ở đây; câu mời là cố định, không cần gọi model thêm
+            invite = HANDOFFS[handoff["type"]].format(**handoff)
             turn.messages.append(
                 {"role": "assistant", "content": [{"type": "text", "text": invite}]}
             )

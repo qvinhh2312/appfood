@@ -101,7 +101,7 @@ export function DirectionsPanel({ directions, fallback, onStep, onClose }: Props
                 onClick={() => onStep({ lng: step.at[0], lat: step.at[1] })}
                 className="flex min-h-12 w-full items-center gap-3 py-2 text-left hover:bg-muted aria-current:bg-muted"
               >
-                <span className="font-heading flex size-7 shrink-0 items-center justify-center rounded-[4px] bg-primary text-base font-bold text-primary-foreground">
+                <span className="font-heading flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-base font-bold text-primary-foreground">
                   {i === route.steps.length - 1 ? <Flag aria-hidden className="size-4" /> : i + 1}
                 </span>
                 <span className="min-w-0 flex-1 text-sm">{step.text}</span>

@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.people import AGE_GROUPS, GENDERS, LIKES, MIN_ACCOUNT_AGE, age_of
 from app.tags import allowed_tags
 
 
@@ -14,9 +15,11 @@ class Category(StrEnum):
     fuel = "fuel"
     pharmacy = "pharmacy"
     convenience = "convenience"
+    photobooth = "photobooth"
+    hospital = "hospital"
 
 
-Platform = Literal["tiktok", "facebook"]
+Platform = Literal["tiktok", "facebook", "web"]
 
 
 class MentionOut(BaseModel):
@@ -176,6 +179,26 @@ class PlaceArea(BaseModel):
     radius_m: int = Field(1000, ge=200, le=10_000)
 
 
+class ServiceAsk(BaseModel):
+    """Trợ lý nhờ giao diện tìm nơi cần gấp quanh người dùng."""
+
+    kind: Literal["fuel", "pharmacy", "convenience", "hospital", "photobooth", "health"]
+
+
+class BranchAsk(BaseModel):
+    """Trợ lý nhờ giao diện liệt kê các cơ sở của một quán để chỉ đường."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+
+
+class TopAsk(BaseModel):
+    """Trợ lý xin bảng xếp hạng."""
+
+    group: Literal["cafe", "quan_an", "nha_hang", "photobooth"]
+    period: Literal["week", "month", "all"] = "month"
+    scope: Literal["dang_xem", "ha_noi", "cau_giay", "dong_da", "hoan_kiem"] = "dang_xem"
+
+
 class Recommended(BaseModel):
     label: str
     sources: int  # số người đăng khác nhau gợi ý quán cho tiêu chí này
@@ -190,15 +213,41 @@ class ScorePart(BaseModel):
     weight: float  # phần của thành phần này trong điểm, cộng lại bằng 1
 
 
+class Peers(BaseModel):
+    """Đánh giá của những người tick đặc điểm giống điều người tìm đã tick."""
+
+    count: int
+    good: int  # trong đó chấm từ 4 sao
+    percent: int | None  # chưa đủ người thì không tính phần trăm
+    tags: list[str]  # đặc điểm trùng, bằng chữ
+
+
+class CriterionScore(BaseModel):
+    label: str
+    score: float  # S_a, thang 5, đã kéo về trung bình
+    importance: float  # k_a
+    reviews: int  # số đánh giá nói về tiêu chí này
+
+
+class Quality(BaseModel):
+    score: float  # thang 5
+    reviews: int
+    prior_count: float  # C
+    mean: float  # m
+    parts: list[CriterionScore]
+
+
 class Match(BaseModel):
     place: PlaceOut
     score: float
     breakdown: list[ScorePart] = []
     because: list[str] = []  # lý do theo gu của người dùng
+    peers: Peers | None = None  # None khi người tìm chưa tick đặc điểm nào
     matched: list[str]
     missing: list[str]
     guessed: list[str]  # tiêu chí khớp nhờ suy đoán từ tên hoặc dữ liệu OSM
     recommended: list[Recommended] = []  # tiêu chí khớp nhờ bài đăng gợi ý
+    quality: Quality | None = None  # None khi quán chưa có đánh giá nào
 
 
 class RankedResult(BaseModel):
@@ -221,7 +270,7 @@ class DeviceRequest(BaseModel):
 
 class EventRequest(DeviceRequest):
     place_id: uuid.UUID
-    kind: Literal["view", "directions", "save", "hide", "rated"]
+    kind: Literal["view", "directions", "save", "hide", "rated", "been"]
     on: bool = True  # false: gỡ ghi nhớ này
     value: int | None = Field(None, ge=1, le=5)  # số sao, chỉ cho "rated"
 
@@ -232,8 +281,16 @@ class EventRequest(DeviceRequest):
         return self
 
 
+class NoteRequest(DeviceRequest):
+    place_id: uuid.UUID
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]  # rỗng là xoá
+
+
 class ProfileOut(BaseModel):
     saved: list[PlaceOut]
+    been: list[PlaceOut] = []  # quán đã đi
+    noted: list[PlaceOut] = []  # có ghi chú mà chưa lưu
+    notes: dict[uuid.UUID, str] = {}
     hidden: list[PlaceOut]
     likes: list[str]  # đặc điểm hay gặp ở quán người dùng thích
     known: int  # số quán đang được dùng để đoán gu
@@ -252,6 +309,144 @@ class SuggestOut(BaseModel):
     community: bool  # đã có gợi ý nào nhờ người cùng gu chưa
 
 
+Gender = Literal["nam", "nu", "khac"]
+Likes = Annotated[list[str], Field(default_factory=list, max_length=len(LIKES))]
+Note200 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+assert set(GENDERS) == set(Gender.__args__)
+
+
+def _known_likes(likes: list[str]) -> list[str]:
+    unknown = set(likes) - LIKES.keys()
+    if unknown:
+        raise ValueError(f"Không có sở thích: {', '.join(sorted(unknown))}")
+    return sorted(set(likes), key=list(LIKES).index)
+
+
+Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+
+
+class Prefs(BaseModel):
+    """Nhu cầu riêng, tất cả không bắt buộc."""
+
+    budget: Literal["duoi_50", "50_100", "100_200", "200_500", "tren_500"] | None = None
+    vehicle: Literal["di_bo", "xe_may", "o_to", "cong_cong"] | None = None
+    company: list[Literal["mot_minh", "nguoi_yeu", "ban_be", "gia_dinh", "dong_nghiep"]] = Field(
+        default_factory=list, max_length=5
+    )
+    dishes: Short | None = None
+    avoid: Short | None = None
+
+
+class About(BaseModel):
+    """Khách tự kể về mình để trợ lý gợi ý sát hơn. Máy chủ không lưu thành hồ sơ."""
+
+    age: Literal["15_17", "18_22", "23_29", "30_up"] | None = None
+    gender: Gender | None = None
+    likes: Likes
+    note: Note200 | None = None
+    prefs: Prefs = Field(default_factory=Prefs)
+
+    @model_validator(mode="after")
+    def check_likes(self):
+        self.likes = _known_likes(self.likes)
+        return self
+
+
+assert set(AGE_GROUPS) == {"15_17", "18_22", "23_29", "30_up"}
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    ),
+]
+Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
+class ProfileInput(BaseModel):
+    name: DisplayName
+    birth_year: int = Field(ge=1900, le=2100)
+    gender: Gender | None = None  # None: không muốn nói
+    likes: Likes
+    note: Note200 | None = None
+    prefs: Prefs = Field(default_factory=Prefs)
+
+    @model_validator(mode="after")
+    def check(self):
+        if age_of(self.birth_year) < MIN_ACCOUNT_AGE:
+            raise ValueError(
+                f"Tài khoản dành cho người từ {MIN_ACCOUNT_AGE} tuổi. Bạn vẫn dùng app không cần "
+                "tài khoản nhé."
+            )
+        self.likes = _known_likes(self.likes)
+        self.note = self.note or None
+        return self
+
+
+class RegisterRequest(ProfileInput):
+    email: Email
+    password: Password
+    # Mã máy của khách: gửi lên nếu muốn chuyển quán đã lưu vào tài khoản mới.
+    device: uuid.UUID | None = None
+
+
+Credential = Annotated[str, StringConstraints(min_length=20, max_length=4096)]
+
+
+class LoginRequest(BaseModel):
+    email: Email
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class PasswordChange(BaseModel):
+    current: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    new: Password
+
+
+class PasswordConfirm(BaseModel):
+    """Xác nhận chính chủ: mật khẩu, hoặc đăng nhập Google lại nếu tài khoản không có mật khẩu."""
+
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+    credential: Credential | None = None
+
+
+class GoogleSignIn(BaseModel):
+    credential: Credential  # ID token Google đưa cho trình duyệt
+    birth_year: int | None = Field(None, ge=1900, le=2100)  # chỉ cần khi tạo tài khoản
+    device: uuid.UUID | None = None
+
+
+class AccountOut(BaseModel):
+    id: uuid.UUID
+    public: bool = False
+    email: str
+    name: str
+    birth_year: int
+    gender: Gender | None
+    likes: list[str]
+    note: str | None
+    prefs: Prefs
+    has_password: bool
+    device: uuid.UUID  # dùng cho /me/*: quán đã lưu, ghi chú
+    created_at: datetime
+
+
+class SignedIn(BaseModel):
+    token: str
+    account: AccountOut
+
+
+class ConversationItem(BaseModel):
+    id: uuid.UUID
+    title: str
+    updated_at: datetime
+
+
+class ConversationDetail(ConversationItem):
+    items: list[dict]
+    resumable: bool  # False: trợ lý đã đổi hoặc cuộc quá dài, hỏi tiếp sẽ mở cuộc mới
+
+
 class ChatRequest(BaseModel):
     conversation_id: uuid.UUID | None = None
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -260,6 +455,7 @@ class ChatRequest(BaseModel):
     # Tên chỗ người dùng vừa tự ghim vị trí và chọn bán kính quanh đó.
     pinned: Annotated[str, StringConstraints(max_length=200)] | None = None
     device: uuid.UUID | None = None
+    about: About | None = None  # khách tự kể; người đã đăng nhập thì lấy từ hồ sơ
 
 
 LinkUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
@@ -329,13 +525,14 @@ ReviewStatus = Literal["pending", "approved", "rejected"]
 
 class ReviewOut(BaseModel):
     id: uuid.UUID
-    rating: int
+    rating: float
     text: str | None
     author_name: str | None
     tags: list[str]
     photos: list[str]
     verified: bool
     created_at: datetime
+    author_id: uuid.UUID | None = None  # chỉ có khi người viết để hồ sơ công khai
 
 
 class AdminReview(ReviewOut):
@@ -370,3 +567,103 @@ class RouteOut(BaseModel):
     duration_s: int
     points: list[tuple[float, float]]
     steps: list[RouteStep]
+
+
+class Hit(BaseModel):
+    kind: Literal["view", "directions"]
+
+
+class TopEntry(BaseModel):
+    place: PlaceOut
+    score: int
+    views: int
+    directions: int
+    saves: int
+    good_reviews: int
+
+
+class TopOut(BaseModel):
+    days: int | None  # None: tính từ trước tới nay
+    entries: list[TopEntry]
+
+
+class BestEntry(BaseModel):
+    place: PlaceOut
+    good: int  # số người chấm từ 4 sao
+    reviews: int
+    average: float
+
+
+class BestOut(BaseModel):
+    days: int
+    min_good: int
+    entries: list[BestEntry]
+
+
+class Publicity(BaseModel):
+    public: bool
+
+
+class PersonRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+Did = Literal["review", "been", "save"]
+
+
+class Visitor(PersonRef):
+    did: Did
+    rating: float | None
+    followed: bool
+
+
+class PlacePeople(BaseModel):
+    want: int
+    been: int
+    reviews: int
+    average: float | None
+    good: int  # từ 4 sao
+    poor: int  # từ 2,5 sao trở xuống
+    people: list[Visitor]
+
+
+class PersonCard(PersonRef):
+    reviews: int
+    been: int
+    shared: int  # số quán cả hai cùng đụng tới
+    following: bool
+
+
+class Activity(BaseModel):
+    person: PersonRef
+    did: Did
+    place_id: uuid.UUID
+    place_name: str
+    category: Category
+    rating: float | None
+    text: str | None
+    photos: list[str]
+    at: datetime
+
+
+class PersonProfile(PersonRef):
+    me: bool
+    public: bool
+    following: bool
+    followers: int
+    follows: int
+    want_count: int
+    been_count: int
+    review_count: int
+    histogram: list[int]  # số đánh giá ở 0,5 tới 5 sao
+    favourites: list[PlaceOut]
+    want: list[PlaceOut]
+    been: list[PlaceOut]
+    reviews: list[Activity]
+
+
+class FollowedPlace(BaseModel):
+    place: PlaceOut
+    who: PersonRef
+    did: Did

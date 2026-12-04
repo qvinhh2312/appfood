@@ -1,31 +1,43 @@
 "use client";
 
-import { ChevronDown, LocateFixed, MapPin, Moon, Navigation, Search, Sun, X } from "lucide-react";
+import { ChevronDown, LocateFixed, MapPin, Moon, Search, Sun, UsersRound, X } from "lucide-react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { getTags, searchPlaces } from "@/lib/api";
-import { getChatStatus, searchCriteria, type RankedResult } from "@/lib/chatApi";
+import { refreshAccount, useAbout, useAccount, type SavedSearch } from "@/lib/account";
+import { getPlace, getTags, searchPlaces } from "@/lib/api";
+import { getChatStatus, searchCriteria, type RankedResult, type TopAsk } from "@/lib/chatApi";
 import { emptyCriteria, type Criteria } from "@/lib/criteria";
 import { distanceBetween, type LatLng } from "@/lib/distance";
-import { browseRows, circleOf, criteriaLines, fromMe, matchRows, queryKind, type Area, type Kind } from "@/lib/explore";
+import { bestRows, browseRows, circleOf, criteriaLines, friendRows, fromMe, isService, keptRows, matchRows, otherRows, queryKind, topRows, withHonours, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
-import { getSuggestions, record, useDevice } from "@/lib/me";
+import { readIntent, type ServiceKind } from "@/lib/intent";
+import { record, useDevice } from "@/lib/me";
+import { followedPlaces } from "@/lib/people";
+import { examplesFor } from "@/lib/prompts";
+import { SERVICE_NAMES, startRadius } from "@/lib/services";
+import { askedScope, CITY, getBest, getTop, GROUPS, hit, scopeArea, type Group, type Period, type Scope } from "@/lib/top";
 import { wishes } from "@/lib/wishes";
+import { AccountDialog, type Section } from "./AccountDialog";
 import { AreaDialog, type Point } from "./AreaDialog";
-import { AskBar, NeedStep, Reasoning } from "./Ask";
-import { ChatDrawer } from "./ChatDrawer";
+import { NeedStep, Reasoning } from "./Ask";
+import type { CardActions } from "./Cards";
+import { CHAT_LOW, CHAT_WIDTH, ChatDrawer } from "./ChatDrawer";
 import { DirectionsPanel } from "./DirectionsPanel";
 import { GuPanel } from "./GuPanel";
-import { HomePanel } from "./HomePanel";
+import { Dock, DOCK_HEIGHT, type Tab } from "./Dock";
 import { KINDS } from "./kinds";
 import { PinGuide } from "./PinGuide";
-import { PlaceDetailView, PlaceRows } from "./Places";
-import { Preference, useProfile } from "./Preference";
+import { AskPill, FilterPills, RoundButton } from "./MapControls";
+import { PeoplePanel, useProfileOf } from "./PeoplePanel";
+import { PlaceActions, PlaceDetailView, PlaceRows } from "./Places";
+import { ServiceBanner } from "./ServiceBanner";
+import { useProfile } from "./Preference";
+import { ProfileMenu } from "./ProfileMenu";
 import { Sheet, sheetHeight, type Snap } from "./Sheet";
-import { TabBar, TAB_HEIGHT } from "./TabBar";
 import { Ticket, TicketSummary, type Line } from "./Ticket";
+import { TopPanel } from "./TopPanel";
 import { useAssistant } from "./useAssistant";
 import { useDirections } from "./useDirections";
 import { useLocation } from "./useLocation";
@@ -36,7 +48,13 @@ const ExploreMap = dynamic(() => import("./ExploreMap"), { ssr: false });
 const HOME: Area = { type: "district", name: "Cầu Giấy" };
 const LIST_WIDTH = 400;
 const DETAIL_WIDTH = 380;
+/** Bề ngang cột nút bản đồ cùng lề (px). */
+const TOOLS = 76;
 const NEAR_RADIUS = 1500;
+/** Màn đầu phóng sát khoảng này (mét) để ghim đủ thưa mà đọc; lấy quán rộng hơn khung một chút. */
+const HOME_FRAME = 320;
+const HOME_RADIUS = 600;
+const HOME_KINDS: Kind[] = ["restaurant", "cafe", "photobooth"];
 /** Vòng khoanh địa danh lúc mời ghim (mét). */
 const AROUND_PLACE = 700;
 
@@ -75,14 +93,33 @@ export function ExploreScreen() {
   const directions = useDirections({ me, request });
   const { trip } = directions;
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatTall, setChatTall] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [guide, setGuide] = useState<Guide | null>(null);
   /** Câu người dùng nói trước khi ghim, đưa sẵn vào bước "muốn tìm gì". */
   const [said, setSaid] = useState<string | null>(null);
-  const [gu, setGu] = useState(false);
+  const [tab, setTab] = useState<Tab>("explore");
+  const gu = tab === "gu";
+  const topping = tab === "top";
+  const social = tab === "people";
+  /** Hồ sơ đang mở trong mục Bạn bè. */
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [openOnly, setOpenOnly] = useState(false);
+  /** null: đang ở danh sách các mục, chưa mở bảng nào. */
+  const [group, setGroup] = useState<Group | null>(null);
+  const [period, setPeriod] = useState<Period>("month");
+  const [chosenScope, setScope] = useState<Scope>("ha_noi");
+  // Bỏ ghim rồi thì "vùng đang chọn" không còn nữa.
+  const scope: Scope = chosenScope === "here" && area.type !== "point" ? "ha_noi" : chosenScope;
   const { dark, flip } = useTheme();
   const device = useDevice();
   const queries = useQueryClient();
+  const account = useAccount();
+  const about = useAbout();
+  /** Phần hồ sơ đang mở; null là đóng. */
+  const [section, setSection] = useState<Section | null>(null);
+  // Mở app thì hỏi lại máy chủ xem phiên còn dùng được không; hết thì tự đăng xuất.
+  useQuery({ queryKey: ["account", account?.email], queryFn: refreshAccount, enabled: !!account, retry: false, staleTime: 5 * 60_000 });
 
   useEffect(() => {
     const measure = () => setSize({ w: window.innerWidth, h: window.innerHeight });
@@ -103,8 +140,8 @@ export function ExploreScreen() {
   const tags = useQuery({ queryKey: ["tags"], queryFn: getTags, staleTime: Infinity });
   const status = useQuery({ queryKey: ["chat-status"], queryFn: getChatStatus });
   const browse = useQuery({
-    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed],
-    queryFn: ({ signal }) => searchPlaces(circle, { categories, q: asKind ? undefined : typed, limit: 200 }, signal),
+    queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed, openOnly],
+    queryFn: ({ signal }) => searchPlaces(circle, { categories, q: asKind ? undefined : typed, openNow: openOnly, limit: 200 }, signal),
     placeholderData: keepPreviousData,
     enabled: exploring,
   });
@@ -112,78 +149,162 @@ export function ExploreScreen() {
   const found = useMemo(
     () =>
       picks
-        ? matchRows(picks.flatMap((r) => r.matches), area, tags.data)
+        ? matchRows(picks.flatMap((r) => r.matches), area, tags.data).filter((r) => !openOnly || r.isOpen === true)
         : browseRows(browse.data?.places ?? [], area, tags.data),
-    [picks, browse.data, area, tags.data],
+    [picks, browse.data, area, tags.data, openOnly],
   );
-  const profile = useProfile();
-  const suggestions = useQuery({
-    queryKey: ["me", "suggest", device, circle.lat, circle.lng, circle.radius],
-    queryFn: () => getSuggestions(device!, circle),
-    enabled: gu && !!device,
+  const home = !exploring && tab === "explore" && !guide && !trip;
+  // Màn đầu: bản đồ có sẵn ghim quanh giữa khu, chưa bày danh sách.
+  const homeAt = me && distanceBetween(me, circleOf(HOME)) < COVERED_M ? me : circle;
+  const homeFrame = { lat: homeAt.lat, lng: homeAt.lng, radius: HOME_FRAME };
+  const nearby = useQuery({
+    queryKey: ["explore", "home", homeAt.lat, homeAt.lng, openOnly],
+    queryFn: ({ signal }) => searchPlaces({ ...homeFrame, radius: HOME_RADIUS }, { categories: HOME_KINDS, openNow: openOnly, limit: 200 }, signal),
+    enabled: home,
   });
-  const guRows = useMemo(() => fromMe(matchRows(device ? (suggestions.data?.matches ?? []) : [], area, tags.data), me), [device, suggestions.data, area, tags.data, me]);
-  const savedRows = useMemo(() => fromMe(browseRows(device ? (profile.data?.saved ?? []) : [], area, tags.data), me), [device, profile.data, area, tags.data, me]);
-  const rows = useMemo(
-    () => (gu ? [...guRows, ...savedRows.filter((s) => !guRows.some((g) => g.id === s.id))] : exploring ? fromMe(found, me) : []),
-    [gu, guRows, savedRows, exploring, found, me],
+  const homeRows = useMemo(() => fromMe(browseRows(nearby.data?.places ?? [], area, tags.data), me), [nearby.data, area, tags.data, me]);
+  const profile = useProfile();
+  // Gu của bạn: đúng những quán muốn đi, đã đi hoặc ghi chú, không thêm gì khác.
+  const savedRows = useMemo(
+    () => fromMe(keptRows(device && profile.data ? [...profile.data.saved, ...profile.data.been, ...profile.data.noted] : [], area, tags.data), me),
+    [device, profile.data, area, tags.data, me],
   );
-  const home = !exploring && !gu && !guide;
+  // Mục Bạn bè: bản đồ cho thấy quán của người đang xem, hoặc quán mới của người mình theo dõi.
+  const person = useProfileOf(social ? viewing : null);
+  const following = useQuery({ queryKey: ["people", "places", account?.id], queryFn: followedPlaces, enabled: social && !viewing && !!account });
+  const friends = useMemo(() => {
+    if (!viewing) return fromMe(friendRows(following.data ?? [], area, tags.data), me);
+    const p = person.data;
+    if (!p) return [];
+    const who = { id: p.id, name: p.name };
+    const seen = new Set<string>();
+    const touched = ([[p.favourites, "review"], [p.been, "been"], [p.want, "save"]] as const).flatMap(([list, did]) =>
+      list.filter((x) => !seen.has(x.id) && seen.add(x.id)).map((place) => ({ place, who, did })),
+    );
+    return fromMe(friendRows(touched, area, tags.data), me);
+  }, [viewing, following.data, person.data, area, tags.data, me]);
+  const rankArea = scopeArea(scope, area);
+  const rankCircle = rankArea && circleOf(rankArea);
+  const ranking = useQuery({
+    queryKey: ["top", group, period, rankCircle],
+    queryFn: () => getTop(group!, period, rankCircle),
+    enabled: topping && group !== null,
+  });
+  const rankRows = useMemo(() => topRows(ranking.data?.entries ?? [], area, tags.data), [ranking.data, area, tags.data]);
+  // Vinh danh theo vùng đang nhìn; màn đầu và bảng cả Hà Nội thì lấy toàn thành phố.
+  const bestCircle = topping ? rankCircle : exploring ? circle : null;
+  const best = useQuery({ queryKey: ["top", "best", bestCircle], queryFn: () => getBest(bestCircle), staleTime: 60_000 });
+  const allBest = useMemo(() => fromMe(bestRows(best.data?.entries ?? [], area, tags.data), me), [best.data, area, tags.data, me]);
+  const baseRows = useMemo(() => {
+    if (topping) return rankRows;
+    if (gu) return savedRows;
+    if (social) return friends;
+    return exploring ? fromMe(found, me) : home ? homeRows : [];
+  }, [topping, rankRows, gu, savedRows, social, friends, exploring, found, me, home, homeRows]);
+  const rows = useMemo(() => (gu ? baseRows : withHonours(baseRows, allBest)), [gu, baseRows, allBest]);
+  // Đang xem gợi ý thì bản đồ vẫn cho thấy các quán khác quanh đó để tham khảo.
+  const picked = tab === "explore" && picks !== null;
+  const pickedKinds = [...new Set(picks?.map((r) => r.criteria.category) ?? [])];
+  const around = useQuery({
+    queryKey: ["around", circle.lat, circle.lng, circle.radius, pickedKinds],
+    queryFn: ({ signal }) => searchPlaces(circle, { categories: pickedKinds, limit: 200 }, signal),
+    enabled: picked,
+  });
+  const others = useMemo(
+    () => (picked ? fromMe(otherRows(around.data?.places ?? [], rows, area, tags.data), me) : []),
+    [picked, around.data, rows, area, tags.data, me],
+  );
+  // Chấm vinh danh đi theo loại đang xem.
+  const shownKinds: Kind[] = topping
+    ? group ? [GROUPS.find((g) => g.key === group)!.kind] : []
+    : picked
+      ? pickedKinds
+      : exploring && tab === "explore"
+        ? categories
+        : [];
+  const kindKey = shownKinds.join();
+  const honoured = useMemo(
+    () => (guide || trip || gu || social ? [] : allBest.filter((r) => !kindKey || kindKey.split(",").includes(r.kind))),
+    [guide, trip, gu, social, allBest, kindKey],
+  );
+  const legend = honoured.length > 0 && !topping && !gu && !social;
+  // Điện thoại: chú thích chấm vinh danh chiếm thêm một hàng dưới thanh tìm kiếm.
+  const under = legend ? 44 : 0;
   // Quán ăn, cafe thì hỏi nhu cầu trước khi bày quán. Trạm xăng, hiệu thuốc chỉ cần gần nên hiện luôn.
   const wantsAdvice = !kinds.length || kinds.some((k) => k === "restaurant" || k === "cafe");
-  const needStep = exploring && !gu && !guide && !picks && !listing && !query.trim() && wantsAdvice;
+  const needStep = exploring && tab === "explore" && !guide && !picks && !listing && !query.trim() && wantsAdvice;
   const tripRow = trip?.row;
   const mapRows = useMemo(() => {
     if (tripRow) return [tripRow];
-    if (needStep || guide) return [];
-    if (!gu) return rows;
-    // Tab gu: ghim là quán gợi ý; quán đã lưu chỉ hiện khi đang chọn nó.
-    const chosen = rows.find((r) => r.id === selectedId && !guRows.some((g) => g.id === r.id));
-    return chosen ? [...guRows, chosen] : guRows;
-  }, [tripRow, needStep, guide, gu, rows, guRows, selectedId]);
+    if (guide) return [];
+    // Quán được vinh danh nằm ngoài danh sách chỉ hiện biển tên khi đang chọn nó.
+    const listed = needStep ? [] : [...rows, ...others];
+    if (listed.some((r) => r.id === selectedId)) return listed;
+    const chosen = (needStep ? undefined : rows.find((r) => r.id === selectedId)) ?? honoured.find((r) => r.id === selectedId);
+    return chosen ? [...listed, chosen] : listed;
+  }, [tripRow, needStep, guide, rows, others, honoured, selectedId]);
   const nearMe = me && distanceBetween(me, circleOf(HOME)) < COVERED_M ? me : null;
   const state = picks || browse.data ? "ready" : browse.isError ? "error" : "loading";
   const total = picks ? rows.length : (browse.data?.total ?? 0);
-  const selected = rows.find((r) => r.id === selectedId) ?? null;
+  const selected = rows.find((r) => r.id === selectedId) ?? others.find((r) => r.id === selectedId) ?? honoured.find((r) => r.id === selectedId) ?? null;
   const wide = (size?.w ?? 0) >= 768;
+
+  // Link được chia sẻ mở thẳng quán.
+  useEffect(() => {
+    const shared = new URLSearchParams(window.location.search).get("quan");
+    if (!shared || !size) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void openPlace(shared);
+  }, [!!size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Phóng lại khi vùng, kết quả, tuyến đường hay cỡ màn hình đổi.
   const refit = () => setFitKey((k) => k + 1);
   useEffect(() => {
     const timer = setTimeout(refit, 50);
     return () => clearTimeout(timer);
-  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, wide, home, needStep, gu, guRows.length, guide?.pinned, homeHeight, home && !!me, trip?.fit, snap === "full" ? "half" : snap]);
+  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, nearby.data, wide, home, needStep, tab, scope, group, under, rankRows.length, gu && savedRows.length, social && friends.length, guide?.pinned, homeHeight, home && !!me, trip?.fit, snap === "full" ? "half" : snap]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || areaOpen || chatOpen) return;
+      if (event.key !== "Escape" || areaOpen || section) return;
       if (placing && !guide) setPlacing(false);
       else if (trip) directions.stop();
       else setSelectedId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [areaOpen, chatOpen, placing, guide, trip, directions]);
+  }, [areaOpen, section, placing, guide, trip, directions]);
 
   const criteria = picks?.[picks.length - 1]?.criteria ?? null;
   const search = query.trim();
-  const filtering = area.type === "point" || kinds.length > 0 || search !== "" || picks !== null;
+  const filtering = area.type === "point" || kinds.length > 0 || search !== "" || picks !== null || openOnly;
   // Thu gọn vẫn phải thấy số kết quả và quán đầu tiên (hoặc nút gỡ lọc).
   const peek = 64 + (rows.length ? 188 : 248) + (filtering ? 52 : 0) + (rows[0]?.matched.length || rows[0]?.missed.length ? 48 : 0);
 
   const detailOpen = !!selected && !trip;
-  // Thanh đáy của điện thoại nhường chỗ khi đang chỉ đường hoặc đang ghim.
-  const nav = wide || trip || guide ? 0 : TAB_HEIGHT;
+  // Máy tính: khung chat nằm bên phải, chi tiết quán chuyển sang chồng lên danh sách bên trái.
+  const chatSide = chatOpen && wide;
+  const chatSheet = chatOpen && !wide && !!size;
+  const rightEdge = chatSide ? CHAT_WIDTH + 24 : detailOpen && (size?.w ?? 0) >= 1100 ? DETAIL_WIDTH + 24 : 16;
+  // Thanh biểu tượng nhường chỗ khi đang chỉ đường, đang ghim hoặc (điện thoại) đang xem một quán.
+  const docked = !trip && !guide && (wide || !detailOpen);
+  const nav = wide || !docked ? 0 : DOCK_HEIGHT;
   const lowerSnap = snap === "full" ? "half" : snap;
   const padding = !size
-    ? { top: 150, bottom: 200, left: 60, right: 60 }
+    ? { top: 110, bottom: 200, left: 60, right: 60 }
     : wide
-      ? { top: 90, bottom: 60, left: LIST_WIDTH + 100, right: (detailOpen && size.w >= 1100 ? DETAIL_WIDTH : 0) + 110 }
-      : guide
+      ? home
+        ? { top: 100, bottom: 250, left: 120, right: chatSide ? CHAT_WIDTH + 40 : 120 }
+        : chatSide
+          ? { top: 90, bottom: 130, left: LIST_WIDTH + 30, right: size.w >= 1100 ? CHAT_WIDTH + 40 : 60 }
+          : { top: 90, bottom: 130, left: LIST_WIDTH + 70, right: (detailOpen && size.w >= 1100 ? DETAIL_WIDTH : 0) + 110 }
+      : chatSheet
+        ? { top: 90, bottom: Math.round(size.h * CHAT_LOW) + 12, left: 40, right: 40 }
+        : guide
         ? { top: 100, bottom: homeHeight + 20, left: 40, right: 40 }
         : home
-          ? { top: 130, bottom: homeHeight + nav + 70, left: 52, right: 52 }
-          : { top: trip ? 165 : gu ? 120 : 190, bottom: sheetHeight(lowerSnap, size.h - nav, peek) + nav + (trip ? 24 : 70), left: 52, right: 52 };
+          ? { top: 100 + under, bottom: homeHeight + 16, left: 40, right: 40 }
+          : { top: trip ? 120 : 100 + under, bottom: sheetHeight(lowerSnap, size.h - nav, peek) + nav + (trip ? 24 : 70), left: 52, right: 52 };
 
   const measureHome = useCallback((node: HTMLElement | null) => {
     if (!node) return;
@@ -193,13 +314,14 @@ export function ExploreScreen() {
   }, []);
 
   const assistant = useAssistant({
+    me,
     circle,
     criteria,
     pinned: area.type === "point" ? (area.pinned ?? null) : null,
     onPin: ({ label, lat, lng, radius_m }, need) => {
       directions.stop();
-      setChatOpen(false);
-      setGu(false);
+      if (!wide) setChatOpen(false);
+      setTab("explore");
       setExploring(false);
       setPicks(null);
       setKinds([]);
@@ -212,7 +334,7 @@ export function ExploreScreen() {
     },
     onResults: (results) => {
       directions.stop();
-      setGu(false);
+      setTab("explore");
       setGuide(null);
       setExploring(true);
       setFromChat(true);
@@ -222,6 +344,16 @@ export function ExploreScreen() {
       setSelectedId(null);
     },
   });
+
+  // Đăng nhập, đăng xuất: dọn cuộc trò chuyện và dữ liệu của người trước.
+  const who = account?.email ?? null;
+  const before = useRef(who);
+  useEffect(() => {
+    if (before.current === who) return;
+    before.current = who;
+    assistant.clear();
+    for (const key of ["me", "history", "my-reviews"]) queries.removeQueries({ queryKey: [key] });
+  }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const moveTo = (next: Area) => {
     directions.stop();
@@ -248,10 +380,27 @@ export function ExploreScreen() {
 
   const select = (id: string) => {
     if (trip) return;
+    // Điện thoại: xem quán thì khung chat nhường chỗ, cuộc trò chuyện vẫn còn đó.
+    if (!wide) setChatOpen(false);
+    // Chạm chấm vinh danh ở màn đầu: sang xem loại đó, mở thẳng quán được chạm.
+    const honour = home ? honoured.find((r) => r.id === id) : undefined;
+    if (honour) {
+      setExploring(true);
+      setListing(true);
+      setKinds([honour.kind]);
+    }
+    // Chạm ghim ở màn đầu: sang xem loại đó, mở thẳng quán được chạm.
+    const touched = home && !honour ? homeRows.find((r) => r.id === id) : undefined;
+    if (touched) {
+      setExploring(true);
+      setListing(true);
+      setKinds([touched.kind]);
+    }
     setSelectedId(id);
     if (!wide) setSnap("half");
     // Mở xem là tín hiệu gu yếu; lỡ không gửi được cũng không chặn người dùng.
     record(id, "view").catch(() => {});
+    hit(id, "view");
   };
 
   /** Người dùng đã chạm đúng chỗ quanh địa danh: sang bước chọn bán kính. */
@@ -289,8 +438,56 @@ export function ExploreScreen() {
   };
 
   const explore = () => {
-    setGu(false);
+    setTab("explore");
     setSelectedId(null);
+  };
+
+  const showTop = (open: Group | null = null) => {
+    setGroup(open);
+    directions.stop();
+    setGuide(null);
+    setPlacing(false);
+    setSelectedId(null);
+    setTab("top");
+    if (!wide) setSnap(open ? "full" : "half");
+    void queries.invalidateQueries({ queryKey: ["top"] });
+  };
+
+  const openRanking = (asked: TopAsk) => {
+    setPeriod(asked.period);
+    setScope(askedScope(asked.scope, area));
+    if (!wide) setChatOpen(false);
+    showTop(asked.group);
+  };
+
+  /** Mở một quán nằm ngoài danh sách (từ lịch sử đánh giá): đưa bản đồ tới quanh quán đó. */
+  const openPlace = async (id: string) => {
+    try {
+      const place = await getPlace(id);
+      moveTo({ type: "point", from: "place", label: place.name, at: { lat: place.lat, lng: place.lng }, radius: 500 });
+      setTab("explore");
+      setQuery("");
+      setKinds([place.category]);
+      setListing(true);
+      setSelectedId(id);
+      if (!wide) setSnap("half");
+    } catch {
+      setError("Chưa mở được quán này. Bạn thử lại nhé.");
+    }
+  };
+
+  /** Tìm lại đúng vùng và tiêu chí của một lần hỏi cũ; kết quả theo dữ liệu hôm nay. */
+  const replay = async (searches: SavedSearch[]) => {
+    const spots = searches.map(({ area: a }) => ({ lat: a.lat, lng: a.lng, radius: a.radius_m }));
+    const results = await Promise.all(searches.map((s, i) => searchCriteria(spots[i], s.criteria)));
+    if (!wide) setChatOpen(false);
+    moveTo({ type: "point", from: "name", label: "chỗ đã hỏi", at: spots[0], radius: spots[0].radius });
+    setTab("explore");
+    setQuery("");
+    setKinds([]);
+    setFromChat(false);
+    setPicks(results);
+    if (!wide) setSnap("half");
   };
 
   const showGu = () => {
@@ -298,11 +495,32 @@ export function ExploreScreen() {
     setGuide(null);
     setPlacing(false);
     setSelectedId(null);
-    // Từ màn đầu thì gợi ý quanh chỗ bạn đứng nếu đã biết.
-    if (home && nearMe) setArea(aroundMe(nearMe));
-    setGu(true);
+    setTab("gu");
     if (!wide) setSnap("half");
     void queries.invalidateQueries({ queryKey: ["me"] });
+  };
+
+  const showPeople = (who: string | null = null) => {
+    directions.stop();
+    setGuide(null);
+    setPlacing(false);
+    setSelectedId(null);
+    setViewing(who);
+    setTab("people");
+    if (!wide) {
+      setChatOpen(false);
+      setSnap("half");
+    }
+  };
+
+  /** Mở quán từ bảng tin hoặc hồ sơ: đang có ghim thì mở tại chỗ, không thì đưa bản đồ tới. */
+  const openFriendPlace = (id: string) => (friends.some((r) => r.id === id) ? select(id) : void openPlace(id));
+
+  const dockKind = (kind: Kind) => {
+    // Chạm lại loại đang xem là về màn đầu.
+    if (tab === "explore" && exploring && !picks && kinds.length === 1 && kinds[0] === kind && !selectedId) return reset();
+    if (!wide) setChatOpen(false);
+    pickKind(kind);
   };
 
   const choosePoint = (next: Point) => {
@@ -339,22 +557,46 @@ export function ExploreScreen() {
     }
   };
 
+  const searchMine = async (radius: number) => {
+    setError(null);
+    setLocating(true);
+    try {
+      const at = await request();
+      setSelectedId(null);
+      setArea({ type: "point", from: "me", label: "Quanh vị trí của bạn", at, radius });
+    } catch (failed) {
+      setError(`${(failed as Error).message} Bạn có thể ghim một điểm.`);
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const reset = () => {
     moveTo(HOME);
+    setError(null);
     setExploring(false);
     setPlacing(false);
-    setGu(false);
+    setTab("explore");
     setKinds([]);
     setQuery("");
+    setOpenOnly(false);
     setSnap("peek");
   };
 
+  /** Trạm xăng, hiệu thuốc, tạp hóa: tự đặt bán kính, quanh bạn nếu biết, không thì quanh vùng đang xem. */
+  const closeBy = (kind: Kind, from: Area): Area => {
+    const radius = startRadius(kind as ServiceKind);
+    if (nearMe) return { type: "point", from: "me", label: "Quanh vị trí của bạn", at: nearMe, radius };
+    if (from.type === "point") return { ...from, radius };
+    return { type: "point", from: "centre", label: `giữa ${from.name}`, at: circleOf(from), radius };
+  };
+
   const pickKind = (kind: Kind) => {
-    setGu(false);
-    moveTo(nearMe ? aroundMe(nearMe) : area);
+    setTab("explore");
+    moveTo(isService(kind) ? closeBy(kind, area) : nearMe ? aroundMe(nearMe) : area);
     setKinds([kind]);
-    // Quán ăn, cafe: mở nửa để thấy ô hỏi. Loại khác: thu gọn để thấy bản đồ.
-    setSnap(kind === "restaurant" || kind === "cafe" ? "half" : "peek");
+    // Quán ăn, cafe: mở nửa để thấy ô hỏi. Nơi cần gấp: mở nửa để thấy có gì đang mở. Còn lại thu gọn.
+    setSnap(kind === "photobooth" ? "peek" : "half");
   };
 
   const openChat = () => {
@@ -372,22 +614,50 @@ export function ExploreScreen() {
   /** Câu người dùng gõ hoặc chọn ở bước hỏi được gửi luôn cho trợ lý. */
   const ask = (text: string) => {
     openChat();
-    if (status.data?.enabled) assistant.send(text);
+    if (status.data?.enabled || readIntent(text)) assistant.send(text);
   };
 
   const showDirections = (row: (typeof rows)[number]) => {
     record(row.id, "directions").catch(() => {});
+    hit(row.id, "directions");
     directions.go(row);
     setFocus(null);
-    if (!wide) setSnap("half");
+    if (wide) return;
+    setChatOpen(false);
+    setSnap("half");
+  };
+
+  /** Những việc thẻ trong khung chat làm được với bản đồ. */
+  const cards: CardActions = {
+    me,
+    centre: { lat: circle.lat, lng: circle.lng },
+    locate: request,
+    onDirections: showDirections,
+    onPlace: (row) => {
+      if (!wide) setChatOpen(false);
+      void openPlace(row.id);
+    },
+    onMap: (kind, at, radius) => {
+      const mine = !!me && distanceBetween(me, at) < 50;
+      moveTo({ type: "point", from: mine ? "me" : "centre", label: mine ? "Quanh vị trí của bạn" : "vùng đang xem", at, radius });
+      setTab("explore");
+      setQuery("");
+      setKinds([kind]);
+      setListing(true);
+      if (wide) return;
+      setChatOpen(false);
+      setSnap("half");
+    },
   };
 
   const fallbackStart =
-    area.type === "point" && area.from !== "me"
+    area.type === "point" && area.from === "place"
+      ? { label: "giữa Cầu Giấy", at: circleOf(HOME), live: false }
+      : area.type === "point" && area.from !== "me"
       ? { label: area.from === "pin" ? "điểm đã ghim" : area.label, at: area.at, live: false }
       : { label: area.type === "district" ? `giữa ${area.name}` : "tâm vùng đang tìm", at: circle, live: false };
 
-  const areaTitle = area.type === "district" ? area.name : area.from === "me" ? "Quanh bạn" : area.from === "pin" ? "Quanh ghim" : area.label;
+  const areaTitle = area.type === "district" ? area.name : area.from === "me" ? "Quanh bạn" : area.from === "pin" ? "Quanh ghim" : area.label[0].toUpperCase() + area.label.slice(1);
   const areaLabel = area.type === "district" ? area.name : `${areaTitle}, ${formatDistance(area.radius)}`;
   const lines: Line[] = [
     { key: "area", label: areaLabel, onRemove: area.type === "point" ? () => moveTo(HOME) : undefined },
@@ -403,8 +673,11 @@ export function ExploreScreen() {
         ]
       : []),
     ...(search ? [{ key: "query", label: `Tìm "${search}"`, onRemove: () => setQuery("") }] : []),
+    ...(openOnly ? [{ key: "open-only", label: "Đang mở", onRemove: () => setOpenOnly(false) }] : []),
   ];
-  const compact = !wide && (snap === "peek" || (snap === "half" && lines.length > 3));
+  const urgent = !picks && !search && area.type === "point" && area.from !== "place" && kinds.length > 0 && kinds.every(isService) ? area : null;
+  // Đang cần gấp thì phiếu thu gọn, để câu báo có gì đang mở được thấy ngay.
+  const compact = !wide && (snap === "peek" || (snap === "half" && (lines.length > 3 || !!urgent)));
   const lastReply = [...assistant.messages].reverse().find((m) => m.from === "bot")?.text ?? null;
 
   const header = (
@@ -412,7 +685,7 @@ export function ExploreScreen() {
       {filtering && (compact ? <TicketSummary lines={lines} onOpen={() => setSnap(lines.length > 3 ? "full" : "half")} /> : <Ticket lines={lines} onClear={reset} />)}
       <div className="flex items-center justify-between gap-2">
         <h1 className="font-heading text-xl font-bold" aria-live="polite">
-          {state === "ready" ? `${total} ${picks ? "gợi ý" : "địa điểm"}` : "Địa điểm"}{" "}
+          {state !== "ready" ? "Địa điểm" : picks ? (total ? `${total} gợi ý` : "Chưa có gợi ý") : `${total} địa điểm`}{" "}
           {area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`}
         </h1>
         <Button variant="ghost" className="-mr-2 size-11 shrink-0" onClick={reset} aria-label="Về màn tìm kiếm">
@@ -424,26 +697,49 @@ export function ExploreScreen() {
           {pickError}
         </p>
       )}
+      {urgent && browse.data && (wide || snap !== "peek") && (
+        <ServiceBanner
+          key={`${kinds.join()}-${urgent.radius}`}
+          what={kinds.map((k) => SERVICE_NAMES[k as ServiceKind]).join(", ")}
+          radius={urgent.radius}
+          open={browse.data.places.filter((p) => p.is_open === true).length}
+          unknown={browse.data.places.filter((p) => p.is_open === null).length}
+          onMe={urgent.from === "me" ? null : () => void searchMine(urgent.radius)}
+          locating={locating}
+          onRadius={(radius) => {
+            setSelectedId(null);
+            setArea({ ...urgent, radius });
+          }}
+        />
+      )}
+      {error && !areaOpen && !guide && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {picks && (wide || snap !== "peek") && (
         <Reasoning
           results={picks}
-          said={fromChat && !assistant.busy ? lastReply : null}
+          said={fromChat && !assistant.busy && !chatOpen ? lastReply : null}
           onAll={() => {
+            // Vừa hỏi cafe thì "cả danh sách" là cả danh sách cafe.
+            setKinds([...new Set(picks.map((r) => r.criteria.category))]);
             setPicks(null);
             setListing(true);
           }}
         />
       )}
-      {!picks && !compact && (
+      {!picks && !urgent && !compact && rows.length > 0 && (
         <p className="text-sm text-pretty text-muted-foreground">
-          Đây là danh sách chung, chưa theo nhu cầu của bạn. Thứ tự: điểm đánh giá trong app, rồi số nguồn nhắc tới, rồi độ gần. Biển có +N là còn N quán sát đó.
-          {total > rows.length && ` Đang xếp trong ${rows.length} quán gần tâm nhất.`}
+          Danh sách chung, chưa theo nhu cầu của bạn: xếp theo sao, số nguồn nhắc tới, rồi độ gần.
+          {total > rows.length && ` Đang xếp ${rows.length} quán gần tâm nhất.`} Ghim +N là còn N quán sát đó.
         </p>
       )}
     </div>
   );
 
-  const list = (
+  // Không có gợi ý nào thì phần giải thích ở đầu đã nói và đưa lối đi tiếp.
+  const list = picks && !rows.length ? null : (
     <PlaceRows rows={rows} state={state} selectedId={selectedId} numbered={picks !== null} onSelect={select} onReset={reset} onRetry={() => browse.refetch()} />
   );
 
@@ -457,6 +753,7 @@ export function ExploreScreen() {
         locate={request}
         onDirections={() => showDirections(selected)}
         onClose={() => setSelectedId(null)}
+        onPerson={showPeople}
       />
     );
 
@@ -486,30 +783,39 @@ export function ExploreScreen() {
     </div>
   );
 
-  const askBar = <AskBar followUp={assistant.messages.length > 1} onClick={openChat} onGu={showGu} />;
-  // Điện thoại đang xem một quán: ba việc chính nằm sẵn dưới ngón cái.
-  const actions = !wide && selected && !trip && (
-    <div className="px-3 py-2">
-      <Preference key={selected.id} id={selected.id}>
-        <Button className="enamel h-12 flex-1 gap-1.5 px-2 text-base font-semibold" onClick={() => showDirections(selected)}>
-          <Navigation aria-hidden className="size-5" /> Chỉ đường
-        </Button>
-      </Preference>
-    </div>
-  );
+  // Điện thoại đang xem một quán: các việc chính nằm sẵn dưới ngón cái.
+  const actions = !wide && selected && !trip && <PlaceActions row={selected} onDirections={() => showDirections(selected)} />;
 
-  const guPanel = (
-    <GuPanel
-      profile={profile}
-      suggestions={suggestions}
-      rows={guRows}
-      saved={savedRows}
-      where={area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : "quanh đây"}
+  const guPanel = <GuPanel profile={profile} rows={savedRows} selectedId={selectedId} onSelect={select} onExplore={() => (exploring ? explore() : reset())} />;
+
+  const topPanel = (
+    <TopPanel
+      group={group}
+      period={period}
+      scope={scope}
+      here={area.type === "point" ? areaLabel : null}
+      onPeriod={(next) => {
+        setSelectedId(null);
+        setPeriod(next);
+      }}
+      onScope={(next) => {
+        setSelectedId(null);
+        setScope(next);
+      }}
+      rows={rankRows}
+      state={ranking.data ? "ready" : ranking.isError ? "error" : "loading"}
       selectedId={selectedId}
+      onGroup={(next) => {
+        setSelectedId(null);
+        setGroup(next);
+        if (next && !wide) setSnap("full");
+      }}
       onSelect={select}
-      onExplore={() => (exploring ? explore() : reset())}
+      onRetry={() => void ranking.refetch()}
     />
   );
+
+  const peoplePanel = <PeoplePanel viewing={viewing} profile={person} onView={showPeople} onPlace={openFriendPlace} onSignIn={() => setSection("login")} />;
 
   const pinGuide = guide && (
     <PinGuide
@@ -542,37 +848,72 @@ export function ExploreScreen() {
     />
   );
 
-  const homePanel = (
-    <HomePanel
-      where={nearMe ? "quanh bạn" : `ở ${HOME.type === "district" ? HOME.name : areaTitle}`}
+  const hint = account?.likes.length || about?.likes.length ? `Thử hỏi: ${examplesFor(account?.likes ?? about?.likes ?? [])[0]}` : "Kể nhu cầu, mình chọn quán và nói vì sao";
+  const pills = (
+    <FilterPills
+      tab={tab}
+      openOnly={openOnly}
+      nearMe={exploring && area.type === "point" && area.from === "me"}
       locating={locating}
-      onKind={pickKind}
-      onNearMe={locate}
-      onArea={openAreaDialog}
-      onChat={openChat}
-      onGu={showGu}
+      onEveryone={() => (social || gu ? (exploring ? explore() : reset()) : undefined)}
+      onFollowing={() => (account ? showPeople() : (showPeople(), setSection("login")))}
+      onMine={showGu}
+      onOpenOnly={() => {
+        setSelectedId(null);
+        setOpenOnly((on) => !on);
+      }}
+      onLocate={locate}
     />
   );
+  const dock = <Dock tab={tab} kinds={exploring ? categories : []} onKind={dockKind} onChat={openChat} onTop={() => showTop()} onGu={showGu} />;
+  const askPill = <AskPill hint={hint} onClick={openChat} />;
+  const friendsButton = (
+    <RoundButton label="Bạn bè" onClick={() => showPeople()} pressed={social}>
+      <UsersRound className="size-6" />
+    </RoundButton>
+  );
+  const mapTools = (
+    <>
+      <RoundButton label={dark ? "Chuyển giao diện sáng" : "Chuyển giao diện tối"} onClick={flip}>
+        {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+      </RoundButton>
+      {!trip && !guide && (
+        <RoundButton label="Ghim một điểm" onClick={() => setPlacing((p) => !p)} pressed={placing}>
+          <MapPin className="size-5" />
+        </RoundButton>
+      )}
+    </>
+  );
+  const locateButton = (
+    <RoundButton label={trip ? "Về chỗ tôi đang đứng" : "Dùng vị trí của tôi"} onClick={trip ? () => void request().then((at) => setFocus({ ...at }), () => {}) : locate}>
+      <LocateFixed className="size-5" />
+    </RoundButton>
+  );
+  /** Điện thoại: đang xem một quán thì thanh trên cùng ghi tên quán. */
+  const naming = !wide && detailOpen;
 
   return (
-    <main data-bare={home || !!trip || !!guide || gu || undefined} className="explore relative h-dvh w-full overflow-hidden bg-background text-foreground">
+    <main data-home={home || undefined} data-honour={legend || undefined} className="explore relative h-dvh w-full overflow-hidden bg-background text-foreground">
       <div className="absolute inset-0 isolate">
         {dark !== null && (
           <ExploreMap
             rows={mapRows}
+            honoured={honoured}
+            frame={home ? homeFrame : !topping ? null : scope === "ha_noi" ? CITY : rankCircle}
             home={home}
-            numbered={(gu || picks !== null) && !trip}
+            numbered={(topping || (tab === "explore" && picks !== null)) && !trip}
             route={trip?.route?.points ?? null}
             focus={focus}
-            area={area}
+            area={topping && scope !== "here" ? (rankArea ?? HOME) : area}
             selectedId={selected?.id ?? null}
             dark={dark}
             placing={placing}
             padding={padding}
+            covered={wide ? { left: home || guide ? 0 : LIST_WIDTH, right: chatSide ? CHAT_WIDTH + 24 : detailOpen ? DETAIL_WIDTH + 24 : 0 } : undefined}
             fitKey={fitKey}
             me={me}
             pending={areaOpen ? (point?.at ?? null) : null}
-            fitRows={gu ? guRows.length > 0 : exploring && (picks !== null || typed !== "")}
+            fitRows={topping ? rankRows.length > 0 : gu ? savedRows.length > 0 : social ? friends.length > 0 : exploring && (picks !== null || typed !== "" || area.type === "district")}
             onSelect={select}
             onDrop={(at) => choosePoint({ from: "pin", label: "Quanh điểm bạn ghim", at })}
           />
@@ -580,80 +921,81 @@ export function ExploreScreen() {
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 top-0 z-30 space-y-2 p-3 pb-0 md:w-[400px]">
-        <div className="enamel pointer-events-auto flex h-14 items-center gap-2 bg-primary pr-1.5 pl-3 text-primary-foreground">
-          <Search aria-hidden className="size-5 shrink-0" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => {
-              directions.stop();
-              setSelectedId(null);
-              setPicks(null);
-              setGu(false);
-              setGuide(null);
-              setPlacing(false);
-              setExploring(true);
-              setQuery(e.target.value);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.currentTarget.blur();
-              if (!wide) setSnap("half");
-            }}
-            aria-label="Tìm quán theo tên hoặc đường"
-            placeholder="Tìm quán, tên đường"
-            className="h-11 min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-white/90 focus-visible:outline-2 focus-visible:outline-sign"
-          />
-          <button
-            type="button"
-            onClick={openAreaDialog}
-            aria-label={`Đổi vùng tìm. Đang xem ${areaLabel}`}
-            className="flex h-11 max-w-36 shrink-0 items-center gap-1 rounded-[4px] bg-white px-2.5 text-[#12469B]"
-          >
-            {area.type === "district" ? (
-              <span className="font-heading truncate text-lg font-semibold">{area.name}</span>
+        <div className="flex items-center gap-2">
+          {!naming && friendsButton}
+          <div className="enamel pointer-events-auto flex h-14 min-w-0 flex-1 items-center gap-2 !rounded-full bg-primary pr-1.5 pl-4 text-primary-foreground">
+            {naming ? (
+              <>
+                <span className="font-heading min-w-0 flex-1 truncate text-lg font-semibold">{selected!.name}</span>
+                <button type="button" aria-label="Đóng quán đang xem" onClick={() => setSelectedId(null)} className="flex size-11 shrink-0 items-center justify-center rounded-full">
+                  <X aria-hidden className="size-6" />
+                </button>
+              </>
             ) : (
-              <span className="flex min-w-0 flex-col items-start leading-tight">
-                <span className="max-w-full truncate text-sm">{areaTitle}</span>
-                <span className="font-heading text-base font-semibold">{formatDistance(area.radius)}</span>
-              </span>
+              <>
+                <Search aria-hidden className="size-5 shrink-0 max-md:hidden" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => {
+                    directions.stop();
+                    setSelectedId(null);
+                    setPicks(null);
+                    setTab("explore");
+                    setGuide(null);
+                    setPlacing(false);
+                    setExploring(true);
+                    if (!wide) setChatOpen(false);
+                    setQuery(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.currentTarget.blur();
+                    if (!wide) setSnap("half");
+                  }}
+                  aria-label="Tìm quán theo tên hoặc đường"
+                  placeholder="Tìm quán"
+                  className="h-11 w-full min-w-0 flex-1 bg-transparent text-base text-primary-foreground placeholder:text-primary-foreground/80 focus-visible:outline-2 focus-visible:outline-pink"
+                />
+                <button
+                  type="button"
+                  onClick={openAreaDialog}
+                  aria-label={`Đổi vùng tìm. Đang xem ${areaLabel}`}
+                  className="flex h-11 max-w-28 shrink-0 items-center gap-1 rounded-full bg-card px-2.5 text-card-foreground md:max-w-36"
+                >
+                  {area.type === "district" ? (
+                    <span className="font-heading truncate text-sm font-semibold">{area.name}</span>
+                  ) : (
+                    <span className="flex min-w-0 flex-col items-start leading-tight">
+                      <span className="max-w-full truncate text-sm">{areaTitle}</span>
+                      <span className="font-heading text-sm font-semibold">{formatDistance(area.radius)}</span>
+                    </span>
+                  )}
+                  <ChevronDown aria-hidden className="size-4 shrink-0" />
+                </button>
+              </>
             )}
-            <ChevronDown aria-hidden className="size-4 shrink-0" />
-          </button>
+          </div>
+          {/* Điện thoại: nút cá nhân cạnh thanh tìm kiếm; máy tính ở góc trên bên phải. */}
+          {size && !wide && !naming && <ProfileMenu onOpen={setSection} className="size-12 rounded-full bg-card text-card-foreground shadow-[0_3px_12px_rgb(20_20_30/0.2)]" />}
         </div>
-        {exploring && !trip && !gu && !guide && (
-        <div className="pointer-events-auto grid grid-cols-5 gap-1 rounded-lg bg-card p-1 shadow-md" role="group" aria-label="Chú thích màu và lọc theo loại">
-          {(Object.keys(KINDS) as Kind[]).map((k) => {
-            const { label, short, plate, icon: Icon } = KINDS[k];
-            const on = kinds.includes(k);
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-label={label}
-                aria-pressed={on}
-                onClick={() => {
-                  setSelectedId(null);
-                  setPicks(null);
-                  setKinds((l) => (on ? l.filter((x) => x !== k) : [...l, k]));
-                }}
-                className={`flex h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-[6px] border-2 text-sm leading-tight font-medium ${
-                  on ? "border-foreground bg-muted" : "border-transparent hover:bg-muted"
-                }`}
-              >
-                <span className={`flex h-6 w-9 items-center justify-center rounded-[4px] ${plate}`}>
-                  <Icon aria-hidden className="size-4" />
-                </span>
-                <span>{short}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Danh sách kéo hết cỡ thì chú thích nhường chỗ, không đè lên quán. */}
+        {legend && (wide || home || snap !== "full" || !!selected) && (
+          <p className="flex w-fit items-center gap-2.5 rounded-full bg-card py-1.5 pr-3 pl-3.5 text-sm font-medium shadow-md md:fixed md:top-5 md:left-[412px]">
+            <span aria-hidden className="glow-dot" style={{ "--glow": "var(--sign)" } as React.CSSProperties} />
+            Đang được nhiều người chấm cao
+          </p>
         )}
       </div>
 
+      {size && wide && (
+        <div className="fixed top-3 z-30 transition-[right] duration-250" style={{ right: chatSide ? CHAT_WIDTH + 24 : detailOpen ? DETAIL_WIDTH + 24 : 12 }}>
+          <ProfileMenu onOpen={setSection} className="size-14 rounded-full bg-card text-card-foreground shadow-[0_3px_12px_rgb(20_20_30/0.2)]" />
+        </div>
+      )}
+
       {placing && !guide && (
-        <div role="status" className="fixed inset-x-3 top-36 z-30 mx-auto flex max-w-sm items-center justify-between gap-2 rounded-lg bg-sign py-1 pr-1 pl-3 text-sm font-semibold text-sign-foreground shadow-lg">
+        <div role="status" className="fixed top-36 right-[76px] left-3 z-30 mx-auto flex max-w-sm md:right-3 items-center justify-between gap-2 rounded-lg bg-sign py-1 pr-1 pl-3 text-sm font-semibold text-sign-foreground shadow-lg">
           Chạm vào bản đồ để ghim
           <Button variant="ghost" className="h-11 px-3" onClick={() => setPlacing(false)}>
             Thôi
@@ -661,106 +1003,115 @@ export function ExploreScreen() {
         </div>
       )}
 
-      {/* Nút bản đồ: điện thoại là một hàng ngay trên sheet để không che ghim; máy tính ở góc phải. */}
-      {(wide || (!guide && (!selected || trip) && (home || snap !== "full"))) && size && (
-        <div
-          className={`pointer-events-none fixed z-20 flex gap-2 transition-[bottom,right] duration-180 *:pointer-events-auto ${
-            wide ? "flex-col items-end" : "inset-x-3 items-center justify-end"
-          }`}
-          style={
-            wide
-              ? { bottom: 24, right: detailOpen && size.w >= 1100 ? DETAIL_WIDTH + 24 : 16 }
-              : { bottom: (home ? homeHeight : sheetHeight(snap, size.h - nav, peek)) + nav + 10 }
-          }
-        >
-          <MapButton label={dark ? "Chuyển giao diện sáng" : "Chuyển giao diện tối"} onClick={flip}>
-            {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
-          </MapButton>
-          {!trip && !guide && (
-            <MapButton label="Ghim một điểm" onClick={() => setPlacing((p) => !p)} pressed={placing}>
-              <MapPin className="size-5" />
-            </MapButton>
-          )}
-          <MapButton
-            label={trip ? "Về chỗ tôi đang đứng" : "Dùng vị trí của tôi"}
-            onClick={trip ? () => void request().then((at) => setFocus({ ...at }), () => {}) : locate}
-          >
-            <LocateFixed className="size-5" />
-          </MapButton>
+      {/* Công cụ bản đồ: điện thoại xếp dọc dưới nút cá nhân; máy tính ở góc dưới bên phải. */}
+      {size && !wide && !chatOpen && !guide && !detailOpen && (home || trip || snap !== "full") && (
+        <div className="pointer-events-none fixed right-3 z-20 flex flex-col gap-2" style={{ top: 76 + under }}>
+          {mapTools}
+          {trip && locateButton}
+        </div>
+      )}
+      {size && wide && (
+        <div className="pointer-events-none fixed bottom-6 z-20 flex flex-col gap-2 transition-[right] duration-250" style={{ right: rightEdge }}>
+          {mapTools}
+          {locateButton}
+        </div>
+      )}
+      {/* Điện thoại đang có sheet: hàng lọc nổi ngay trên sheet. */}
+      {size && !wide && !home && !guide && !trip && !chatOpen && !detailOpen && snap !== "full" && (
+        <div className="pointer-events-none fixed inset-x-3 z-20 transition-[bottom] duration-180" style={{ bottom: sheetHeight(snap, size.h - nav, peek) + nav + 10 }}>
+          {pills}
         </div>
       )}
 
       {size &&
         (wide ? (
           <>
-            {home || guide ? (
-              <section aria-label={guide ? "Ghim vị trí" : "Bắt đầu tìm"} className="fixed top-[76px] left-3 z-20 max-h-[calc(100dvh-88px)] overflow-y-auto rounded-[14px] bg-card shadow-xl" style={{ width: LIST_WIDTH - 24 }}>
-                {pinGuide || homePanel}
+            {guide ? (
+              <section aria-label="Ghim vị trí" className="fixed top-[76px] left-3 z-20 max-h-[calc(100dvh-88px)] overflow-y-auto rounded-3xl bg-card shadow-xl" style={{ width: LIST_WIDTH - 24 }}>
+                {pinGuide}
               </section>
             ) : (
-              <section
-                aria-label={trip ? "Chỉ đường" : gu ? "Gu của bạn" : "Danh sách địa điểm"}
-                className={`fixed bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-[14px] bg-card shadow-xl ${trip || gu ? "top-[76px]" : "top-36"}`}
-                style={{ width: LIST_WIDTH - 24 }}
-              >
-                <div className="min-h-0 flex-1 overflow-y-auto pt-3">
-                  {trip ? (
-                    way
-                  ) : gu ? (
-                    <>
-                      <Button variant="ghost" className="mx-2 mb-1 h-11 underline" onClick={explore}>
-                        Về khám phá
-                      </Button>
-                      {guPanel}
-                    </>
-                  ) : needStep ? (
-                    need
-                  ) : (
-                    <>
-                      <div className="border-b border-border">{header}</div>
-                      {list}
-                    </>
-                  )}
-                </div>
-                {!trip && !needStep && <div className="border-t border-border">{askBar}</div>}
-              </section>
+              !home && (
+                <section
+                  aria-label={trip ? "Chỉ đường" : gu ? "Gu của bạn" : social ? "Bạn bè" : topping ? "Bảng xếp hạng" : "Danh sách địa điểm"}
+                  className="fixed top-[76px] bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-3xl bg-card shadow-xl"
+                  style={{ width: LIST_WIDTH - 24 }}
+                >
+                  <div className="min-h-0 flex-1 overflow-y-auto pt-3">
+                    {trip ? (
+                      way
+                    ) : tab !== "explore" ? (
+                      <>
+                        <Button variant="ghost" className="mx-2 mb-1 h-11 rounded-full underline" onClick={exploring ? explore : reset}>
+                          Về khám phá
+                        </Button>
+                        {gu ? guPanel : social ? peoplePanel : topPanel}
+                      </>
+                    ) : needStep ? (
+                      need
+                    ) : (
+                      <>
+                        <div className="border-b border-border">{header}</div>
+                        {list}
+                      </>
+                    )}
+                  </div>
+                </section>
+              )
+            )}
+            {docked && (
+              <div className="pointer-events-none fixed bottom-3 z-20 flex flex-col items-center gap-2 transition-[right] duration-250" style={{ left: home ? TOOLS : LIST_WIDTH, right: rightEdge + TOOLS - 16 }}>
+                {home && <div className="w-[420px] max-w-full space-y-2">{askPill}{pills}</div>}
+                <nav aria-label="Điều hướng chính" className="pointer-events-auto max-w-full rounded-[28px] bg-card/95 shadow-[0_6px_24px_rgb(20_20_30/0.2)]">
+                  {dock}
+                </nav>
+              </div>
             )}
             {detailOpen && (
-              <aside aria-label="Chi tiết quán" className="fixed top-3 right-3 bottom-3 z-40 overflow-y-auto rounded-[14px] bg-card pt-3 shadow-xl" style={{ width: DETAIL_WIDTH }}>
+              <aside
+                aria-label="Chi tiết quán"
+                className={`fixed bottom-3 z-40 animate-in overflow-y-auto rounded-3xl bg-card pt-3 shadow-xl duration-200 fade-in ${chatSide ? "top-[76px] left-3" : "top-3 right-3"}`}
+                style={{ width: chatSide ? LIST_WIDTH - 24 : DETAIL_WIDTH }}
+              >
                 {detail(false)}
               </aside>
             )}
           </>
-        ) : home || guide ? (
-          <section
-            key={guide ? "guide" : "home"}
-            ref={measureHome}
-            aria-label={guide ? "Ghim vị trí" : "Bắt đầu tìm"}
-            className="fixed inset-x-0 z-20 rounded-t-[14px] bg-card shadow-[0_-6px_24px_rgb(8_16_36/0.25)]"
-            style={{ bottom: nav ? `calc(${nav}px + env(safe-area-inset-bottom))` : 0 }}
-          >
-            <div className={nav ? "" : "pb-[env(safe-area-inset-bottom)]"}>{pinGuide || homePanel}</div>
-          </section>
         ) : (
-          <Sheet snap={snap} viewport={size.h} peek={peek} bottom={nav} onSnap={setSnap} footer={actions}>
-            {trip ? (
-              way
-            ) : selected ? (
-              detail(true)
-            ) : gu ? (
-              guPanel
-            ) : needStep ? (
-              need
+          <>
+            {guide ? (
+              <section key="guide" ref={measureHome} aria-label="Ghim vị trí" className="fixed inset-x-0 bottom-0 z-20 rounded-t-3xl bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(20_20_30/0.25)]">
+                {pinGuide}
+              </section>
+            ) : home ? (
+              <div key="home" ref={measureHome} className="pointer-events-none fixed inset-x-0 bottom-0 z-20 space-y-2">
+                <div className="space-y-2 px-3">
+                  {askPill}
+                  {pills}
+                </div>
+                <nav aria-label="Điều hướng chính" className="pointer-events-auto rounded-t-3xl bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgb(20_20_30/0.18)]" style={{ minHeight: DOCK_HEIGHT }}>
+                  {dock}
+                </nav>
+              </div>
             ) : (
               <>
-                {header}
-                {list}
+                <Sheet resetKey={`${tab}-${selected?.id}-${viewing}-${needStep}`} snap={snap} viewport={size.h} peek={peek} bottom={nav} onSnap={setSnap} footer={actions}>
+                  {trip ? way : selected ? detail(true) : gu ? guPanel : social ? peoplePanel : topping ? topPanel : needStep ? need : (
+                    <>
+                      {header}
+                      {list}
+                    </>
+                  )}
+                </Sheet>
+                {docked && (
+                  <nav aria-label="Điều hướng chính" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]" style={{ minHeight: DOCK_HEIGHT }}>
+                    {dock}
+                  </nav>
+                )}
               </>
             )}
-          </Sheet>
+          </>
         ))}
-
-      {size && !wide && nav > 0 && <TabBar tab={gu ? "gu" : "explore"} onExplore={explore} onGu={showGu} onChat={openChat} />}
 
       <AreaDialog
         open={areaOpen}
@@ -777,6 +1128,7 @@ export function ExploreScreen() {
           moveTo({ type: "district", name });
           setAreaOpen(false);
           setSnap("half");
+          if (!wide) setChatOpen(false);
         }}
         onLocate={locate}
         onPickOnMap={() => {
@@ -789,40 +1141,30 @@ export function ExploreScreen() {
           setKinds(chosen);
           setPoint(null);
           setAreaOpen(false);
-          const food = !chosen.length || chosen.some((k) => k === "restaurant" || k === "cafe");
-          setSnap(food ? "half" : "peek");
+          if (!wide) setChatOpen(false);
+          setSnap(chosen.length === 1 && chosen[0] === "photobooth" ? "peek" : "half");
         }}
       />
       <ChatDrawer
         open={chatOpen}
         side={wide}
+        tall={chatTall}
+        onTall={setChatTall}
+        actions={cards}
         enabled={status.isPending ? null : (status.data?.enabled ?? false)}
         assistant={assistant}
-        picks={picks ? rows : []}
-        onPlace={(id) => {
-          setChatOpen(false);
-          select(id);
-        }}
+        found={picks ? rows.length : null}
+        onRanking={openRanking}
+        onReplay={replay}
+        onSignIn={() => setSection("login")}
         onOpenChange={(open) => {
           setChatOpen(open);
-          if (!open && picks && !wide) setSnap("half");
+          if (open) return;
+          setChatTall(false);
+          if (picks && !wide) setSnap("half");
         }}
       />
+      <AccountDialog section={section} onSection={setSection} onPlace={(id) => void openPlace(id)} />
     </main>
-  );
-}
-
-function MapButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={`flex size-11 items-center justify-center rounded-lg shadow-lg ${pressed ? "bg-sign text-sign-foreground" : "bg-card text-card-foreground"}`}
-    >
-      {children}
-    </button>
   );
 }

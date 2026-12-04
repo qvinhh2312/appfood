@@ -19,7 +19,7 @@ from app.services import limits, ranking
 from app.services.opening_hours import week_minute
 
 # Mức thích suy từ hành vi: mở xem là tín hiệu yếu, lưu và chấm sao cao là mạnh.
-ACTION_WEIGHT = {"view": 1.0, "directions": 3.0, "save": 5.0}
+ACTION_WEIGHT = {"view": 1.0, "directions": 3.0, "save": 5.0, "been": 2.0}
 RATED_WEIGHT = {1: -4.0, 2: -3.0, 3: 0.0, 4: 4.0, 5: 5.0}
 HIDDEN = -5.0
 # Ít hơn mức này thì "người cũng thích" chỉ là ngẫu nhiên, và dễ đoán ra là ai.

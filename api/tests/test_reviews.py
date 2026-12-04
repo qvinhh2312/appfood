@@ -3,12 +3,18 @@
 import io
 import os
 import uuid
+from types import SimpleNamespace
 
 import pytest
-from conftest import LAT, LNG
+from conftest import LAT, LNG, signed
 from PIL import Image
+from sqlalchemy import select
 
 from app.config import settings
+from app.db import SessionLocal
+from app.main import app
+from app.models import Review
+from app.routers.chat import get_optional_client
 from app.services import limits, routing
 
 needs_db = pytest.mark.skipif(not os.getenv("RUN_DB_TESTS"), reason="cần Postgres và Redis")
@@ -31,7 +37,20 @@ def site(client, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "admin_token", TOKEN)
     monkeypatch.setattr(limits, "_SECRET", uuid.uuid4().bytes)
     monkeypatch.setattr(settings, "review_daily_limit_total", 10**9)
-    return client
+    # Duyệt đánh giá có chữ sẽ gọi AI: trong test không bao giờ gọi thật.
+    app.dependency_overrides[get_optional_client] = lambda: FakeRater()
+    yield client
+    app.dependency_overrides.pop(get_optional_client, None)
+
+
+class FakeRater:
+    def __init__(self):
+        self.messages = self
+
+    async def create(self, **request):
+        scores = {"a_khong_gian": 5, "rooftop": 5, "bia_dat": 5}
+        block = SimpleNamespace(type="tool_use", input={"scores": scores})
+        return SimpleNamespace(content=[block])
 
 
 def first_cafe(client):
@@ -40,11 +59,14 @@ def first_cafe(client):
 
 
 @needs_db
-def test_review_waits_for_approval_then_shows_with_photo(site, tmp_path):
+def test_review_waits_for_approval_then_shows_with_photo(site, people, tmp_path):
     place = first_cafe(site)
     url = f"/places/{place['id']}/reviews"
+    assert site.post(url, data={"rating": 5}).status_code == 401  # phải đăng nhập
+    mine = signed(people())
     sent = site.post(
         url,
+        headers=mine,
         data={
             "rating": 4,
             "text": "Mái sân thượng thoáng",
@@ -57,7 +79,7 @@ def test_review_waits_for_approval_then_shows_with_photo(site, tmp_path):
     assert sent.status_code == 202, sent.text
     assert sent.json()["verified"] is True
     assert site.get(url).json() == []
-    assert site.post(url, data={"rating": 5}).status_code == 409
+    assert site.post(url, data={"rating": 5}, headers=mine).status_code == 409
 
     auth = {"Authorization": f"Bearer {TOKEN}"}
     waiting = site.get("/admin/reviews", headers=auth).json()["reviews"]
@@ -70,6 +92,14 @@ def test_review_waits_for_approval_then_shows_with_photo(site, tmp_path):
 
     site.put(f"/admin/reviews/{review['id']}", json={"status": "approved"}, headers=auth)
     assert site.get(url).json()[0]["tags"] == ["rooftop"]
+
+    async def read_aspects():
+        async with SessionLocal() as session:
+            return await session.scalar(
+                select(Review.aspects).where(Review.id == uuid.UUID(review["id"]))
+            )
+
+    assert site.portal.call(read_aspects) == {"a_khong_gian": 5, "rooftop": 5}
     assert site.get(f"/photos/{name}").status_code == 200
     updated = first_cafe(site)
     assert (updated["rating"], updated["review_count"], updated["cover"]) == (4.0, 1, name)
@@ -88,12 +118,14 @@ def test_review_waits_for_approval_then_shows_with_photo(site, tmp_path):
 
 
 @needs_db
-def test_review_rejects_non_images_and_far_check_in(site):
+def test_review_rejects_non_images_and_far_check_in(site, people):
     place = first_cafe(site)
     url = f"/places/{place['id']}/reviews"
-    bad = site.post(url, data={"rating": 3}, files=[("photos", ("a.jpg", b"<svg/>", "image/jpeg"))])
+    mine = signed(people())
+    svg = [("photos", ("a.jpg", b"<svg/>", "image/jpeg"))]
+    bad = site.post(url, data={"rating": 3}, files=svg, headers=mine)
     assert bad.status_code == 422
-    far = site.post(url, data={"rating": 3, "lat": LAT + 0.1, "lng": LNG})
+    far = site.post(url, data={"rating": 3, "lat": LAT + 0.1, "lng": LNG}, headers=mine)
     assert far.json()["verified"] is False
 
 

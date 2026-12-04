@@ -4,7 +4,7 @@ import type { Mention } from "./mentions";
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type Category =
-  "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
+  "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience" | "photobooth" | "hospital";
 
 export const CATEGORIES: Record<Category, { label: string; color: string }> = {
   restaurant: { label: "Quán ăn", color: "#ea580c" },
@@ -12,6 +12,8 @@ export const CATEGORIES: Record<Category, { label: string; color: string }> = {
   fuel: { label: "Trạm xăng", color: "#2563eb" },
   pharmacy: { label: "Hiệu thuốc", color: "#16a34a" },
   convenience: { label: "Tiện lợi", color: "#9333ea" },
+  photobooth: { label: "Photobooth", color: "#be185d" },
+  hospital: { label: "Bệnh viện", color: "#6a3fb5" },
 };
 
 export type Place = {
@@ -89,6 +91,11 @@ export function searchPlaces(
 
 export function getPlace(id: string) {
   return get<Place>(`/places/${encodeURIComponent(id)}`, new URLSearchParams());
+}
+
+/** Mọi cơ sở có tên khớp, gần trước. */
+export function findBranches(q: string, near: LatLng, signal?: AbortSignal) {
+  return get<Place[]>("/places/branches", new URLSearchParams({ ...point(near), q, limit: "40" }), signal);
 }
 
 export function getTrending(area: Area, signal?: AbortSignal) {

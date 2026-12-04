@@ -1,4 +1,4 @@
-# appfood
+# Ngõ Ngon (appfood)
 
 Trợ lý gợi ý địa điểm ăn uống, cafe tại Hà Nội. Thiết kế đầy đủ: [design.md](design.md).
 
@@ -7,7 +7,8 @@ và "đang mở", tìm theo tên không dấu, lịch sử khu vực, nhập d�
 trang nhập liệu tay tại `/admin`.
 
 Đang làm **giai đoạn 2** (agent chat): bảng tick tiêu chí, tìm và xếp hạng, trợ lý chat.
-Chưa có: onboarding sở thích, lưu yêu thích và lịch sử theo tài khoản, nhập Google Takeout.
+Đã có tài khoản (email hoặc Google), hồ sơ sở thích và lịch sử chat. Chưa có: xác nhận email, quên
+mật khẩu, nhập Google Takeout.
 
 ## Cấu trúc
 
@@ -29,7 +30,7 @@ cd api
 python -m venv .venv
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\alembic upgrade head
-.venv\Scripts\python -m app.jobs.import_osm      # tải khoảng 2.000 địa điểm, cần mạng
+.venv\Scripts\python -m app.jobs.import_osm      # nội thành, khoảng 4.400 địa điểm, cần mạng
 .venv\Scripts\uvicorn app.main:app --reload --no-access-log
 ```
 
@@ -51,6 +52,34 @@ Nếu `docker compose up --build` báo `additional privileges requested`, build 
 docker build -t appfood-db db
 docker compose up -d --wait
 ```
+
+## Thêm địa điểm từ Overture Maps
+
+OpenStreetMap ở Hà Nội còn thưa. [Overture Maps](https://docs.overturemaps.org/guides/places) thêm khoảng
+20.000 địa điểm nội thành (CDLA-Permissive-2.0 hoặc Apache-2.0 tuỳ nguồn từng bản ghi):
+
+```powershell
+pip install overturemaps                          # nên cài trong venv riêng
+overturemaps download --bbox=105.74,20.96,105.92,21.10 -f geojson --type=place -o places.geojson
+cd api
+.venv\Scripts\python -m app.jobs.import_overture ..\places.geojson --dry-run   # xem sẽ nhập gì
+.venv\Scripts\python -m app.jobs.import_overture ..\places.geojson
+```
+
+Sao lưu database trước (mục "Nhập liệu tay"). Dữ liệu này phần lớn từ trang Facebook của quán: **không
+có giờ mở cửa**, chưa kiểm chứng, còn lẫn nơi đã đóng hoặc đặt sai loại dù đã lọc theo độ tin cậy và
+tên. Bệnh viện chỉ lấy từ OpenStreetMap.
+
+Không nhập dữ liệu Google Maps: [điều khoản Places API](https://developers.google.cn/maps/documentation/places/web-service/policies)
+không cho lưu lại nội dung (trừ `place_id`) và buộc hiển thị trên bản đồ Google.
+
+## Việc cần gấp và đường tới quán nhiều cơ sở
+
+Trong chat, "hết xăng", "đang ốm", "cần tạp hóa", "chỉ đường tới ..." được nhận ra ngay trên máy
+([web/lib/intent.ts](web/lib/intent.ts)), không tốn lượt AI; câu nói khác đi thì trợ lý chuyển sang
+cùng các thẻ đó. Trạm xăng, hiệu thuốc, tiện lợi tìm trong 2 km, bệnh viện 5 km; không có nơi chắc
+chắn đang mở thì nói rõ và hỏi có mở rộng không. App không chẩn đoán bệnh, trường hợp nặng luôn kèm
+nút gọi 115.
 
 ## Lượt được nhắc từ TikTok và Facebook
 
@@ -104,33 +133,80 @@ Cách agent bị ràng buộc:
 - Toạ độ ghim không gửi cho model. Agent không có tool ghi dữ liệu.
 - Mỗi câu hỏi tối đa 6 lượt tool.
 
-Xếp hạng theo mục 14: độ khớp, điểm đánh giá trong app, độ tin cậy dữ liệu, khoảng cách và lượt
-được nhắc ("điểm cùng gu" chưa có vì chưa có tài khoản). Giao diện hiện từng phần điểm và nói vì
+Chỉ quán có bằng chứng khớp ít nhất một điều cần tìm mới được gợi ý. Xếp hạng theo mục 14 và 25: độ
+khớp, điểm đánh giá theo từng tiêu chí, độ tin cậy dữ liệu, khoảng cách và lượt được nhắc (thêm điểm theo gu khi đã đồng ý ghi nhớ, mục 19). Giao diện hiện từng phần điểm và nói vì
 sao quán này đứng trên quán kia. Quán chưa được gắn tag có thể được đoán tag từ tên hoặc dữ liệu OSM, và giao diện ghi rõ
 là đoán.
 
+## Tài khoản và hồ sơ
+
+Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
+(`alembic upgrade head`, tới 0011). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
+lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
+khẩu thì chưa lấy lại được.
+
+Bật đăng nhập Google: tạo OAuth client loại "Web application" trong Google Cloud Console, thêm
+`http://localhost:3000` (và tên miền thật) vào "Authorized JavaScript origins", rồi ghi
+`GOOGLE_CLIENT_ID=...` vào `.env` và chạy lại API. Chưa đặt thì nút Google không hiện. Email đã có tài
+khoản mật khẩu mà đăng nhập bằng Google thì chuyển hẳn sang Google, mật khẩu cũ và các phiên cũ bị xoá
+(app chưa xác nhận email nên không tin mật khẩu đặt trước).
+
 ## Đánh giá kèm ảnh
 
-Trên thẻ quán bấm "Viết đánh giá, gửi ảnh": chấm sao, tối đa 4 ảnh, đặc điểm của quán. Chưa có
-đăng nhập (thiết kế mục 15 dùng tài khoản Google, cần OAuth client của chủ app), nên **mọi đánh giá
-chờ duyệt** ở `/admin`, tab "Đánh giá". Từ chối thì xoá hẳn ảnh.
+Cần đăng nhập. Trên thẻ quán bấm "Viết đánh giá, gửi ảnh": chấm sao, tối đa 4 ảnh, đặc điểm của
+quán. **Mọi đánh giá chờ duyệt** ở `/admin`, tab "Đánh giá". Từ chối thì xoá hẳn ảnh.
 
 - Ảnh được thu nhỏ trên máy người gửi, máy chủ ghi lại thành JPEG nên không giữ EXIF và toạ độ
   chụp. Ảnh lưu ở `api/uploads/` (đổi bằng `UPLOAD_DIR`); sao lưu cùng database.
 - Chọn "Mình đang ở quán" và đứng trong 150 m thì có nhãn "Gửi tại quán"; toạ độ không được lưu.
-- Mỗi người một đánh giá cho một quán, tối đa 5 đánh giá một ngày (`REVIEW_DAILY_LIMIT`), nhận
-  theo mã băm của IP.
-- Đặc điểm trong đánh giá đã duyệt được tính khi xếp hạng. Nội dung đánh giá không gửi cho model.
+- Mỗi tài khoản một đánh giá cho một quán, tối đa 5 đánh giá một ngày (`REVIEW_DAILY_LIMIT`).
+- Đặc điểm trong đánh giá đã duyệt được tính khi xếp hạng. Lúc duyệt, chữ của đánh giá được gửi cho
+  model để chấm từng khía cạnh (design.md mục 25); chưa có key chat thì bỏ qua bước này.
 
 ## Ghim trước khi gợi ý, và gu của bạn
 
 Nói tên chỗ trong chat thì trợ lý đưa bản đồ tới đó để người dùng ghim điểm, chọn bán kính và nói
 muốn tìm gì, rồi mới hỏi thêm.
 
-"Gu của bạn" gợi ý lai (design.md mục 19): lọc theo đặc điểm quán đã thích, và lọc cộng tác khi có ít
+"Gu của bạn" liệt kê quán đã lưu và ghi chú. Khi tìm quán, gợi ý lai (design.md mục 19): lọc theo đặc điểm quán đã thích, và lọc cộng tác khi có ít
 nhất 3 người từ 2 mạng khác nhau cùng thích. Chạy thử trên một máy sẽ không thấy phần cộng tác; phần
 theo đặc điểm cần quán đã thích có tag (gắn ở `/admin`). Đặt `IP_HASH_SECRET` trong `.env`, nếu không
 gu mất mỗi lần khởi động lại máy chủ. Giới hạn ghi nhớ: `EVENT_DAILY_LIMIT` (mặc định 600 mỗi người).
+
+## Bảng xếp hạng và photobooth
+
+`GET /top?group=cafe|quan_an|nha_hang|photobooth&period=week|month|all` xếp theo lượt xem, hỏi đường, lưu
+và đánh giá tốt; thêm `lat`, `lng`, `radius_m` để chỉ lấy một vùng. `GET /top/best` trả các quán được
+vinh danh (chấm phát sáng trên bản đồ). Cả hai trống cho tới khi có người dùng và đánh giá
+(design.md mục 20, 21). Photobooth trên OpenStreetMap rất ít; thêm quán ở `/admin`.
+
+## Thu thập bằng chứng từ web
+
+Tìm bài viết theo một nhu cầu, khớp tên quán với database rồi đưa vào hàng chờ duyệt ở `/admin`, tab
+"Link mạng xã hội":
+
+```
+cd api
+.venv\Scripts\python -m app.jobs.gather_evidence "quán cafe yên tĩnh ngồi làm việc" --category cafe --area "Cầu Giấy"
+```
+
+Thêm `--dry-run` để chỉ xem. Cần `OPENROUTER_API_KEY`; mỗi lần chạy tốn vài cent. Kết quả mỗi lần có
+thể khác. Mở bài và đối chiếu địa chỉ, đặc điểm trước khi duyệt: bài gom hay ghép đặc điểm trái nhau
+và chuỗi nhiều cơ sở có thể bị gán nhầm cơ sở. Không lấy dữ liệu Google Maps.
+
+## Chấm trợ lý
+
+Trợ lý được cải tiến bằng prompt và tool, đo bằng bộ tình huống chạy qua máy chủ đang bật:
+
+```
+cd api
+.venv\Scripts\python evals/agent_eval.py            # tất cả
+.venv\Scripts\python evals/agent_eval.py --only hot_tuan,ngoai_le
+```
+
+Mỗi tin nhắn gọi LLM thật, tốn tiền và tính vào hạn mức chat trong ngày. Chạy lại sau khi sửa
+`app/agent/prompt.py` hoặc đổi model; gặp lỗi mới ngoài thực tế thì thêm một tình huống.
 
 ## Chỉ đường trong app
 
@@ -163,6 +239,14 @@ docker compose exec -T db pg_dump -U appfood -Fc -f /tmp/appfood.dump appfood
 docker compose cp db:/tmp/appfood.dump .ppfood.dump
 ```
 
+## Theo dõi gu và biểu tượng
+
+- Hồ sơ mặc định kín. Người dùng tự bật "Công khai hồ sơ" ở mục Bạn bè thì người khác mới xem được
+  tên, quán muốn đi, đã đi, đánh giá đã duyệt và theo dõi được (design.md mục 26).
+- Chưa có chặn và báo cáo người dùng. Nên làm trước khi mở cho nhiều người.
+- Biểu tượng 3D trong `web/public/icons3d` là Microsoft Fluent Emoji, giấy phép MIT (xem `LICENSE.txt`
+  cùng thư mục).
+
 ## Kiểm tra
 
 ```powershell
@@ -185,9 +269,12 @@ npm run build
 | `GET /places/{id}` | Chi tiết một địa điểm |
 | `POST /search/criteria` | Tìm và xếp hạng theo bảng tick |
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
+| `GET /places/branches` | Mọi cơ sở có tên khớp (`q`, `lat`, `lng`), gần trước |
+| `/account/register`, `/google`, `/login`, `/logout`, `/me`, `/password`, `/delete`, `/reviews`, `/conversations` | Tài khoản, hồ sơ, lịch sử |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
 | `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh |
-| `POST /me/events`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
+| `POST /me/events`, `/me/note`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
+| `GET /top`, `GET /top/best`, `POST /places/{id}/hit` | Bảng xếp hạng, quán được vinh danh; đếm lượt xem, hỏi đường ẩn danh |
 | `POST /route` | Chỉ đường (`start`, `end`, `mode`: `motorbike`, `walk`, `car`) |
 | `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
 | `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key |
@@ -196,11 +283,13 @@ Tài liệu tương tác: http://localhost:8000/docs
 
 ## Giới hạn hiện tại
 
-- Phần lớn địa điểm trên OSM không ghi giờ mở cửa. Bộ lọc "Đang mở" chỉ trả nơi chắc chắn
+- Chỉ khoảng 800 trong gần 25.000 địa điểm có giờ mở cửa; Overture không có giờ. Bộ lọc "Đang mở" chỉ trả nơi chắc chắn
   đang mở và cho biết bao nhiêu nơi bị ẩn. Cần nhập tay giờ cho các quán nổi bật (mục 11).
-- Vùng nhập là 3 khung chữ nhật gần đúng, vì cấp quận đã bỏ từ 01/07/2025.
+- Vùng nhập và các "khu" là khung gần đúng, vì cấp quận đã bỏ từ 01/07/2025.
 - Giờ ngày lễ (`PH`) và cú pháp `opening_hours` phức tạp chưa hỗ trợ; được coi là "chưa rõ".
-- Chưa có tài khoản, nên lịch sử khu vực chỉ lưu trong trình duyệt.
+- Lịch sử khu vực chỉ lưu trong trình duyệt, kể cả khi đã đăng nhập.
+- Chưa xác nhận email, chưa có quên mật khẩu, chưa nhận người dưới 16 tuổi.
+- Tag mục đích đi (nhậu, hẹn hò, gia đình) gần như trống, nên xếp theo mục đích chưa thấy tác dụng.
 - Mới giới hạn tần suất cho chat, link, đánh giá và chỉ đường; chưa giới hạn các API đọc (cần
   trước khi mở công khai).
 - Chat mới thử tay vài lượt qua OpenRouter; bộ 50 câu hỏi mẫu (mục 16) chưa có.
@@ -214,4 +303,4 @@ Tài liệu tương tác: http://localhost:8000/docs
 ## Nguồn dữ liệu
 
 Dữ liệu địa điểm © những người đóng góp [OpenStreetMap](https://www.openstreetmap.org/copyright),
-giấy phép ODbL. Bản đồ nền mặc định từ [OpenFreeMap](https://openfreemap.org).
+giấy phép ODbL, và [Overture Maps Foundation](https://docs.overturemaps.org/attribution). Bản đồ nền mặc định từ [OpenFreeMap](https://openfreemap.org).

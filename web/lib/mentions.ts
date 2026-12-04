@@ -1,12 +1,12 @@
 export type Mention = {
-  platform: "tiktok" | "facebook";
+  platform: "tiktok" | "facebook" | "web";
   url: string;
   author: string | null;
   purposes: string[];
   posted_at: string;
 };
 
-export const PLATFORM = { tiktok: "TikTok", facebook: "Facebook" } as const;
+export const PLATFORM = { tiktok: "TikTok", facebook: "Facebook", web: "Web" } as const;
 
 const who = (m: Mention) => (m.author ?? m.url).toLowerCase();
 

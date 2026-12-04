@@ -25,5 +25,9 @@ export function wishes(text: string, catalog: TagCatalog | undefined): Wishes {
     : MEAL.test(text.toLowerCase().normalize("NFC"))
       ? "restaurant"
       : ([...found].sort((a, b) => b.keys.length - a.keys.length).find((f) => f.keys.length)?.kind ?? null);
-  return { category, preferred: found.find((f) => f.kind === category)?.keys ?? [] };
+  const preferred = found.find((f) => f.kind === category)?.keys ?? [];
+  // "Nhậu" không nằm trong nhãn "Đi nhậu, có bia" theo cụm, nên nhận riêng.
+  const drinking = category === "restaurant" && /(^|\s)(nhậu|lai rai)($|[\s,.!?])/.test(text.toLowerCase().normalize("NFC"));
+  const known = (catalog?.restaurant ?? []).some((group) => group.tags.some((tag) => tag.key === "nhau"));
+  return { category, preferred: drinking && known && !preferred.includes("nhau") ? ["nhau", ...preferred] : preferred };
 }

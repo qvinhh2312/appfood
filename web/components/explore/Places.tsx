@@ -1,18 +1,24 @@
 "use client";
 
-import { ArrowLeft, Navigation, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Bookmark, Check, ImageOff, Navigation, Newspaper, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import type { Row } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
+import { icon3d, iconKey } from "@/lib/icons";
 import { PLATFORM } from "@/lib/mentions";
-import { photoUrl } from "@/lib/reviews";
+import { DID, placePeople } from "@/lib/people";
+import { getReviews, photoUrl } from "@/lib/reviews";
+import { Avatar } from "./Avatar";
 import { KINDS } from "./kinds";
-import { Preference } from "./Preference";
+import { KeptNote } from "./Note";
+import { ActionPills, Marks } from "./Preference";
 import { Reviews } from "./Reviews";
-import { Rating } from "./Stars";
+import { formatRating, Rating } from "./Stars";
 
 function Opening({ row }: { row: Row }) {
   if (row.isOpen === null) return <span className="text-muted-foreground">Chưa rõ giờ mở cửa</span>;
@@ -35,6 +41,8 @@ type ListProps = {
   onSelect: (id: string) => void;
   onReset: () => void;
   onRetry: () => void;
+  /** Thêm dưới mỗi quán, ngoài vùng chạm mở chi tiết. */
+  below?: (row: Row) => React.ReactNode;
 };
 
 const SHOWN = 60;
@@ -53,7 +61,7 @@ function Notice({ title, text, action, onAction }: { title: string; text: string
   );
 }
 
-export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset, onRetry }: ListProps) {
+export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset, onRetry, below }: ListProps) {
   if (state === "loading") return <Notice title="Đang tìm quán…" text="Đợi mình một chút." />;
   if (state === "error")
     return <Notice title="Không tải được danh sách" text="Kiểm tra mạng, hoặc máy chủ chưa chạy." action="Thử lại" onAction={onRetry} />;
@@ -70,7 +78,6 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
     <ol>
       {rows.slice(0, SHOWN).map((row) => {
         const kind = KINDS[row.kind];
-        const Icon = kind.icon;
         return (
           <li key={row.id} className="border-t border-border first:border-t-0">
             <button
@@ -81,39 +88,47 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
                 row.id === selectedId ? "bg-muted" : ""
               }`}
             >
-              <span className={`enamel flex w-11 shrink-0 flex-col items-center justify-center gap-0.5 self-stretch py-1.5 ${kind.plate}`}>
-                {numbered && <span className="font-heading text-2xl leading-none font-bold">{row.rank}</span>}
-                <Icon aria-hidden className={numbered ? "size-4" : "size-6"} />
+              <span className="relative mt-0.5 flex size-12 shrink-0 items-center justify-center rounded-full bg-muted">
+                <img src={icon3d(iconKey(row.kind, row.name))} alt="" width={34} height={34} loading="lazy" className="icon3d size-[34px]" />
+                {numbered ? (
+                  <span className="font-heading absolute -top-1 -left-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-pink px-1.5 text-sm leading-none font-bold text-pink-foreground">{row.rank}</span>
+                ) : (
+                  <span aria-hidden className={`absolute top-0 right-0 size-3.5 rounded-full border-2 border-card ${kind.plate}`} />
+                )}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-heading truncate text-xl leading-snug font-semibold">{row.name}</span>
+                  <span className="font-heading line-clamp-2 text-lg font-semibold">{row.name}</span>
                   {row.distance !== null && <span className="shrink-0 text-sm text-muted-foreground">{formatDistance(row.distance)}</span>}
+                </span>
+                {/* Một dòng để quyết nhanh: sao, đang mở hay không; địa chỉ xuống dưới. */}
+                <span className="flex flex-wrap items-center gap-x-3 text-sm">
+                  {row.rating !== null && <Rating value={row.rating} count={row.reviews} />}
+                  <Opening row={row} />
+                  {row.sources > 0 && <span className="text-muted-foreground">{row.sources} nguồn nhắc tới</span>}
                 </span>
                 <span className="block truncate text-sm text-muted-foreground">
                   <span className="sr-only">{kind.label}. </span>
                   {row.address ?? "Chưa có địa chỉ"}
                 </span>
-                {row.rating !== null && (
-                  <span className="block text-sm">
-                    <Rating value={row.rating} count={row.reviews} />
-                  </span>
-                )}
-                <span className="block truncate text-sm">
-                  <Opening row={row} />
-                  {row.sources > 0 && <span className="text-muted-foreground">, {row.sources} nguồn nhắc tới</span>}
-                </span>
                 {row.matched.length > 0 && <span className="mt-1 block text-sm font-medium text-open">Hợp: {matchedText(row)}</span>}
                 {row.missed.length > 0 && <span className="block text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
-                {row.because.map((line) => (
+                {row.friend && (
+                  <span className="mt-1 block text-sm font-medium italic">
+                    {row.friend.name} {DID[row.friend.did]}
+                  </span>
+                )}
+                {row.honour && <Honour row={row} />}
+                {[...row.because, ...row.notes].map((line) => (
                   <span key={line} className="mt-1 block text-sm font-medium text-pretty">
                     {line}
                   </span>
                 ))}
-                <span className="mt-1 block text-sm text-pretty text-muted-foreground">{row.why}</span>
+                {row.why && <span className="mt-1 block text-sm text-pretty text-muted-foreground">{row.why}</span>}
               </span>
-              {row.cover && <img src={photoUrl(row.cover)} alt="" loading="lazy" className="size-20 shrink-0 self-center rounded-[6px] object-cover" />}
+              {row.cover && <img src={photoUrl(row.cover)} alt="" loading="lazy" className="size-20 shrink-0 self-center rounded-xl object-cover" />}
             </button>
+            {below?.(row)}
           </li>
         );
       })}
@@ -126,6 +141,52 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
   );
 }
 
+const SOURCES: Record<string, string> = {
+  osm: "OpenStreetMap",
+  overture: "Overture Maps (phần lớn lấy từ trang Facebook của quán, chưa kiểm chứng)",
+};
+
+/** Lời vinh danh đi cùng chấm phát sáng của quán trên bản đồ. */
+export function Honour({ row }: { row: Row }) {
+  return (
+    <span className="mt-1 flex items-start gap-2.5 text-sm font-medium text-pretty">
+      <span aria-hidden className="glow-dot mt-0.5 ml-1.5 shrink-0" style={{ "--glow": KINDS[row.kind].glow } as React.CSSProperties} />
+      {row.honour}
+    </span>
+  );
+}
+
+const decimal = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+
+/** Điểm đánh giá của quán theo từng tiêu chí, kèm số lượt nói về tiêu chí đó. */
+function Criteria({ quality }: { quality: NonNullable<NonNullable<Row["score"]>["quality"]> }) {
+  return (
+    <div className="space-y-1 border-t border-border pt-2 text-sm">
+      <h4 className="font-semibold">
+        Điểm đánh giá theo tiêu chí: {decimal(quality.score)}/5, từ {quality.reviews} đánh giá
+      </h4>
+      <table className="w-full">
+        <caption className="sr-only">Điểm từng tiêu chí</caption>
+        <tbody>
+          {quality.parts.map((part) => (
+            <tr key={part.label} className="align-top">
+              <th scope="row" className="py-0.5 pr-2 text-left font-normal">
+                {part.label}
+                {part.importance > 1 && <span className="font-medium"> (bạn chọn)</span>}
+              </th>
+              <td className="py-0.5 pr-2 text-right font-semibold whitespace-nowrap">{decimal(part.score)}</td>
+              <td className="py-0.5 text-right whitespace-nowrap text-muted-foreground">{part.reviews} lượt</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-pretty text-muted-foreground">
+        Ít lượt thì điểm nằm gần mức chung {decimal(quality.mean)} (như có sẵn {decimal(quality.prior_count)} đánh giá ở mức đó).
+      </p>
+    </div>
+  );
+}
+
 /** Điểm hợp được tính từ đâu, để người dùng tự cân. */
 function Why({ row }: { row: Row }) {
   return (
@@ -134,7 +195,12 @@ function Why({ row }: { row: Row }) {
         Vì sao gợi ý: hạng {row.rank}, điểm hợp {row.score!.total}/100
       </h3>
       <p className="text-sm">{row.why}</p>
-      {row.because.map((line) => (
+      {row.rating !== null && (
+        <p className="text-sm">
+          <Rating value={row.rating} count={row.reviews} />
+        </p>
+      )}
+      {[...row.because, ...row.notes].map((line) => (
         <p key={line} className="text-sm font-medium">
           {line}
         </p>
@@ -154,6 +220,7 @@ function Why({ row }: { row: Row }) {
           </li>
         ))}
       </ul>
+      {row.score!.quality && <Criteria quality={row.score!.quality} />}
     </section>
   );
 }
@@ -165,94 +232,206 @@ type DetailProps = {
   locate: () => Promise<LatLng>;
   onDirections: () => void;
   onClose: () => void;
+  onPerson: (id: string) => void;
 };
 
-export function PlaceDetailView({ row, back, catalog, locate, onDirections, onClose }: DetailProps) {
-  const kind = KINDS[row.kind];
-  const Icon = kind.icon;
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+/** Việc làm ngay với quán, nổi ở đáy thẻ. */
+export function PlaceActions({ row, onDirections }: { row: Row; onDirections: () => void }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const share = async () => {
+    const url = `${location.origin}/?quan=${encodeURIComponent(row.id)}`;
+    try {
+      if (navigator.share) return await navigator.share({ title: row.name, url });
+      await navigator.clipboard.writeText(url);
+      setCopied("Đã chép link");
+    } catch (failed) {
+      if ((failed as Error).name !== "AbortError") setCopied(url);
+    }
+  };
   return (
-    <article className="space-y-4 px-4 pt-1 pb-6">
-      <div className="flex items-start gap-2">
-        <Button variant="ghost" className="size-11 shrink-0" onClick={onClose} aria-label={back ? "Về danh sách" : "Đóng"}>
-          {back ? <ArrowLeft className="size-5" /> : <X className="size-5" />}
+    <div className="px-1 py-1">
+      {copied && (
+        <p role="status" className="px-2 text-sm break-all">
+          {copied}
+        </p>
+      )}
+      <ActionPills key={row.id} id={row.id}>
+        <Button className="h-12 shrink-0 gap-1.5 rounded-full px-3 text-sm font-semibold" onClick={onDirections}>
+          <Navigation aria-hidden className="size-4" /> Chỉ đường
         </Button>
-        <div className={`enamel min-w-0 flex-1 px-3 py-2 ${kind.plate}`}>
-          <h2 className="font-heading text-2xl leading-tight font-bold">{row.name}</h2>
-          <p className="flex items-center gap-1.5 text-sm font-medium">
-            <Icon aria-hidden className="size-4" /> {kind.label}
-          </p>
-        </div>
-      </div>
-      {row.cover && <img src={photoUrl(row.cover)} alt={`Ảnh tại ${row.name}`} className="h-44 w-full rounded-[6px] object-cover" />}
-      {/* Điện thoại có các nút này ở đáy sheet. */}
-      <div className="space-y-2 max-md:hidden">
-        <Button className="enamel h-12 w-full gap-2 text-base font-semibold" onClick={onDirections}>
-          <Navigation className="size-5" /> Chỉ đường
+        <Button variant="outline" className="h-12 shrink-0 gap-1.5 rounded-full px-3 text-sm" onClick={() => void share()}>
+          Chia sẻ
         </Button>
-        {!back && <Preference id={row.id} />}
-        <p className="text-sm text-muted-foreground">Chỉ đường đi từ vị trí của bạn, xem ngay trên bản đồ này.</p>
-      </div>
-      {row.score && <Why row={row} />}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted-foreground">Mở cửa</dt>
-        <dd>
-          <Opening row={row} />
-          {row.hours && <span>, {row.hours}</span>}
-        </dd>
-        <dt className="text-muted-foreground">Địa chỉ</dt>
-        <dd>{row.address ?? "Chưa có địa chỉ"}</dd>
-        {row.distance !== null && (
-          <>
-            <dt className="text-muted-foreground">Cách</dt>
-            <dd>
-              {formatDistance(row.distance)} đường chim bay từ {row.fromMe ? "chỗ bạn đứng" : "tâm vùng đang tìm"}
-            </dd>
-          </>
+        {row.mentions.length > 0 && (
+          <Button variant="outline" className="h-12 shrink-0 gap-1.5 rounded-full px-3 text-sm" onClick={() => scrollTo("bai-dang")}>
+            <Newspaper aria-hidden className="size-4" /> Bài đăng
+          </Button>
         )}
-        {row.matched.length > 0 && (
-          <>
-            <dt className="text-muted-foreground">Hợp</dt>
-            <dd className="font-medium text-open">{matchedText(row)}</dd>
-          </>
-        )}
-        {row.missed.length > 0 && (
-          <>
-            <dt className="text-muted-foreground">Chưa thấy</dt>
-            <dd>{row.missed.join(", ")}</dd>
-          </>
-        )}
-      </dl>
-      {row.tags.length > 0 && (
-        <ul className="flex flex-wrap gap-2" aria-label="Đặc điểm">
-          {row.tags.map((tag) => (
-            <li key={tag}>
-              <Badge variant="secondary" className="h-7 px-2.5 text-sm">
-                {tag}
-              </Badge>
+      </ActionPills>
+    </div>
+  );
+}
+
+/** "Ai lưu quán này": số đếm gộp và những người để hồ sơ công khai, người bạn theo dõi đứng trước. */
+function Around({ id, onPerson }: { id: string; onPerson: (id: string) => void }) {
+  const around = useQuery({ queryKey: ["people", "place", id], queryFn: () => placePeople(id) });
+  if (around.isPending) return <p className="text-sm text-muted-foreground">Đang xem ai đã lưu quán…</p>;
+  if (around.isError)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Chưa tải được ai đã lưu quán.{" "}
+        <button type="button" className="h-11 font-medium text-link underline" onClick={() => void around.refetch()}>
+          Thử lại
+        </button>
+      </p>
+    );
+  const { want, been, good, poor, people } = around.data;
+  const counts = [
+    { icon: Bookmark, n: want, what: "muốn đi" },
+    { icon: Check, n: been, what: "đã đi" },
+    { icon: ThumbsUp, n: good, what: "khen (từ 4 sao)" },
+    { icon: ThumbsDown, n: poor, what: "chê (từ 2,5 sao trở xuống)" },
+  ];
+  return (
+    <section aria-label="Ai lưu quán này" className="space-y-2 rounded-2xl border border-border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-heading text-lg font-semibold">Ai lưu quán này</h3>
+        <ul className="flex gap-3 text-sm">
+          {counts.map(({ icon: Icon, n, what }) => (
+            <li key={what} title={what} className="flex items-center gap-1 font-semibold">
+              <Icon aria-hidden className="size-4" /> {n}
+              <span className="sr-only"> {what}</span>
             </li>
           ))}
         </ul>
+      </div>
+      {people.length ? (
+        <ul className="no-scrollbar flex gap-1 overflow-x-auto">
+          {people.map((p) => (
+            <li key={p.id} className="shrink-0">
+              <button type="button" onClick={() => onPerson(p.id)} className="flex w-20 flex-col items-center gap-1 rounded-xl py-1">
+                <Avatar name={p.name} className={`size-12 text-xl ${p.followed ? "outline-3 outline-offset-1 outline-foreground" : ""}`} />
+                <span className="max-w-full truncate text-sm font-semibold">{p.name}</span>
+                <span className="text-sm leading-tight text-muted-foreground">{p.rating !== null ? `${formatRating(p.rating)} sao` : DID[p.did]}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-pretty text-muted-foreground">
+          {want || been ? "Chưa ai trong số này để hồ sơ công khai." : "Chưa ai lưu quán này. Bạn bấm \"Muốn đi\" là người đầu tiên."}
+        </p>
       )}
-      {row.mentions.length > 0 && (
-        <section>
-          <h3 className="font-heading text-lg font-semibold">Bài đăng nhắc tới quán</h3>
-          <ul>
-            {row.mentions.map((m) => (
-              <li key={m.url}>
-                <a href={m.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-sm text-link underline">
-                  {PLATFORM[m.platform]}
-                  {m.author ? `, ${m.author}` : ""}
-                </a>
+    </section>
+  );
+}
+
+/** Ảnh người đánh giá đã gửi; chưa có thì nói chưa có. */
+function Photos({ row }: { row: Row }) {
+  const reviews = useQuery({ queryKey: ["reviews", row.id], queryFn: () => getReviews(row.id) });
+  const names = [...new Set([...(row.cover ? [row.cover] : []), ...(reviews.data?.flatMap((r) => r.photos) ?? [])])].slice(0, 12);
+  if (!names.length)
+    return (
+      <p className="flex h-20 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-input text-sm text-muted-foreground">
+        <ImageOff aria-hidden className="size-5" /> Chưa có ảnh từ người đã đến
+      </p>
+    );
+  return (
+    <ul aria-label="Ảnh từ người đã đến" className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4" data-vaul-no-drag>
+      {names.map((name, i) => (
+        <li key={name} className="shrink-0 snap-start">
+          <img src={photoUrl(name)} alt={`Ảnh ${i + 1} tại ${row.name}`} loading="lazy" className="h-48 w-40 rounded-2xl object-cover" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PlaceDetailView({ row, back, catalog, locate, onDirections, onClose, onPerson }: DetailProps) {
+  const kind = KINDS[row.kind];
+  const around = useQuery({ queryKey: ["people", "place", row.id], queryFn: () => placePeople(row.id) });
+  const want = around.data?.want ?? 0;
+  return (
+    <article className="px-4 pt-1">
+      <div className="space-y-4 pb-5">
+        <header className="flex items-center gap-2">
+          <Button variant="ghost" className="-ml-3 size-11 shrink-0 rounded-full" onClick={onClose} aria-label={back ? "Về danh sách" : "Đóng"}>
+            {back ? <ArrowLeft className="size-6" /> : <X className="size-6" />}
+          </Button>
+          <img src={icon3d(iconKey(row.kind, row.name))} alt="" width={64} height={64} className="icon3d size-16 shrink-0" />
+          <h2 className="font-heading min-w-0 text-2xl leading-[1.35] font-bold break-words uppercase">{row.name}</h2>
+        </header>
+        <div className="space-y-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
+            {want > 0 && <span className="rounded-full bg-pink px-2.5 py-0.5 text-sm font-bold text-pink-foreground">{want} người muốn đi</span>}
+            <span className="flex items-center gap-1.5 font-semibold">
+              <span aria-hidden className={`size-3 rounded-full ${kind.plate}`} /> {kind.label}
+            </span>
+            {row.rating !== null ? <Rating value={row.rating} count={row.reviews} /> : <span className="text-sm text-muted-foreground">Chưa có điểm đánh giá</span>}
+          </p>
+          <p className="text-base">
+            <Opening row={row} />
+            {row.hours && <span className="text-muted-foreground">, {row.hours}</span>}
+          </p>
+        </div>
+        <Marks key={row.id} id={row.id} />
+        <KeptNote id={row.id} />
+        <Photos row={row} />
+        {row.honour && (
+          <div className="-rotate-1 rounded-2xl bg-pink px-3 pt-1 pb-2 text-pink-foreground">
+            <Honour row={row} />
+          </div>
+        )}
+        <div className="space-y-1">
+          <p className="text-base font-semibold text-pretty">{row.address ?? "Chưa có địa chỉ"}</p>
+          {row.distance !== null && (
+            <p className="text-sm text-muted-foreground">
+              Cách {formatDistance(row.distance)} đường chim bay từ {row.fromMe ? "chỗ bạn đứng" : "tâm vùng đang tìm"}
+            </p>
+          )}
+          {row.matched.length > 0 && <p className="text-sm font-medium text-open">Hợp: {matchedText(row)}</p>}
+          {row.missed.length > 0 && <p className="text-sm text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</p>}
+        </div>
+        {row.tags.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Đặc điểm">
+            {row.tags.map((tag) => (
+              <li key={tag}>
+                <Badge variant="secondary" className="h-7 rounded-full px-3 text-sm">
+                  {tag}
+                </Badge>
               </li>
             ))}
           </ul>
-          <p className="text-sm text-muted-foreground">Ý kiến của người đăng, có thể là quảng cáo.</p>
-        </section>
-      )}
-      <Reviews row={row} catalog={catalog} locate={locate} />
-      <p className="text-sm text-muted-foreground">
-        Dữ liệu từ OpenStreetMap và người nhập, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}.
-      </p>
+        )}
+        {row.score && <Why row={row} />}
+        <Around id={row.id} onPerson={onPerson} />
+        {row.mentions.length > 0 && (
+          <section id="bai-dang">
+            <h3 className="font-heading text-lg font-semibold">Bài đăng nhắc tới quán</h3>
+            <ul>
+              {row.mentions.map((m) => (
+                <li key={m.url}>
+                  <a href={m.url} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-sm text-link underline">
+                    {PLATFORM[m.platform]}
+                    {m.author ? `, ${m.author}` : ""}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-muted-foreground">Ý kiến của người đăng, có thể là quảng cáo.</p>
+          </section>
+        )}
+        <Reviews row={row} catalog={catalog} locate={locate} onPerson={onPerson} />
+        <p className="text-sm text-muted-foreground">
+          Dữ liệu từ {SOURCES[row.source] ?? "người nhập"}, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}. Chỉ đường đi ngay trên bản đồ này.
+        </p>
+      </div>
+      {/* Điện thoại có các nút này ở đáy sheet. */}
+      <div className="sticky bottom-0 -mx-4 border-t border-border bg-card max-md:hidden">
+        <PlaceActions row={row} onDirections={onDirections} />
+      </div>
     </article>
   );
 }

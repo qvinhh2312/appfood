@@ -1,11 +1,12 @@
 """Nhập địa điểm từ OpenStreetMap (giấy phép ODbL, phải ghi nguồn).
 
-python -m app.jobs.import_osm                    # cả 3 khu vực
+python -m app.jobs.import_osm                    # toàn nội thành
 python -m app.jobs.import_osm --area cau-giay
 """
 
 import argparse
 import asyncio
+import re
 import sys
 import time
 
@@ -29,7 +30,17 @@ AMENITY = {
     "cafe": "cafe",
     "fuel": "fuel",
     "pharmacy": "pharmacy",
+    "photo_booth": "photobooth",
+    # Chỉ bệnh viện: phòng khám trên OSM quá lẫn lộn để chỉ cho người đang ốm.
+    "hospital": "hospital",
 }
+SHOP = {"convenience": "convenience", "supermarket": "convenience"}
+# Chỉ dẫn người đang ốm tới nơi tên rõ là bệnh viện, không phải trạm y tế hay nha khoa.
+HOSPITAL_NAME = re.compile(r"^b[ệê]nh vi[ệê]n\b|hospital", re.IGNORECASE)
+# Vùng nhập rộng hơn ba quận quản lý ở /admin: toàn nội thành.
+IMPORT_AREAS = {**AREAS, "noi-thanh": (20.96, 105.74, 21.10, 105.92)}
+# Tiệm photobooth trên OSM thường chỉ ghi shop=photo, nên nhận theo tên.
+BOOTH_NAME = "photo ?booth|photoism|life4cuts"
 
 
 def build_query(bbox: tuple[float, float, float, float]) -> str:
@@ -37,7 +48,8 @@ def build_query(bbox: tuple[float, float, float, float]) -> str:
     return (
         "[out:json][timeout:90];("
         f'nwr["amenity"~"^({"|".join(AMENITY)})$"]({box});'
-        f'nwr["shop"="convenience"]({box});'
+        f'nwr["shop"~"^({"|".join(SHOP)})$"]({box});'
+        f'nwr["name"~"{BOOTH_NAME}",i]({box});'
         ");out center tags;"
     )
 
@@ -45,11 +57,15 @@ def build_query(bbox: tuple[float, float, float, float]) -> str:
 def to_row(element: dict) -> dict | None:
     tags = element.get("tags", {})
     category = AMENITY.get(tags.get("amenity"))
-    if category is None and tags.get("shop") == "convenience":
-        category = "convenience"
+    if category is None:
+        category = SHOP.get(tags.get("shop"))
+    if category is None and re.search(BOOTH_NAME, tags.get("name", ""), re.IGNORECASE):
+        category = "photobooth"
     name = tags.get("name:vi") or tags.get("name") or tags.get("brand")
     position = element.get("center") or element
     if not category or not name or "lat" not in position:
+        return None
+    if category == "hospital" and not HOSPITAL_NAME.search(name):
         return None
 
     raw_hours = tags.get("opening_hours")
@@ -129,7 +145,7 @@ async def save(rows: list[dict]) -> None:
 async def main(areas: list[str]) -> None:
     rows: dict[str, dict] = {}  # các khung chồng nhau nên khử trùng
     for area in areas:
-        elements = fetch(AREAS[area])
+        elements = fetch(IMPORT_AREAS[area])
         parsed = [row for row in map(to_row, elements) if row]
         print(f"{area}: {len(elements)} phần tử OSM, {len(parsed)} địa điểm dùng được")
         rows.update({row["source_id"]: row for row in parsed})
@@ -145,5 +161,5 @@ async def main(areas: list[str]) -> None:
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252
     parser = argparse.ArgumentParser()
-    parser.add_argument("--area", choices=AREAS, action="append")
-    asyncio.run(main(parser.parse_args().area or list(AREAS)))
+    parser.add_argument("--area", choices=IMPORT_AREAS, action="append")
+    asyncio.run(main(parser.parse_args().area or ["noi-thanh"]))

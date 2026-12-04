@@ -10,12 +10,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.refs import Refs
 from app.models import Place
 from app.routers.places import columns, to_out
-from app.schemas import Area, Criteria, Match, PlaceArea, Questions
+from app.schemas import (
+    Area,
+    BranchAsk,
+    Criteria,
+    Match,
+    PlaceArea,
+    Questions,
+    ServiceAsk,
+    TopAsk,
+)
 from app.services.landmarks import locate
 from app.services.mentions import sources_for
 from app.services.opening_hours import week_minute
 from app.services.recommend import Taste
 from app.services.search import search_by_criteria
+from app.services.top import DISTRICTS, PERIODS, ranking
+
+TOP_IN_CHAT = 5
 
 
 class DetailInput(BaseModel):
@@ -49,6 +61,7 @@ def _match_data(ref: str, match: Match) -> dict:
         "recommended": [r.model_dump() for r in match.recommended],
         "recent_sources": match.place.recent_sources,
         "taste_reasons": match.because,
+        "similar_reviewers": match.peers.model_dump() if match.peers else None,
     }
 
 
@@ -72,6 +85,14 @@ async def run_tool(
             asked = Questions.model_validate(arguments)
             event = {"type": "questions", **asked.model_dump(mode="json")}
             return "Đã hiện câu hỏi cho người dùng. Chờ họ trả lời, đừng lặp lại câu hỏi.", event
+
+        if name == "find_nearby":
+            wanted = ServiceAsk.model_validate(arguments)
+            return "Giao diện đang tìm giúp người dùng.", {"type": "service", "kind": wanted.kind}
+
+        if name == "find_branches":
+            wanted = BranchAsk.model_validate(arguments)
+            return "Giao diện đang liệt kê các cơ sở.", {"type": "branches", "name": wanted.name}
 
         if name == "set_area":
             wanted = PlaceArea.model_validate(arguments)
@@ -104,6 +125,34 @@ async def run_tool(
                 "places": places,
             }
             event = {"type": "places", "result": result.model_dump(mode="json")}
+            return json.dumps(content, ensure_ascii=False), event
+
+        if name == "top_places":
+            wanted = TopAsk.model_validate(arguments)
+            if wanted.scope == "ha_noi":
+                where, label = None, "cả Hà Nội"
+            elif wanted.scope == "dang_xem":
+                where, label = area, "vùng đang xem"
+            else:
+                label, where = DISTRICTS[wanted.scope]
+            days = PERIODS[wanted.period]
+            entries = await ranking(session, wanted.group, days, where, limit=TOP_IN_CHAT)
+            content = {
+                "days": days,
+                "scope": label,
+                "places": [
+                    {
+                        **_place_data(refs.add(str(e.place.id), e.place.name), e.place),
+                        "interest_score": e.score,
+                        "views": e.views,
+                        "directions": e.directions,
+                        "saves": e.saves,
+                        "good_reviews": e.good_reviews,
+                    }
+                    for e in entries
+                ],
+            }
+            event = {"type": "top", **wanted.model_dump(), "count": len(entries)}
             return json.dumps(content, ensure_ascii=False), event
 
         if name == "get_place_detail":

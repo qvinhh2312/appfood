@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Place } from "./api.ts";
 import { emptyCriteria } from "./criteria.ts";
-import { browseRows, criteriaLines, fold, fromMe, queryKind, type Area } from "./explore.ts";
+import { browseRows, criteriaLines, fold, fromMe, otherRows, queryKind, reviewNotes, topRows, type Area } from "./explore.ts";
 import { layoutPins } from "./pins.ts";
+import { iconKey } from "./icons.ts";
+import { keptRows, pinReason } from "./explore.ts";
+import { askedScope, scopeArea } from "./top.ts";
 
 const place = (id: string, distance: number, sources: number): Place => ({
   id,
@@ -57,10 +60,18 @@ test("phiếu gỡ được từng dòng tiêu chí", () => {
 
 test("ghim đè nhau thì gộp vào biển hạng cao hơn", () => {
   const near = [1, 2, 3].map((rank) => ({ id: `p${rank}`, x: 100 + rank, y: 100, rank }));
-  assert.deepEqual(layoutPins(near), [{ id: "p1", tier: "sign", hidden: ["p2", "p3"] }]);
+  assert.deepEqual(layoutPins(near), [{ id: "p1", tier: "right", hidden: ["p2", "p3"] }]);
   assert.equal(layoutPins(near, "p3")[0].id, "p3");
   const apart = [1, 2, 3, 4].map((rank) => ({ id: `p${rank}`, x: rank * 300, y: 100, rank }));
-  assert.deepEqual(layoutPins(apart).map((p) => p.tier), ["sign", "sign", "sign", "badge"]);
+  assert.deepEqual(layoutPins(apart).map((p) => p.tier), ["right", "right", "right", "right"]);
+  // Hạng sau mà đứng chỗ thoáng vẫn được ghi chữ, dù quán hạng giữa bị chen.
+  const crowd = [{ id: "a", x: 100, y: 100, rank: 1 }, { id: "b", x: 104, y: 100, rank: 2 }, { id: "c", x: 600, y: 100, rank: 30 }];
+  assert.deepEqual(layoutPins(crowd).map((p) => [p.id, p.tier]), [["a", "right"], ["c", "right"]]);
+  // Sát mép phải thì chữ chuyển sang trái; quán tham khảo chỉ là chấm.
+  assert.equal(layoutPins([{ id: "a", x: 360, y: 100, rank: 1 }], null, null, null, 375)[0].tier, "left");
+  // Khung bên trái che tới 400 px và không còn chỗ bên phải: chỉ còn huy hiệu.
+  assert.equal(layoutPins([{ id: "a", x: 450, y: 100, rank: 1 }], null, null, null, 500, 400)[0].tier, "icon");
+  assert.equal(layoutPins([{ id: "a", x: 100, y: 100, rank: 1, big: false }])[0].tier, "dot");
 });
 
 test("điểm ít lượt không vượt điểm nhiều lượt, điểm thấp đứng sau quán chưa có điểm", () => {
@@ -74,8 +85,55 @@ test("biết vị trí của bạn thì khoảng cách tính từ đó", () => {
   assert.ok(rows.every((r) => r.fromMe && r.distance! > 100 && r.distance! < 120));
 });
 
-test("biển to không che chấm vị trí của bạn", () => {
-  const candidates = [{ id: "a", x: 100, y: 100, rank: 1 }];
-  assert.equal(layoutPins(candidates)[0].tier, "sign");
-  assert.equal(layoutPins(candidates, null, { x: 160, y: 80 })[0].tier, "badge");
+test("ghim có chữ không che chấm vị trí của bạn", () => {
+  const candidates = [{ id: "a", x: 300, y: 100, rank: 1 }];
+  assert.equal(layoutPins(candidates)[0].tier, "right");
+  assert.equal(layoutPins(candidates, null, { x: 380, y: 100 })[0].tier, "left");
+});
+
+test("lý do theo đánh giá chỉ tính phần trăm khi đủ người", () => {
+  const rated = { ...place("a", 10, 0), rating: 4.5, review_count: 4 };
+  assert.deepEqual(reviewNotes({ place: place("b", 10, 0), peers: null }), ["Chưa có lượt đánh giá"]);
+  assert.match(reviewNotes({ place: rated, peers: { count: 1, good: 1, percent: null, tags: ["Rooftop"] } })[0], /chưa đủ để tính %/);
+  assert.equal(reviewNotes({ place: rated, peers: { count: 4, good: 3, percent: 75, tags: ["Rooftop"] } })[0], "75% người tick giống bạn (Rooftop) chấm từ 4 sao (3/4)");
+});
+
+test("bảng xếp hạng giữ thứ tự máy chủ; quán khác đứng sau gợi ý", () => {
+  const rows = topRows([{ place: place("hot", 1, 0), score: 5, views: 3, directions: 1, saves: 0, good_reviews: 0 }], point);
+  assert.deepEqual([rows[0].rank, rows[0].why], [1, "3 lượt xem, 1 lượt hỏi đường"]);
+  const others = otherRows(places, browseRows([places[0]], point), point);
+  assert.ok(others.every((r) => r.extra && r.rank >= 1000 && r.id !== places[0].id));
+});
+
+test("phạm vi xếp hạng: cả thành phố, một quận, hoặc vùng điểm đang xem", () => {
+  const district = { type: "district", name: "Đống Đa" } as const;
+  const point = { type: "point", from: "pin", label: "Quanh ghim", at: { lat: 21, lng: 105.8 }, radius: 800 } as const;
+  assert.equal(scopeArea("ha_noi", point), null);
+  assert.deepEqual(scopeArea("cau_giay", point), { type: "district", name: "Cầu Giấy" });
+  assert.equal(scopeArea("here", point), point);
+  assert.equal(scopeArea("here", district), null);
+  assert.equal(askedScope("dang_xem", district), "dong_da");
+  assert.equal(askedScope("dang_xem", point), "here");
+  assert.equal(askedScope("hoan_kiem", point), "hoan_kiem");
+});
+
+test("dòng cạnh ghim chỉ nói điều dữ liệu có", () => {
+  const [row] = browseRows([place("a", 10, 0)], point);
+  assert.equal(pinReason(row), "chưa có sao");
+  assert.equal(pinReason({ ...row, rating: 4.5, reviews: 3 }), "4,5 sao · 3 lượt");
+  assert.equal(pinReason({ ...row, matched: ["Yên tĩnh"], guessed: ["Yên tĩnh"] }), "hợp: Yên tĩnh (đoán)");
+  assert.equal(pinReason({ ...row, friend: { id: "u", name: "Lan", did: "been" } }), "Lan đã đi");
+});
+
+test("biểu tượng ghim chọn theo tên, không khớp thì theo loại", () => {
+  assert.equal(iconKey("restaurant", "Phở Bò Nam Định"), "bowl");
+  assert.equal(iconKey("restaurant", "Bánh Mì Dân Tổ"), "bread");
+  assert.equal(iconKey("cafe", "Tiệm Trà Sữa Mây"), "boba");
+  assert.equal(iconKey("cafe", "Cộng Cà Phê"), "cafe");
+  assert.equal(iconKey("fuel", "Cây xăng Bún"), "fuel");
+});
+
+test("quán vừa muốn đi vừa đã đi chỉ đứng một dòng ở Gu của bạn", () => {
+  const rows = keptRows([place("a", 10, 0), place("b", 20, 0), place("a", 10, 0)], point);
+  assert.deepEqual(rows.map((r) => r.id), ["a", "b"]);
 });

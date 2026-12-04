@@ -4,7 +4,7 @@ import { formatDistance } from "./geo.ts";
 
 const BETTER: Record<string, string> = {
   match: "khớp điều bạn cần hơn",
-  rating: "được đánh giá tốt hơn",
+  quality: "được đánh giá tốt hơn theo điều bạn cần",
   trust: "dữ liệu đáng tin hơn",
   near: "gần hơn",
   popularity: "được nhắc nhiều hơn",

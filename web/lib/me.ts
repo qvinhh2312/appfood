@@ -1,13 +1,18 @@
-/** Gu của bạn: chỉ ghi nhớ khi bạn đồng ý. Máy tạo một mã ngẫu nhiên, không có tên hay số máy. */
+/** Gu của bạn: chỉ ghi nhớ khi bạn đồng ý. Khách dùng một mã ngẫu nhiên của máy; đăng nhập thì dùng
+    mã của tài khoản, để quán đã lưu đi theo bạn. */
 import { useSyncExternalStore } from "react";
+import { currentAccount, subscribe } from "./account.ts";
 import { API, type Place } from "./api.ts";
-import type { Match } from "./chatApi.ts";
-import type { Area } from "./geo.ts";
 
 const KEY = "appfood.gu";
 const listeners = new Set<() => void>();
 
 export function deviceId(): string | null {
+  if (typeof window === "undefined") return null;
+  return currentAccount()?.device ?? guestDevice();
+}
+
+export function guestDevice(): string | null {
   if (typeof window === "undefined") return null;
   try {
     return localStorage.getItem(KEY);
@@ -28,7 +33,13 @@ function uuid(): string {
 const changed = () => listeners.forEach((tell) => tell());
 
 export function remember(): void {
-  localStorage.setItem(KEY, deviceId() ?? uuid());
+  localStorage.setItem(KEY, guestDevice() ?? uuid());
+  changed();
+}
+
+/** Mã của khách đã chuyển sang tài khoản thì bỏ khỏi máy, để đăng xuất xong không còn thấy. */
+export function dropGuestDevice(): void {
+  localStorage.removeItem(KEY);
   changed();
 }
 
@@ -36,16 +47,29 @@ export function useDevice(): string | null {
   return useSyncExternalStore(
     (tell) => {
       listeners.add(tell);
-      return () => listeners.delete(tell);
+      const stop = subscribe(tell);
+      return () => {
+        listeners.delete(tell);
+        stop();
+      };
     },
     deviceId,
     () => null,
   );
 }
 
-export type Action = "view" | "directions" | "save" | "hide" | "rated";
-export type Profile = { saved: Place[]; hidden: Place[]; likes: string[]; known: number };
-export type Suggestions = { matches: Match[]; known: number; community: boolean };
+export type Action = "view" | "directions" | "save" | "hide" | "rated" | "been";
+export type Profile = {
+  saved: Place[];
+  /** Quán đã đi. */
+  been: Place[];
+  /** Có ghi chú mà chưa lưu. */
+  noted: Place[];
+  notes: Record<string, string>;
+  hidden: Place[];
+  likes: string[];
+  known: number;
+};
 
 async function post(path: string, body: unknown): Promise<Response> {
   const response = await fetch(`${API}${path}`, {
@@ -68,13 +92,15 @@ export async function record(placeId: string, kind: Action, on = true, value?: n
 
 export const getProfile = async (device: string): Promise<Profile> => (await post("/me/profile", { device })).json();
 
-export const getSuggestions = async (device: string, area: Area): Promise<Suggestions> =>
-  (await post("/me/suggest", { device, area: { lat: area.lat, lng: area.lng, radius_m: area.radius } })).json();
+/** Ghi chú riêng cho một quán; để trống là xoá. */
+export async function saveNote(placeId: string, note: string): Promise<void> {
+  const device = deviceId();
+  if (device) await post("/me/note", { device, place_id: placeId, note });
+}
 
 /** Xoá trên máy chủ trước; xoá được mới bỏ mã trên máy. */
 export async function forget(): Promise<void> {
   const device = deviceId();
   if (device) await post("/me/forget", { device });
-  localStorage.removeItem(KEY);
-  changed();
+  if (!currentAccount()) dropGuestDevice();
 }

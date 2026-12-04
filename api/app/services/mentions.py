@@ -18,7 +18,8 @@ def sources(mentions: Iterable[MentionOut]) -> int:
 
 def recent_sources(mentions: Iterable[MentionOut], now: datetime | None = None) -> int:
     since = (now or datetime.now(UTC)) - RECENT
-    return sources(m for m in mentions if m.posted_at >= since)
+    # Bài web do job tìm được không rõ ngày đăng, nên không tính là "đang được nhắc".
+    return sources(m for m in mentions if m.platform != "web" and m.posted_at >= since)
 
 
 def sources_for(mentions: list[MentionOut], keys: Iterable[str]) -> int:

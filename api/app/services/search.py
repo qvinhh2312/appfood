@@ -1,18 +1,20 @@
 """Tìm theo tiêu chí trong vùng ghim. Dùng chung cho bảng tick và agent."""
 
 from geoalchemy2 import Geography
-from sqlalchemy import cast, func, select
+from sqlalchemy import cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Place
+from app.models import Mention, Place, PlaceAttribute, Review
 from app.routers.places import MIN_RADIUS_M, columns, name_matches, to_out
-from app.schemas import Area, Criteria, Match, RankedResult, Recommended
-from app.services import ranking, recommend
+from app.schemas import Area, Criteria, CriterionScore, Match, Quality, RankedResult, Recommended
+from app.services import quality, ranking, recommend
 from app.services.mentions import sources_for
 from app.services.opening_hours import arrival_minute, leave_minute
+from app.services.peers import peers_for
 from app.tags import dish_tags, label_of
 
 TOP = 5
+CANDIDATES = 500
 
 
 async def search_by_criteria(
@@ -35,22 +37,51 @@ async def search_by_criteria(
     ]
     if criteria.name_query:
         where.append(name_matches(criteria.name_query))
+    named = dish_tags(criteria.category) & set(criteria.required + criteria.preferred)
     minute = arrival_minute(criteria.arrive_at, day=criteria.arrive_date)
     leave = leave_minute(minute, criteria.leave_at) if criteria.leave_at else None
+    # Bán kính rộng có hàng nghìn quán: chỉ đem một số có hạn đi xếp hạng. Quán đã có dữ liệu
+    # (đánh giá, tag nhập tay, bài đăng) luôn được xét trước, còn lại lấy theo độ gần.
+    known = or_(
+        exists().where(Review.place_id == Place.id, Review.status == "approved"),
+        exists().where(PlaceAttribute.place_id == Place.id),
+        exists().where(Mention.place_id == Place.id),
+    )
+    nearest = select(Place.id).where(*where)
+    dish_words = ranking.name_words(named)
+    if dish_words:
+        # Hỏi món cụ thể thì quán có tên nhắc tới món đó cũng được giữ, dù ở xa hơn.
+        known = or_(known, *(name_matches(word) for word in dish_words))
+    candidates_ids = nearest.order_by(known.desc(), distance, Place.id).limit(CANDIDATES)
     rows = await session.execute(
-        select(*columns(minute, leave), distance.label("distance")).where(*where)
+        select(*columns(minute, leave), distance.label("distance")).where(
+            Place.id.in_(candidates_ids)
+        )
     )
 
     required = ranking.group_criteria(criteria.category, criteria.required)
     preferred = ranking.group_criteria(criteria.category, criteria.preferred)
     excluded = set(criteria.excluded)
-    dishes = dish_tags(criteria.category) & set(criteria.required + criteria.preferred)
+    dishes = named
     other_dish = 0
     ranked: list[Match] = []
     unknown_hours = missing_required = closed = 0
     candidates = [(row, to_out(row, row.distance)) for row in rows]
     popular = any(out.recent_sources for _, out in candidates)
     reviewed = any(out.review_count for _, out in candidates)
+    # Điểm đánh giá tính riêng cho điều đang tìm: quán được khen đẹp để chụp ảnh không vì thế mà
+    # đứng đầu khi người ta đi nhậu.
+    board = None
+    if reviewed:
+        asked = {tag: 1.0 for tag in criteria.required + criteria.preferred}
+        if taste:
+            asked |= {tag: value for tag, value in taste.profile.items() if value > 0}
+        board = quality.Board(
+            criteria.category,
+            await quality.evidence_for(session, criteria.category),
+            required + preferred,
+            asked,
+        )
     hidden_by_me = 0
     community = {}
     if taste:
@@ -88,8 +119,26 @@ async def search_by_criteria(
             "trust": ranking.trust(place.verified_at, place.open_minutes is not None),
             "near": max(0.0, 1 - row.distance / radius),
         }
-        if reviewed:
-            components["rating"] = ranking.rating_value(out.rating, out.review_count)
+        graded = None
+        if board:
+            total, parts = board.score(place.id)
+            components["quality"] = total / 5
+            if place.id in board.by_place:
+                graded = Quality(
+                    score=round(total, 2),
+                    reviews=len(board.by_place[place.id]),
+                    prior_count=board.prior_count,
+                    mean=round(board.mean, 2),
+                    parts=[
+                        CriterionScore(
+                            label=part.label,
+                            score=round(part.score, 2),
+                            importance=part.importance,
+                            reviews=part.reviews,
+                        )
+                        for part in parts
+                    ],
+                )
         if popular:
             components["popularity"] = min(out.recent_sources / ranking.POPULAR_SOURCES, 1.0)
         if preferred:
@@ -123,6 +172,7 @@ async def search_by_criteria(
                     and not any(k in out.review_tags for k in c.keys)
                 ],
                 recommended=[Recommended(label=k, sources=v) for k, v in recommended.items()],
+                quality=graded,
             )
         )
     ranked.sort(key=lambda m: (-m.score, m.place.distance_m, str(m.place.id)))
@@ -146,14 +196,28 @@ async def search_by_criteria(
             f"{missing_required} quán chưa có dữ liệu đạt tiêu chí bắt buộc "
             "(có thể chỉ vì chưa được gắn tag)."
         )
-    # Đã có quán khớp thì quán không khớp tiêu chí nào chỉ làm nhiễu bản đồ và danh sách.
-    if any(m.matched for m in ranked):
+    # Có điều cần tìm thì chỉ quán có bằng chứng khớp ít nhất một điều mới là gợi ý.
+    if required or preferred:
         hidden = sum(not m.matched for m in ranked)
-        if hidden:
-            ranked = [m for m in ranked if m.matched]
+        ranked = [m for m in ranked if m.matched]
+        if hidden and ranked:
             notes.append(f"Đã ẩn {hidden} quán không khớp tiêu chí nào.")
-    if limit and len(ranked) < limit:
+        elif hidden:
+            wanted_labels = ", ".join(c.label for c in required + preferred)
+            notes.append(
+                f"Chưa quán nào trong vùng có dữ liệu về: {wanted_labels}. "
+                f"Đã xét {hidden} quán nhưng không gợi ý bừa."
+            )
+    if limit and ranked and len(ranked) < limit:
         notes.append("Ít kết quả: thử mở rộng bán kính hoặc chuyển tiêu chí sang ưu tiên.")
+    top = ranked[:limit]
+    # "Giống bạn": theo điều vừa tick; chưa tick gì thì theo đặc điểm trong gu đã nhớ.
+    ticked = set(criteria.required + criteria.preferred)
+    if not ticked and taste:
+        ticked = {tag for tag, value in taste.profile.items() if value > 0}
+    similar = await peers_for(session, [m.place.id for m in top], ticked)
+    for match in top:
+        match.peers = similar.get(match.place.id)
     return RankedResult(
-        criteria=criteria, radius_m=radius, total=len(ranked), matches=ranked[:limit], notes=notes
+        criteria=criteria, radius_m=radius, total=len(ranked), matches=top, notes=notes
     )

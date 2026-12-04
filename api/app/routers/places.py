@@ -186,6 +186,28 @@ async def search(
     )
 
 
+@router.get("/branches", response_model=list[PlaceOut])
+async def branches(
+    q: str = Query(min_length=2, max_length=80),
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    limit: int = Query(15, ge=1, le=40),
+    session: AsyncSession = Depends(get_session),
+):
+    """Mọi cơ sở có tên khớp, gần trước; không giới hạn bán kính để chỉ đường tới đúng quán."""
+    if len(q.strip()) < 2:
+        return []
+    origin = cast(func.ST_SetSRID(func.ST_MakePoint(lng, lat), 4326), Geography)
+    distance = func.ST_Distance(Place.geom, origin)
+    rows = await session.execute(
+        select(*columns(week_minute()), distance.label("distance"))
+        .where(Place.status == "open", name_matches(q))
+        .order_by(distance, Place.id)
+        .limit(limit)
+    )
+    return [to_out(row, row.distance) for row in rows]
+
+
 @router.get("/trending", response_model=list[PlaceOut])
 async def trending(
     lat: float = Query(ge=-90, le=90),

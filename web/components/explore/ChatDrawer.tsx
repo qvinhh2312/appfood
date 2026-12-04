@@ -1,152 +1,291 @@
 "use client";
 
-import { ArrowLeft, Check, SendHorizontal, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, MapPinned, SendHorizontal, SquarePen, Trophy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import type { SavedSearch } from "@/lib/account";
+import type { TopAsk } from "@/lib/chatApi";
+import { readIntent } from "@/lib/intent";
 import { composeAnswers, toggle, type Question } from "@/lib/questions";
-import type { Row } from "@/lib/explore";
-import { KINDS } from "./kinds";
+import { BranchCard, ServiceCard, type CardActions } from "./Cards";
+import { ChatHistory } from "./ChatHistory";
 import type { Assistant } from "./useAssistant";
 
-const EXAMPLES = ["Cafe rooftop ở hồ Gươm, bán kính 1km", "Tối nay đi ăn lẩu quanh Cầu Giấy"];
+type View = "chat" | "history";
+const VIEWS: [View, string][] = [
+  ["chat", "Chat ngay"],
+  ["history", "Lịch sử"],
+];
+/** Tin mới trượt vào một nhịp; tin mở lại từ lịch sử thì đứng yên. */
+const ENTER = "animate-in fade-in slide-in-from-bottom-2 duration-200";
 
 type Props = {
   open: boolean;
   side: boolean;
+  /** Điện thoại: khung đang mở cao (gần hết màn) hay thấp (còn thấy bản đồ). */
+  tall: boolean;
+  onTall: (tall: boolean) => void;
+  actions: CardActions;
   /** null khi còn đang hỏi máy chủ xem trợ lý có bật không. */
   enabled: boolean | null;
   assistant: Assistant;
-  /** Gợi ý đang hiện trong danh sách; rỗng là chưa có. */
-  picks: Row[];
-  onPlace: (id: string) => void;
+  /** Số gợi ý đang hiện trong danh sách; null là chưa tìm lần nào. */
+  found: number | null;
+  /** Mở bảng xếp hạng với đúng bộ lọc trợ lý vừa xem. */
+  onRanking: (asked: TopAsk) => void;
+  /** Tìm lại những gì một lần hỏi cũ đã tìm, rồi xem trên bản đồ. */
+  onReplay: (searches: SavedSearch[]) => Promise<void>;
+  onSignIn: () => void;
   onOpenChange: (open: boolean) => void;
 };
 
-export function ChatDrawer({ open, side, enabled, assistant, picks, onPlace, onOpenChange }: Props) {
-  const { messages, questions, busy, send, restart } = assistant;
+export const CHAT_WIDTH = 400;
+/** Phần màn hình điện thoại khung chat chiếm khi để thấp. */
+export const CHAT_LOW = 0.6;
+
+/**
+ * Khung trợ lý không khoá màn hình: vẫn kéo bản đồ, chọn quán, đổi bộ lọc trong lúc đang chat.
+ */
+export function ChatDrawer(props: Props) {
+  return props.open ? <Panel {...props} /> : null;
+}
+
+/** Bàn phím ảo che mất bao nhiêu ở đáy, để ô gõ không chui xuống dưới. */
+function useKeyboard(): number {
+  const [covered, setCovered] = useState(0);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const measure = () => setCovered(Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop)));
+    view.addEventListener("resize", measure);
+    view.addEventListener("scroll", measure);
+    return () => {
+      view.removeEventListener("resize", measure);
+      view.removeEventListener("scroll", measure);
+    };
+  }, []);
+  return covered;
+}
+
+function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, onRanking, onReplay, onSignIn, onOpenChange }: Props) {
+  const { messages, questions, ranking, busy, seen, thread, send, setCard, restart, resume, dropped } = assistant;
+  const panel = useRef<HTMLElement>(null);
+  const keyboard = useKeyboard();
+  // Mở thì đưa focus vào khung, đóng thì trả về nút đã mở.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    panel.current?.focus({ preventScroll: true });
+    return () => opener?.focus?.({ preventScroll: true });
+  }, []);
+  const [view, setView] = useState<View>("chat");
+  /** Tin nào bấm "Tìm lại" mà không được. */
+  const [failed, setFailed] = useState<number | null>(null);
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const reply = useRef<HTMLParagraphElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
 
   // Có gợi ý thì đưa lời giải thích lên đầu khung, đọc từ trên xuống; còn lại cuộn tới cuối.
-  const explained = !busy && !questions.length && picks.length > 0 && messages.length > 1;
+  // Phần giải thích chỉ đi với lượt vừa hỏi, không dán vào cuộc cũ mở lại.
+  const live = messages.length > seen;
+  const explained = !busy && !questions.length && found !== null && live;
+  const fresh = !messages.length && !busy;
   useEffect(() => {
+    if (view !== "chat" || fresh) return;
     if (explained) reply.current?.scrollIntoView({ block: "start" });
     else end.current?.scrollIntoView({ block: "nearest" });
-  }, [messages, questions, busy, open, explained]);
+  }, [messages, questions, busy, open, explained, view, fresh]);
 
   const asking = !busy && questions.length > 0;
   const idle = !busy && !questions.length;
 
+  const usable = !busy && (enabled || !!readIntent(text));
+
   return (
-    <Drawer autoFocus open={open} onOpenChange={onOpenChange} direction={side ? "right" : "bottom"} repositionInputs={false}>
-      <DrawerContent
-        // Không có DrawerTrigger nên tự nhớ nút đã mở để trả focus về.
-        onOpenAutoFocus={() => {
-          opener.current = document.activeElement as HTMLElement | null;
-        }}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          opener.current?.focus();
-        }}
-        className="bg-card data-[vaul-drawer-direction=bottom]:h-[86dvh] data-[vaul-drawer-direction=bottom]:max-h-[86dvh] data-[vaul-drawer-direction=bottom]:rounded-t-[14px] data-[vaul-drawer-direction=right]:w-full data-[vaul-drawer-direction=right]:rounded-l-[14px] data-[vaul-drawer-direction=right]:sm:max-w-[420px]"
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <div className="min-w-0">
-            <DrawerTitle className="font-heading text-2xl font-bold">Trợ lý ăn chơi</DrawerTitle>
-            <DrawerDescription className="text-sm">Trả lời bằng AI, dựa trên dữ liệu quán đã nhập.</DrawerDescription>
-          </div>
-          <div className="flex shrink-0 items-center">
-            {messages.length > 1 && (
-              <Button variant="ghost" className="h-11 px-2 text-sm underline" onClick={restart}>
-                Hỏi lại
-              </Button>
-            )}
-            <DrawerClose asChild>
-              <Button variant="ghost" className="size-11" aria-label="Đóng trợ lý">
+    <section
+      ref={panel}
+      role="dialog"
+      aria-modal="false"
+      aria-label="Trợ lý ăn chơi"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onOpenChange(false);
+      }}
+      className={`fixed z-50 flex animate-in flex-col overflow-hidden border border-border bg-card shadow-2xl outline-none duration-250 ease-out fade-in ${
+        side ? "top-3 right-3 bottom-3 rounded-3xl slide-in-from-right-8" : "inset-x-0 rounded-t-3xl slide-in-from-bottom-16 transition-[height] duration-250"
+      }`}
+      style={side ? { width: CHAT_WIDTH } : { bottom: keyboard, height: keyboard ? `calc(100dvh - ${keyboard + 8}px)` : `${(tall ? 0.92 : CHAT_LOW) * 100}dvh` }}
+    >
+        <div className="space-y-2 border-b border-border px-4 pt-2 pb-3">
+          <div className="flex items-center justify-between gap-1">
+            <h2 className="font-heading min-w-0 text-xl leading-[1.35] font-bold uppercase">Trợ lý ăn chơi</h2>
+            <div className="flex shrink-0 items-center">
+              {messages.length > 0 && (
+                <Button
+                  variant="ghost"
+                  className="size-11"
+                  aria-label="Chat mới"
+                  title="Chat mới"
+                  onClick={() => {
+                    restart();
+                    setView("chat");
+                  }}
+                >
+                  <SquarePen className="size-5" />
+                </Button>
+              )}
+              {!side && (
+                <Button variant="ghost" className="size-11" aria-label={tall ? "Thu thấp khung chat để xem bản đồ" : "Phóng cao khung chat"} onClick={() => onTall(!tall)}>
+                  {tall ? <ChevronDown className="size-5" /> : <ChevronUp className="size-5" />}
+                </Button>
+              )}
+              <Button variant="ghost" className="size-11" aria-label="Đóng trợ lý" onClick={() => onOpenChange(false)}>
                 <X className="size-5" />
               </Button>
-            </DrawerClose>
+            </div>
+          </div>
+          <div role="tablist" aria-label="Trợ lý" className="relative grid grid-cols-2 rounded-full bg-muted p-1">
+            <span
+              aria-hidden
+              className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-primary shadow-sm transition-transform duration-250 ease-out ${view === "history" ? "translate-x-full" : ""}`}
+            />
+            {VIEWS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={view === key}
+                onClick={() => setView(key)}
+                className={`relative h-11 rounded-full text-base font-semibold ${view === key ? "text-primary-foreground" : "text-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3" aria-live="polite">
-          {messages.map((m, i) => (
-            <p
-              key={i}
-              ref={m.from === "bot" && i === messages.length - 1 ? reply : undefined}
-              role={m.from === "error" ? "alert" : undefined}
-              className={`w-fit max-w-[88%] rounded-lg px-3 py-2 text-[15px] leading-relaxed whitespace-pre-line ${
-                m.from === "me"
-                  ? "ml-auto bg-primary text-primary-foreground"
-                  : m.from === "error"
-                    ? "border border-destructive text-destructive"
-                    : "bg-muted"
-              }`}
-            >
-              {m.text}
-            </p>
-          ))}
-          {enabled === false && (
-            <p role="alert" className="text-sm">
-              Trợ lý chưa bật: máy chủ chưa chạy hoặc chưa có API key.
-            </p>
-          )}
-          {messages.length === 1 && enabled && (
-            <div className="flex flex-col items-start gap-2">
-              {EXAMPLES.map((e) => (
-                <Button key={e} variant="outline" className="h-auto min-h-11 px-3 py-2 text-left whitespace-normal" onClick={() => send(e)}>
-                  {e}
-                </Button>
+        <div
+          key={`${view}-${thread}`}
+          role="tabpanel"
+          className="min-h-0 flex-1 animate-in overflow-y-auto overscroll-contain px-4 py-3 duration-200 fade-in"
+          aria-live="polite"
+        >
+          {view === "history" ? (
+            <ChatHistory
+              onSignIn={onSignIn}
+              onRemoved={dropped}
+              onOpen={(found) => {
+                resume(found);
+                setView("chat");
+              }}
+            />
+          ) : fresh ? (
+            <div className="flex min-h-full flex-col items-center justify-center gap-3 text-center">
+              <h3 className="font-heading max-w-xs animate-in text-2xl font-bold duration-300 fade-in slide-in-from-bottom-3">Chào bạn, bạn cần thông tin gì?</h3>
+              {enabled === false && (
+                <p role="alert" className="text-sm text-pretty">
+                  Trợ lý AI chưa bật, nhưng vẫn tìm được cây xăng, hiệu thuốc và chỉ đường.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {messages.map((m, i) => (
+                <div key={i} className={`space-y-2 ${i >= seen ? ENTER : ""}`}>
+                  {m.text && (
+                    <p
+                      ref={m.from === "bot" && i === messages.length - 1 ? reply : undefined}
+                      role={m.from === "error" ? "alert" : undefined}
+                      className={`w-fit max-w-[88%] rounded-lg px-3 py-2 text-base leading-relaxed break-words whitespace-pre-line ${
+                        m.from === "me"
+                          ? "ml-auto bg-primary text-primary-foreground"
+                          : m.from === "error"
+                            ? "border border-destructive text-destructive"
+                            : "bg-muted"
+                      }`}
+                    >
+                      {m.text}
+                    </p>
+                  )}
+                  {m.card?.type === "service" && <ServiceCard state={m.card} actions={actions} onChange={(next) => setCard(i, next)} />}
+                  {m.card?.type === "branches" && (
+                    <BranchCard state={m.card} actions={actions} onChange={(next) => setCard(i, next)} onAsk={() => void send(m.asked ?? "", true)} />
+                  )}
+                  {m.searches && (
+                    <div className="space-y-1 rounded-lg border border-border p-3 text-sm">
+                      <p>Đã gợi ý: {m.searches.flatMap((s) => s.names).join(", ") || "không quán nào"}</p>
+                      <Button
+                        variant="outline"
+                        className="h-11 gap-2"
+                        onClick={() => {
+                          setFailed(null);
+                          onReplay(m.searches!).catch(() => setFailed(i));
+                        }}
+                      >
+                        <MapPinned aria-hidden className="size-4" /> Tìm lại trên bản đồ
+                      </Button>
+                      {failed === i && (
+                        <p role="alert" className="text-destructive">
+                          Chưa tìm lại được. Bạn thử lần nữa nhé.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
               ))}
+              {!busy && ranking && (
+                <Button className={`enamel h-12 gap-2 px-4 text-base font-semibold ${ENTER}`} onClick={() => onRanking(ranking)}>
+                  <Trophy aria-hidden className="size-5" /> Mở bảng xếp hạng
+                </Button>
+              )}
+              {busy && <Typing />}
+              {asking && (
+                <div className={ENTER}>
+                  <Stepper key={`${thread}-${messages.length}`} questions={questions} onDone={send} />
+                </div>
+              )}
+              <div ref={end} />
             </div>
           )}
-          {busy && <p className="text-sm text-muted-foreground">Mình đang tìm, đợi chút…</p>}
-          {asking && <Stepper key={messages.length} questions={questions} onDone={send} />}
-          {idle && messages.length > 1 && picks.length > 0 && (
-            <section aria-label="Vì sao gợi ý" className="space-y-1 rounded-lg border border-border p-3">
-              <h3 className="font-heading text-lg font-semibold">Vì sao mình gợi ý mấy quán này</h3>
-              <ol>
-                {picks.slice(0, 5).map((row) => (
-                  <li key={row.id} className="border-t border-border first:border-t-0">
-                    <button type="button" onClick={() => onPlace(row.id)} className="flex min-h-11 w-full gap-3 py-2 text-left hover:bg-muted">
-                      <span className={`enamel font-heading flex size-8 shrink-0 items-center justify-center text-lg font-bold ${KINDS[row.kind].plate}`}>{row.rank}</span>
-                      <span className="min-w-0 flex-1 text-sm">
-                        <span className="font-heading block truncate text-lg leading-snug font-semibold">{row.name}</span>
-                        <span className="block text-pretty">{row.why}</span>
-                        {row.missed.length > 0 && <span className="block text-muted-foreground">Chưa thấy: {row.missed.join(", ")}</span>}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              <DrawerClose asChild>
-                <Button className="h-12 w-full text-base">Xem danh sách {picks.length} quán</Button>
-              </DrawerClose>
-            </section>
-          )}
-          <div ref={end} />
         </div>
+        {/* Gợi ý chỉ nằm ở danh sách; điện thoại cần một nút luôn thấy được để ra đó. */}
+        {!side && view === "chat" && idle && live && found !== null && (
+          <div className={`px-4 pt-2 ${ENTER}`}>
+            <Button className="h-12 w-full text-base" onClick={() => onOpenChange(false)}>
+              {found ? `Xem ${found} quán gợi ý` : "Đóng chat, xem lựa chọn khác"}
+            </Button>
+          </div>
+        )}
         {/* Đang trả lời câu hỏi thì ô gõ nằm ngay trong câu hỏi, tránh gửi nhầm làm mất đáp án. */}
         <form
-          hidden={asking}
+          hidden={view !== "chat" || asking}
           className="flex gap-2 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] [&[hidden]]:hidden"
           onSubmit={(e) => {
             e.preventDefault();
-            if (busy || !enabled) return;
+            if (!usable) return;
             setText("");
             send(text);
           }}
         >
           <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} aria-label="Nhắn cho trợ lý" placeholder="Bạn muốn đi đâu?" className="h-11 text-base" />
-          <Button type="submit" className="size-11 shrink-0" disabled={busy || !enabled || !text.trim()} aria-label="Gửi">
+          <Button type="submit" className="size-11 shrink-0" disabled={!usable || !text.trim()} aria-label="Gửi">
             <SendHorizontal className="size-5" />
           </Button>
         </form>
-      </DrawerContent>
-    </Drawer>
+    </section>
+  );
+}
+
+/** Trợ lý đang soạn: ba chấm nhấp nháy lệch nhịp. */
+function Typing() {
+  return (
+    <p role="status" className="flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-3">
+      <span className="sr-only">Mình đang tìm, đợi chút…</span>
+      {[0, 1, 2].map((n) => (
+        <span key={n} aria-hidden className="typing-dot size-2 rounded-full bg-muted-foreground" style={{ animationDelay: `${n * 160}ms` }} />
+      ))}
+    </p>
   );
 }
 
@@ -200,7 +339,7 @@ function Stepper({ questions, onDone }: { questions: Question[]; onDone: (messag
                 type="button"
                 variant={on ? "default" : "outline"}
                 aria-pressed={on}
-                className="h-auto min-h-11 gap-1.5 px-3 py-2 whitespace-normal"
+                className="h-auto min-h-11 min-w-11 gap-1.5 px-3 py-2 whitespace-normal"
                 onClick={() => setPicks(picks.map((p, i) => (i === step ? toggle(p, option) : p)))}
               >
                 {on && <Check aria-hidden className="size-4" />}

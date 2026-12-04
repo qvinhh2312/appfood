@@ -1,24 +1,30 @@
 /** Logic của màn khám phá: vùng tìm, dòng kết quả từ API và những gì ghi lên phiếu. */
 import type { Place, TagCatalog } from "./api.ts";
-import type { Match, ScorePart } from "./chatApi.ts";
+import type { Match, ScorePart, Quality } from "./chatApi.ts";
 import type { Criteria } from "./criteria.ts";
 import { formatDistance } from "./geo.ts";
 import { distanceBetween, type LatLng } from "./distance.ts";
 import type { Mention } from "./mentions.ts";
 import { whyAbove } from "./reasons.ts";
 
-export type Kind = "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience";
+export type Kind = "restaurant" | "cafe" | "fuel" | "pharmacy" | "convenience" | "photobooth" | "hospital";
 
 export type Area =
   | { type: "district"; name: string }
   /** pinned: tên chỗ ("Hồ Gươm") mà người dùng đã tự ghim quanh đó. */
-  | { type: "point"; from: "me" | "pin" | "name"; label: string; at: LatLng; radius: number; pinned?: string };
+  /** from "place" (đang xem một quán) và "centre" (giữa vùng, không ai chọn điểm đó) thì không cắm ghim. */
+  | { type: "point"; from: "me" | "pin" | "name" | "place" | "centre"; label: string; at: LatLng; radius: number; pinned?: string };
 
-// Dữ liệu mới nhập ba khu này; tâm và bán kính là khung gần đúng, không phải ranh giới.
+// Tâm và bán kính là khung gần đúng, không phải ranh giới. Cầu Giấy là khu làm dày trước.
 export const DISTRICTS: Record<string, LatLng & { radius: number }> = {
   "Cầu Giấy": { lat: 21.034, lng: 105.79, radius: 2500 },
+  "Phố cổ": { lat: 21.0345, lng: 105.851, radius: 900 },
   "Đống Đa": { lat: 21.016, lng: 105.825, radius: 2200 },
   "Hoàn Kiếm": { lat: 21.029, lng: 105.852, radius: 1700 },
+  "Ba Đình": { lat: 21.037, lng: 105.827, radius: 2000 },
+  "Hai Bà Trưng": { lat: 21.008, lng: 105.855, radius: 2200 },
+  "Tây Hồ": { lat: 21.065, lng: 105.822, radius: 2500 },
+  "Thanh Xuân": { lat: 20.996, lng: 105.81, radius: 2000 },
 };
 
 export function circleOf(area: Area): LatLng & { radius: number } {
@@ -50,13 +56,25 @@ export type Row = {
   guessed: string[];
   mentions: Mention[];
   updatedAt: string;
+  /** Nơi lấy bản ghi: "osm", "overture" hoặc người nhập. */
+  source: string;
   rank: number;
   /** Một câu: vì sao quán đứng ở vị trí này. */
   why: string;
   /** Lý do theo gu đã ghi nhớ. */
   because: string[];
+  /** Chuyện lượt đánh giá, người tick giống bạn, hoặc số đếm của bảng xếp hạng. */
+  notes: string[];
+  /** Vì sao quán được vinh danh (chấm phát sáng); trống nếu không. */
+  honour?: string;
+  /** Điểm quan tâm trên bảng xếp hạng. */
+  points?: number;
+  /** Người bạn theo dõi vừa đụng tới quán này. */
+  friend?: { id: string; name: string; did: "review" | "been" | "save" };
+  /** Quán khác quanh đó, vẽ trên bản đồ nhưng không nằm trong gợi ý. */
+  extra?: boolean;
   /** Cách ra điểm của một gợi ý; null khi chỉ xem danh sách. */
-  score: { total: number; parts: ScorePart[] } | null;
+  score: { total: number; parts: ScorePart[]; quality?: Quality | null } | null;
 };
 
 export function tagLabel(catalog: TagCatalog | undefined, key: string): string {
@@ -69,7 +87,7 @@ export function tagLabel(catalog: TagCatalog | undefined, key: string): string {
   return key;
 }
 
-function toRow(place: Place, area: Area, catalog: TagCatalog | undefined): Row {
+export function toRow(place: Place, area: Area, catalog: TagCatalog | undefined): Row {
   return {
     id: place.id,
     name: place.name,
@@ -91,9 +109,11 @@ function toRow(place: Place, area: Area, catalog: TagCatalog | undefined): Row {
     guessed: [],
     mentions: place.mentions,
     updatedAt: place.data_updated_at,
+    source: place.source,
     rank: 0,
     why: "",
     because: [],
+    notes: [],
     score: null,
   };
 }
@@ -105,8 +125,24 @@ const PRIOR = { rating: 3.5, weight: 5 };
 const score = (p: Place) =>
   ((p.rating ?? 0) * p.review_count + PRIOR.rating * PRIOR.weight) / (p.review_count + PRIOR.weight);
 
+/** Nơi tìm vì cần, không phải vì ngon: đang mở và gần là đủ. */
+export const isService = (kind: Kind) => kind === "fuel" || kind === "pharmacy" || kind === "convenience" || kind === "hospital";
+
+const openness = (p: Place) => (p.is_open === true ? 0 : p.is_open === null ? 1 : 2);
+
+function serviceRows(places: Place[], area: Area, catalog?: TagCatalog): Row[] {
+  const sorted = [...places].sort((a, b) => openness(a) - openness(b) || (a.distance_m ?? 0) - (b.distance_m ?? 0));
+  return ranked(
+    sorted.map((p) => ({
+      ...toRow(p, area, catalog),
+      why: p.is_open === true ? "Đang mở, xếp theo độ gần" : p.is_open === false ? "Đang đóng cửa" : "Chưa rõ giờ mở cửa, xếp theo độ gần",
+    })),
+  );
+}
+
 /** Xem tự do: điểm đánh giá, rồi quán được nhắc nhiều, rồi tới gần tâm. */
 export function browseRows(places: Place[], area: Area, catalog?: TagCatalog): Row[] {
+  if (places.length && places.every((p) => isService(p.category))) return serviceRows(places, area, catalog);
   const sorted = [...places].sort(
     (a, b) => score(b) - score(a) || b.recent_sources - a.recent_sources || (a.distance_m ?? 0) - (b.distance_m ?? 0),
   );
@@ -130,6 +166,102 @@ export function fromMe(rows: Row[], me: LatLng | null): Row[] {
   return rows.map((row) => ({ ...row, distance: distanceBetween(me, row), fromMe: true }));
 }
 
+const NO_REVIEWS = "Chưa có lượt đánh giá";
+
+/** Lý do theo đánh giá: bao nhiêu lượt, và người tick giống bạn chấm cao bao nhiêu phần. */
+export function reviewNotes({ place, peers }: Pick<Match, "place" | "peers">): string[] {
+  // Số lượt và số sao đã nằm ngay cạnh tên quán; chỉ phải nói khi chưa có lượt nào.
+  if (!place.review_count) return [NO_REVIEWS];
+  const notes: string[] = [];
+  if (!peers) return notes;
+  const what = peers.tags.length ? ` (${peers.tags.join(", ")})` : "";
+  if (!peers.count) notes.push("Chưa có ai tick giống bạn đánh giá quán này");
+  else if (peers.percent === null) notes.push(`Mới ${peers.count} người tick giống bạn${what} đánh giá, chưa đủ để tính %`);
+  else notes.push(`${peers.percent}% người tick giống bạn${what} chấm từ 4 sao (${peers.good}/${peers.count})`);
+  return notes;
+}
+
+const FRIEND = { review: "đã chấm", been: "đã đi", save: "muốn đi" };
+
+/** Dòng chữ nghiêng cạnh ghim: điều đáng nói nhất mà dữ liệu thật có. */
+export function pinReason(row: Row): string {
+  if (row.friend) return `${row.friend.name} ${FRIEND[row.friend.did]}`;
+  if (row.honour) return "được nhiều người chấm cao";
+  if (row.rating !== null) return `${row.rating.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} sao · ${row.reviews} lượt`;
+  if (row.matched.length) return `hợp: ${row.matched[0]}${row.guessed.includes(row.matched[0]) ? " (đoán)" : ""}`;
+  if (row.sources) return `${row.sources} nguồn nhắc tới`;
+  return "chưa có sao";
+}
+
+/** Quán người mình theo dõi đã đụng tới: giữ thứ tự mới nhất trước. */
+export function friendRows(
+  found: { place: Place; who: { id: string; name: string }; did: "review" | "been" | "save" }[],
+  area: Area,
+  catalog?: TagCatalog,
+): Row[] {
+  return ranked(found.map((f) => ({ ...toRow(f.place, area, catalog), distance: null, why: "", friend: { ...f.who, did: f.did } })));
+}
+
+export type TopEntry = { place: Place; score: number; views: number; directions: number; saves: number; good_reviews: number };
+
+/** Bảng xếp hạng: giữ thứ tự máy chủ, nói rõ điểm đến từ đâu. */
+export function topRows(entries: TopEntry[], area: Area, catalog?: TagCatalog): Row[] {
+  return ranked(
+    entries.map((e) => {
+      const counted = [
+        [e.views, "lượt xem"],
+        [e.directions, "lượt hỏi đường"],
+        [e.saves, "lượt lưu"],
+        [e.good_reviews, "đánh giá từ 4 sao"],
+      ] as const;
+      return {
+        ...toRow(e.place, area, catalog),
+        distance: null,
+        why: counted.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", "),
+        points: e.score,
+      };
+    }),
+  );
+}
+
+export type BestEntry = { place: Place; good: number; reviews: number; average: number };
+
+/** Quán muốn đi, đã đi hoặc có ghi chú: mỗi quán một dòng, không xếp hạng, không giải thích thêm. */
+export function keptRows(places: Place[], area: Area, catalog?: TagCatalog): Row[] {
+  const once = [...new Map(places.map((p) => [p.id, p])).values()];
+  return ranked(once.map((p) => ({ ...toRow(p, area, catalog), why: "" })));
+}
+
+/** Quán đang được nhiều người chấm cao: nói rõ vì sao được vinh danh. */
+export function bestRows(entries: BestEntry[], area: Area, catalog?: TagCatalog): Row[] {
+  return entries.map((e, i) => ({
+    ...toRow(e.place, area, catalog),
+    distance: null,
+    rank: 2000 + i,
+    extra: true,
+    why: "",
+    honour: honourLine(e),
+  }));
+}
+
+function honourLine({ good, reviews, average }: BestEntry): string {
+  const stars = average.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+  return `Được vinh danh: ${good}/${reviews} người chấm từ 4 sao, trung bình ${stars} trong 30 ngày`;
+}
+
+/** Quán được vinh danh đang nằm trong danh sách thì danh sách cũng nói điều đó. */
+export function withHonours(rows: Row[], honoured: Row[]): Row[] {
+  if (!honoured.length) return rows;
+  const lines = new Map(honoured.map((r) => [r.id, r.honour]));
+  return rows.map((row) => (lines.has(row.id) ? { ...row, honour: lines.get(row.id) } : row));
+}
+
+/** Quán khác quanh gợi ý: xếp sau mọi gợi ý, chỉ để người dùng tham khảo. */
+export function otherRows(places: Place[], picked: Row[], area: Area, catalog?: TagCatalog): Row[] {
+  const taken = new Set(picked.map((r) => r.id));
+  return browseRows(places.filter((p) => !taken.has(p.id)), area, catalog).map((row, i) => ({ ...row, rank: 1000 + i, extra: true, why: "" }));
+}
+
 /** Gợi ý của trợ lý hoặc phiếu: giữ nguyên thứ tự máy chủ đã xếp, nhiều chặng thì nối tiếp. */
 export function matchRows(matches: Match[], area: Area, catalog?: TagCatalog): Row[] {
   const seen = new Map<string, Row>();
@@ -141,7 +273,8 @@ export function matchRows(matches: Match[], area: Area, catalog?: TagCatalog): R
       missed: match.missing,
       guessed: match.guessed,
       because: match.because ?? [],
-      score: { total: Math.round(match.score * 100), parts: match.breakdown },
+      notes: reviewNotes(match),
+      score: { total: Math.round(match.score * 100), parts: match.breakdown, quality: match.quality },
     });
   }
   const rows = ranked([...seen.values()]);
@@ -165,6 +298,8 @@ const KIND_WORDS: Record<Kind, string[]> = {
   fuel: ["tram xang", "do xang", "cay xang", "xang"],
   pharmacy: ["hieu thuoc", "nha thuoc", "thuoc"],
   convenience: ["tien loi", "cua hang tien loi"],
+  photobooth: ["photobooth", "photo booth", "booth", "chup anh"],
+  hospital: ["benh vien"],
 };
 
 /** Ô tìm kiếm gõ tên loại ("coffee") thì lọc theo loại thay vì tìm trong tên quán. */
