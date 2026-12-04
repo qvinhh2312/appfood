@@ -9,9 +9,23 @@ const problem = (code: number) =>
     ? "Bạn chưa cho phép định vị. Mở quyền vị trí cho trang này trong trình duyệt rồi thử lại."
     : "Chưa lấy được vị trí. Kiểm tra GPS rồi thử lại.";
 
+/** Đã hỏi quyền vị trí lúc mở app một lần rồi; sau đó chỉ hỏi khi người dùng bấm. */
+const ASKED = "appfood.hoi-vi-tri";
+
+function firstVisit() {
+  try {
+    if (localStorage.getItem(ASKED)) return false;
+    localStorage.setItem(ASKED, "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Vị trí thật của người dùng. Chỉ hỏi quyền khi họ bấm một nút cần vị trí; nếu đã cho phép từ
- * trước thì tự theo dõi. Vị trí nằm trong trình duyệt, chỉ gửi đi khi chỉ đường hoặc tìm quanh đó.
+ * Vị trí thật của người dùng. Lần mở đầu hỏi quyền một lần để màn đầu bày quán quanh bạn; từ đó
+ * chỉ hỏi khi họ bấm một nút cần vị trí. Đã cho phép thì tự theo dõi. Vị trí nằm trong trình
+ * duyệt, gửi tới máy chủ của app khi tìm quanh đó hoặc chỉ đường.
  */
 export function useLocation() {
   const [me, setMe] = useState<LatLng | null>(null);
@@ -39,7 +53,18 @@ export function useLocation() {
     navigator.permissions
       ?.query({ name: "geolocation" })
       .then((status) => {
-        if (alive && status.state === "granted") follow();
+        if (!alive) return;
+        if (status.state === "granted") follow();
+        else if (status.state === "prompt" && firstVisit())
+          navigator.geolocation?.getCurrentPosition(
+            ({ coords }) => {
+              if (!alive) return;
+              update(coords);
+              follow();
+            },
+            () => {},
+            { timeout: 20_000, maximumAge: 60_000 },
+          );
       })
       .catch(() => {});
     return () => {
@@ -47,7 +72,7 @@ export function useLocation() {
       if (watch.current !== null) navigator.geolocation.clearWatch(watch.current);
       watch.current = null;
     };
-  }, [follow]);
+  }, [follow, update]);
 
   const request = useCallback(
     () =>

@@ -76,6 +76,7 @@ def test_notes_and_saves_follow_the_account(client, people):
     assert made.json()["account"]["device"] == device
     profile = client.post("/me/profile", json={"device": device}).json()
     assert [p["id"] for p in profile["saved"]] == [place]
+    assert list(profile["saved_at"]) == [place]
     assert profile["notes"] == {place: "Bàn gần cửa sổ"} and profile["noted"] == []
 
     # Mã máy đã thuộc một tài khoản thì tài khoản khác không lấy được.

@@ -8,7 +8,7 @@ import type { SavedSearch } from "@/lib/account";
 import type { TopAsk } from "@/lib/chatApi";
 import { readIntent } from "@/lib/intent";
 import { composeAnswers, shownAnswers, toggle, type Question } from "@/lib/questions";
-import { BranchCard, ServiceCard, type CardActions } from "./Cards";
+import { BranchCard, InfoCard, ServiceCard, type CardActions } from "./Cards";
 import { ChatHistory } from "./ChatHistory";
 import type { Answering, Assistant } from "./useAssistant";
 
@@ -23,6 +23,7 @@ const ENTER = "animate-in fade-in slide-in-from-bottom-2 duration-200";
 type Props = {
   open: boolean;
   side: boolean;
+  width: number;
   /** Điện thoại: khung đang mở cao (gần hết màn) hay thấp (còn thấy bản đồ). */
   tall: boolean;
   onTall: (tall: boolean) => void;
@@ -40,7 +41,8 @@ type Props = {
   onOpenChange: (open: boolean) => void;
 };
 
-export const CHAT_WIDTH = 400;
+/** Bề ngang khung chat trên máy tính; màn hẹp thì thu lại để còn thấy bản đồ. */
+export const chatWidth = (viewport: number) => (viewport >= 1200 ? 520 : 400);
 /** Phần màn hình điện thoại khung chat chiếm khi để thấp. */
 export const CHAT_LOW = 0.6;
 
@@ -68,7 +70,7 @@ function useKeyboard(): number {
   return covered;
 }
 
-function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, onRanking, onReplay, onSignIn, onOpenChange }: Props) {
+function Panel({ open, side, width, tall, onTall, actions, enabled, assistant, found, onRanking, onReplay, onSignIn, onOpenChange }: Props) {
   const { messages, questions, optional, ranking, busy, seen, thread, send, enough, setCard, restart, resume, dropped } = assistant;
   const panel = useRef<HTMLElement>(null);
   const keyboard = useKeyboard();
@@ -84,6 +86,7 @@ function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, o
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const reply = useRef<HTMLParagraphElement>(null);
+  const detail = useRef<HTMLDivElement>(null);
 
   // Có gợi ý thì đưa lời giải thích lên đầu khung, đọc từ trên xuống; còn lại cuộn tới cuối.
   // Phần giải thích chỉ đi với lượt vừa hỏi, không dán vào cuộc cũ mở lại.
@@ -93,7 +96,9 @@ function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, o
   const fresh = !messages.length && !busy;
   useEffect(() => {
     if (view !== "chat" || fresh) return;
-    if (explained) reply.current?.scrollIntoView({ block: "start" });
+    // Thẻ nói kỹ về một nơi thì đọc từ câu vừa hỏi xuống, không nhảy tới đáy thẻ.
+    if (messages.at(-1)?.card?.type === "info") detail.current?.scrollIntoView({ block: "start" });
+    else if (explained) reply.current?.scrollIntoView({ block: "start" });
     else end.current?.scrollIntoView({ block: "nearest" });
   }, [messages, questions, busy, open, explained, view, fresh]);
 
@@ -116,7 +121,7 @@ function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, o
       className={`fixed z-50 flex animate-in flex-col overflow-hidden border border-border bg-card shadow-2xl outline-none duration-250 ease-out fade-in ${
         side ? "top-3 right-3 bottom-3 rounded-3xl slide-in-from-right-8" : "inset-x-0 rounded-t-3xl slide-in-from-bottom-16 transition-[height] duration-250"
       }`}
-      style={side ? { width: CHAT_WIDTH } : { bottom: keyboard, height: keyboard ? `calc(100dvh - ${keyboard + 8}px)` : `${(tall ? 0.92 : CHAT_LOW) * 100}dvh` }}
+      style={side ? { width } : { bottom: keyboard, height: keyboard ? `calc(100dvh - ${keyboard + 8}px)` : `${(tall ? 0.92 : CHAT_LOW) * 100}dvh` }}
     >
         <div className="space-y-2 border-b border-border px-4 pt-2 pb-3">
           <div className="flex items-center justify-between gap-1">
@@ -192,7 +197,7 @@ function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, o
           ) : (
             <div className="space-y-3">
               {messages.map((m, i) => (
-                <div key={i} className={`space-y-2 ${i >= seen ? ENTER : ""}`}>
+                <div key={i} ref={messages[i + 1]?.card?.type === "info" && i === messages.length - 2 ? detail : undefined} className={`space-y-2 ${i >= seen ? ENTER : ""}`}>
                   {m.text && (
                     <p
                       ref={m.from === "bot" && i === messages.length - 1 ? reply : undefined}
@@ -209,6 +214,7 @@ function Panel({ open, side, tall, onTall, actions, enabled, assistant, found, o
                     </p>
                   )}
                   {m.card?.type === "service" && <ServiceCard state={m.card} actions={actions} onChange={(next) => setCard(i, next)} />}
+                  {m.card?.type === "info" && <InfoCard state={m.card} actions={actions} onChange={(next) => setCard(i, next)} />}
                   {m.card?.type === "branches" && (
                     <BranchCard state={m.card} actions={actions} onChange={(next) => setCard(i, next)} onAsk={() => void send(m.asked ?? "", true)} />
                   )}

@@ -118,6 +118,12 @@ async def profile(body: DeviceRequest, session: AsyncSession = Depends(get_sessi
         for n in await session.scalars(select(PlaceNote).where(PlaceNote.user_hash == user))
     }
     saved = await _places(session, user, "save")
+    when = await session.execute(
+        select(Interaction.place_id, Interaction.updated_at).where(
+            Interaction.user_hash == user, Interaction.kind == "save"
+        )
+    )
+    saved_at = dict(when.all())
     only_noted = notes.keys() - {p.id for p in saved}
     noted = []
     if only_noted:
@@ -129,6 +135,7 @@ async def profile(body: DeviceRequest, session: AsyncSession = Depends(get_sessi
         noted=noted,
         notes=notes,
         saved=saved,
+        saved_at={p.id: saved_at[p.id] for p in saved},
         hidden=await _places(session, user, "hide"),
         likes=[label_of(t) for t in likes[:6]],
         known=len(taste.liked) if taste else 0,

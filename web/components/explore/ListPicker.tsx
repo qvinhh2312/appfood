@@ -49,7 +49,9 @@ export function NameForm({ label, action, start = "", onSend }: { label: string;
   );
 }
 
-function Picker({ placeId, onClose }: { placeId: string; onClose: () => void }) {
+type PickerProps = { placeId: string; onClose: () => void; title?: string; done?: string };
+
+export function Picker({ placeId, onClose, title = "Thêm vào danh sách", done = "Xong" }: PickerProps) {
   const account = useAccount();
   const queries = useQueryClient();
   const lists = useQuery({ queryKey: ["lists", account?.id, placeId], queryFn: () => myLists(placeId) });
@@ -74,7 +76,7 @@ function Picker({ placeId, onClose }: { placeId: string; onClose: () => void }) 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-3 overflow-y-auto rounded-3xl sm:max-w-sm">
-        <DialogTitle className="font-heading text-xl leading-snug font-bold">Thêm vào danh sách</DialogTitle>
+        <DialogTitle className="font-heading text-xl leading-snug font-bold">{title}</DialogTitle>
         <DialogDescription>Gom quán theo ý bạn. Danh sách để riêng tư tới khi bạn tạo link chia sẻ.</DialogDescription>
         {lists.isPending && <p className="text-sm text-muted-foreground">Đang tải danh sách…</p>}
         {lists.isError && (
@@ -123,7 +125,7 @@ function Picker({ placeId, onClose }: { placeId: string; onClose: () => void }) 
           />
         )}
         <Button variant="ghost" className="h-11 text-base" onClick={onClose}>
-          Xong
+          {done}
         </Button>
       </DialogContent>
     </Dialog>

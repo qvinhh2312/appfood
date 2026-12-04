@@ -409,7 +409,7 @@ function Profile({ account }: { account: Account }) {
 
 const TASTE_NOTE = "Trợ lý dùng mấy điều này để gợi ý đúng gu. Điều bạn nói trong câu hỏi vẫn được ưu tiên hơn.";
 
-function Likes({ account }: { account: Account }) {
+export function Likes({ account }: { account: Account }) {
   const options = useOptions();
   if (!options.data) return <Waiting failed={options.isError} onRetry={() => void options.refetch()} />;
   return (
@@ -500,7 +500,7 @@ function Learned({ on }: { on: boolean }) {
 }
 
 /** Khách chưa đăng nhập: lời kể chỉ nằm trên máy này. */
-function GuestTaste() {
+export function GuestTaste() {
   const options = useOptions();
   const about = useAbout();
   const [draft, setDraft] = useState(() => ({ ...EMPTY_ABOUT, ...about, prefs: { ...EMPTY_PREFS, ...about?.prefs } }));

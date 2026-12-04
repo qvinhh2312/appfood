@@ -17,12 +17,13 @@ from app.agent.prompt import PROMPT_VERSION
 from app.agent.refs import Refs
 from app.config import settings
 from app.db import SessionLocal, get_session
-from app.models import Conversation, Message, User
+from app.models import Conversation, Message, Place, User
 from app.people import age_group, age_of, describe
+from app.routers.places import columns, to_out
 from app.schemas import ChatRequest, RankedResult
 from app.services import identity, limits, recommend, searchlog
 from app.services.accounts import optional_user
-from app.services.opening_hours import DAYS, VN_TZ
+from app.services.opening_hours import DAYS, VN_TZ, week_minute
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 log = logging.getLogger("appfood.chat")
@@ -85,7 +86,7 @@ def _about(request: ChatRequest, user: User | None) -> str | None:
     return None
 
 
-def _user_message(request: ChatRequest, user: User | None = None) -> dict:
+def _user_message(request: ChatRequest, user: User | None = None, cards: str | None = None) -> dict:
     now = datetime.now(VN_TZ)
     context = [
         f"Giờ Hà Nội: {DAYS[now.weekday()]} {now:%H:%M %d/%m/%Y}",
@@ -107,6 +108,8 @@ def _user_message(request: ChatRequest, user: User | None = None) -> dict:
         )
     elif request.answering:
         context.append("Tin này trả lời các câu bạn vừa hỏi.")
+    if cards:
+        context.append(cards)
     return {
         "role": "user",
         "content": [
@@ -114,6 +117,28 @@ def _user_message(request: ChatRequest, user: User | None = None) -> dict:
             {"type": "text", "text": request.message},
         ],
     }
+
+
+async def _cards(session: AsyncSession, request: ChatRequest, refs: Refs) -> str | None:
+    """Dòng bối cảnh về những nơi thẻ vừa bày. Dữ liệu lấy từ database, không tin chữ máy gửi."""
+    if not request.shown:
+        return None
+    rows = await session.execute(select(*columns(week_minute())).where(Place.id.in_(request.shown)))
+    found = {p.id: p for p in map(to_out, rows)}
+    lines = []
+    for place_id in request.shown:
+        if place := found.get(place_id):
+            ref = refs.add(str(place.id), place.name)
+            now = {True: "đang mở theo giờ ghi", False: "đang đóng theo giờ ghi", None: "chưa rõ"}
+            checked = "đã có người kiểm" if place.verified_at else "chưa ai kiểm"
+            lines.append(
+                f"[[{ref}]] loại {place.category}; giờ ghi: {place.opening_hours or 'không có'}; "
+                f"lúc này: {now[place.is_open]}; {checked}; địa chỉ: {place.address or 'chưa có'}"
+            )
+    if not lines:
+        return None
+    head = "Thẻ trên màn hình vừa liệt kê các nơi sau (câu 'nó', 'chỗ đó' thường là nơi đầu):"
+    return "\n".join([head, *lines])
 
 
 async def _load(session: AsyncSession, conversation_id: uuid.UUID | None, user: User | None = None):
@@ -228,7 +253,7 @@ async def chat(
             async with SessionLocal() as session:
                 conversation, history = await _load(session, body.conversation_id, user)
                 refs = Refs(conversation.refs)
-                turn = Turn(messages=[_user_message(body, user)])
+                turn = Turn(messages=[_user_message(body, user, await _cards(session, body, refs))])
                 shown: list[dict] = []
                 yield _sse({"type": "conversation", "id": str(conversation.id)})
                 taste = await recommend.load(session, body.device, body.personal)

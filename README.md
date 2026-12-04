@@ -176,7 +176,7 @@ quán. **Mọi đánh giá chờ duyệt** ở `/admin`, tab "Đánh giá". Từ
 Nói tên chỗ trong chat thì trợ lý đưa bản đồ tới đó để người dùng ghim điểm, chọn bán kính và nói
 muốn tìm gì, rồi mới hỏi thêm.
 
-"Gu của bạn" liệt kê quán đã lưu và ghi chú. Khi tìm quán, gợi ý lai (design.md mục 19): lọc theo đặc điểm quán đã thích, và lọc cộng tác khi có ít
+"Gu" gồm các danh sách, mục "Đã thích" (kèm ghi chú, giờ bấm) và sở thích tự kể. Khi tìm quán, gợi ý lai (design.md mục 19): lọc theo đặc điểm quán đã thích, và lọc cộng tác khi có ít
 nhất 3 người từ 2 mạng khác nhau cùng thích. Chạy thử trên một máy sẽ không thấy phần cộng tác; phần
 theo đặc điểm cần quán đã thích có tag (gắn ở `/admin`). Đặt `IP_HASH_SECRET` trong `.env`, nếu không
 gu mất mỗi lần khởi động lại máy chủ. Giới hạn ghi nhớ: `EVENT_DAILY_LIMIT` (mặc định 600 mỗi người).
@@ -255,7 +255,7 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
 
 - Nút "Danh sách" ở trang quán thêm quán vào danh sách tự đặt tên (cần tài khoản; 20 danh sách, mỗi
   danh sách 200 quán). Không có danh sách mặc định.
-- Mặc định riêng tư. Trong "Gu của bạn", mở một danh sách rồi "Tạo link chia sẻ": link `/?ds=<mã>` mở
+- Mặc định riêng tư. Trong "Gu", mở một danh sách rồi "Tạo link chia sẻ": link `/?ds=<mã>` mở
   thẳng danh sách trên bản đồ, không cần đăng nhập, kể cả khi hồ sơ kín. "Tắt link" thì mã cũ chết.
 - Người nhận báo cáo được danh sách; báo cáo tính cho người chia sẻ, xử lý ở `/admin` ("Chuyển hồ sơ
   về kín" tắt luôn các link).
@@ -270,7 +270,7 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
 
 ## So sánh quán
 
-Trong danh sách (gợi ý, "Gu của bạn", danh sách đã lưu) bấm "So sánh quán", chạm 2 đến 3 quán rồi
+Trong danh sách (gợi ý, "Gu", danh sách đã lưu) bấm "So sánh quán", chạm 2 đến 3 quán rồi
 "So sánh": loại, khoảng cách, giờ mở cửa, điểm đánh giá, mức đã trả, nguồn nhắc, khen chê theo tiêu
 chí. Ô nào chưa có số liệu thì ghi là chưa có; không chấm quán nào hơn.
 
@@ -317,7 +317,7 @@ docker compose cp db:/tmp/appfood.dump .ppfood.dump
 
 - Hồ sơ mặc định kín. Người dùng tự bật "Công khai hồ sơ" ở mục Bạn bè thì người khác mới xem được
   tên, đánh giá đã duyệt và theo dõi được (design.md mục 26 và 38).
-- **Thích, không thích**: hai nút ở đáy trang quán, chỉ người bấm thấy. Quán thích là "Gu của bạn";
+- **Thích, không thích**: hai nút ở đáy trang quán, chỉ người bấm thấy. Quán thích là "Gu";
   quán không thích không được gợi ý lại. **Hữu ích**: người đăng nhập bấm ở đánh giá để bài và ảnh đó
   đứng trước.
 - **% hợp gu** (cần đăng nhập): tính từ số sao và tiêu chí đã tick ở những quán cả hai cùng có đánh giá

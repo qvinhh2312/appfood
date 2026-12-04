@@ -6,7 +6,7 @@ import { KINDS } from "./kinds";
 import { ScrollRow } from "./ScrollRow";
 
 /** Chiều cao thanh biểu tượng trên điện thoại (px), chưa tính safe area. */
-export const DOCK_HEIGHT = 76;
+export const DOCK_HEIGHT = 80;
 
 export type Tab = "explore" | "top" | "gu" | "people" | "list";
 
@@ -15,43 +15,67 @@ type Props = {
   /** Loại đang xem, để tô đúng ô. */
   kinds: Kind[];
   onKind: (kind: Kind) => void;
+  /** Khung chat đang mở thì bỏ nút trợ lý, nhường chỗ cho các loại. */
+  chatting?: boolean;
   onChat: () => void;
-  onTop: () => void;
   onGu: () => void;
 };
 
-/** Thanh biểu tượng 3D ở đáy: lối vào trợ lý, xếp hạng và từng loại nơi. Cũng là chú thích của ghim. */
-export function Dock({ tab, kinds, onKind, onChat, onTop, onGu }: Props) {
-  const items = [
-    { key: "chat", icon: "chat", label: "Hỏi trợ lý", short: "Hỏi trợ lý", on: false, onClick: onChat },
-    { key: "top", icon: "top", label: "Xếp hạng", short: "Xếp hạng", on: tab === "top", onClick: onTop },
-    ...(Object.keys(KINDS) as Kind[]).map((k) => ({
-      key: k,
-      icon: k,
-      label: KINDS[k].label,
-      short: KINDS[k].short,
-      on: tab === "explore" && kinds.includes(k),
-      onClick: () => onKind(k),
-    })),
-    { key: "gu", icon: "heart", label: "Gu của bạn", short: "Gu của bạn", on: tab === "gu", onClick: onGu },
-  ];
+const BOX = "rounded-[22px] border border-border bg-card/95 text-card-foreground shadow-[0_3px_14px_rgb(20_20_30/0.16)]";
+
+/** Rê chuột hay đi bằng bàn phím tới đâu thì biểu tượng ở đó nổi lên; lướt qua lại thì ô trước
+    hạ xuống đúng lúc ô sau nhô lên. Máy đòi bớt chuyển động thì đứng yên. */
+const FLOAT =
+  "icon3d size-10 transition-[translate,scale,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-2 group-hover:scale-[1.2] group-hover:drop-shadow-[0_8px_6px_rgb(20_20_30/0.28)] group-focus-visible:-translate-y-2 group-focus-visible:scale-[1.2] group-active:scale-95 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100 motion-reduce:group-focus-visible:translate-y-0 motion-reduce:group-focus-visible:scale-100";
+
+type Item = { key: string; icon: string; label: string; short: string; on: boolean; onClick: () => void; ring?: boolean };
+
+function DockButton({ item, className }: { item: Item; className: string }) {
   return (
-    <ScrollRow label="Hỏi trợ lý, xếp hạng và loại nơi muốn tìm" className="!gap-0.5 px-1.5 pt-1 pb-1">
-      {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          aria-label={item.label}
-          aria-current={item.on ? "true" : undefined}
-          onClick={item.onClick}
-          className="group flex min-w-[60px] shrink-0 snap-start flex-col items-center gap-0.5 rounded-2xl px-0.5 py-0.5"
-        >
-          <span className={`flex size-12 items-center justify-center rounded-full ${item.on ? "bg-pink" : item.key === "chat" ? "bg-card ring-2 ring-pink" : ""}`}>
-            <img src={icon3d(item.icon)} alt="" width={40} height={40} draggable={false} className="icon3d size-10 transition-[scale] duration-200 group-hover:scale-110 group-active:scale-90" />
-          </span>
-          <span className={`text-[12px] leading-[1.35] whitespace-nowrap ${item.on || item.key === "chat" ? "font-bold" : "font-medium"}`}>{item.short}</span>
-        </button>
-      ))}
-    </ScrollRow>
+    <button
+      type="button"
+      aria-label={item.label}
+      aria-current={item.on ? "true" : undefined}
+      onClick={item.onClick}
+      className={`group flex flex-col items-center justify-end gap-0.5 rounded-2xl px-0.5 py-0.5 ${className}`}
+    >
+      <span className={`flex size-12 items-center justify-center rounded-full transition-colors duration-200 ${item.on ? "bg-pink" : item.ring ? "ring-2 ring-pink" : "group-hover:bg-muted"}`}>
+        <img src={icon3d(item.icon)} alt="" width={40} height={40} draggable={false} className={FLOAT} />
+      </span>
+      <span className={`text-[12px] leading-[1.35] whitespace-nowrap ${item.on || item.ring ? "font-bold" : "font-medium group-hover:font-bold"}`}>{item.short}</span>
+    </button>
+  );
+}
+
+/** Đáy màn hình: "Gu" bên trái, hộp các loại nơi ở giữa (cũng là chú thích của ghim), trợ lý bên
+    phải. */
+export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
+  const places: Item[] = (Object.keys(KINDS) as Kind[]).map((k) => ({
+    key: k,
+    icon: k,
+    label: KINDS[k].label,
+    short: KINDS[k].short,
+    on: tab === "explore" && kinds.includes(k),
+    onClick: () => onKind(k),
+  }));
+  const side = `${BOX} pointer-events-auto flex h-[76px] w-[62px] shrink-0 items-center justify-center`;
+  return (
+    <div className="flex items-end justify-center gap-1.5 px-1.5">
+      <div className={side}>
+        <DockButton item={{ key: "gu", icon: "heart", label: "Gu", short: "Gu", on: tab === "gu", onClick: onGu }} className="w-full" />
+      </div>
+      <div className={`${BOX} pointer-events-auto min-w-0`}>
+        <ScrollRow label="Loại nơi muốn tìm" className="!gap-0.5 px-1.5 pt-2.5 pb-1">
+          {places.map((item) => (
+            <DockButton key={item.key} item={item} className="min-w-[60px] shrink-0 snap-start" />
+          ))}
+        </ScrollRow>
+      </div>
+      {!chatting && (
+        <div className={side}>
+          <DockButton item={{ key: "chat", icon: "chat", label: "Hỏi trợ lý", short: "Trợ lý", on: false, ring: true, onClick: onChat }} className="w-full" />
+        </div>
+      )}
+    </div>
   );
 }

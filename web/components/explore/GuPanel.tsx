@@ -1,12 +1,15 @@
 "use client";
 
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { ChevronRight, ThumbsUp } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useAccount } from "@/lib/account";
+import { useAbout, useAccount } from "@/lib/account";
 import type { Row } from "@/lib/explore";
 import { forget, record, remember, useDevice, type Profile } from "@/lib/me";
-import { ListShelf } from "./Lists";
+import { whenLabel } from "@/lib/lists";
+import { GuestTaste, Likes } from "./AccountDialog";
+import { BackButton, ListShelf, SHELF_ROW } from "./Lists";
 import { Note } from "./Note";
 import type { Distances } from "./Origin";
 import { PlaceRows } from "./Places";
@@ -21,6 +24,9 @@ type Props = {
   onExplore: () => void;
   /** Xem một danh sách đặt tên trên bản đồ. */
   onList: (id: string) => void;
+  /** Đang mở mục "Đã thích". */
+  liked: boolean;
+  onLiked: (open: boolean) => void;
   distances: Distances;
 };
 
@@ -68,8 +74,26 @@ function Disliked({ places }: { places: Profile["hidden"] }) {
   );
 }
 
-/** "Gu của bạn": những quán bạn thích (kèm ghi chú), và quán không thích để đổi ý. */
-export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList, distances }: Props) {
+/** Chỗ kể sở thích ngay trong Gu; chưa kể gì thì mở sẵn. */
+function Taste() {
+  const account = useAccount();
+  const about = useAbout();
+  const told = account ? account.likes.length > 0 || !!account.note : !!about;
+  const [open, setOpen] = useState<boolean | null>(null);
+  const shown = open ?? !told;
+  return (
+    <section aria-label="Sở thích của bạn" className="space-y-2 border-t border-border px-4 pt-2 pb-3">
+      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className="flex min-h-11 w-full items-center justify-between gap-2 text-left">
+        <span className="font-heading text-lg font-semibold">Sở thích của bạn</span>
+        <span className="text-sm font-semibold text-link">{shown ? "Thu lại" : told ? "Sửa" : "Điền"}</span>
+      </button>
+      {shown && (account ? <Likes account={account} /> : <GuestTaste />)}
+    </section>
+  );
+}
+
+/** "Gu": các danh sách (chạm mới liệt kê quán), sở thích tự kể, và quán không thích để đổi ý. */
+export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList, liked, onLiked, distances }: Props) {
   const device = useDevice();
   const account = useAccount();
   const queries = useQueryClient();
@@ -86,27 +110,32 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
       setError("Chưa xoá được. Bạn thử lại khi có mạng nhé.");
     }
   };
-  const title = <h1 className="font-heading text-2xl leading-tight font-bold">Gu của bạn</h1>;
+  const title = <h1 className="font-heading text-2xl leading-tight font-bold">Gu</h1>;
 
   if (!device)
     return (
-      <div className="space-y-3 px-4 pb-4">
-        {title}
-        <p className="text-sm text-pretty">Cho mình ghi nhớ thì bạn bấm thích, không thích và ghi chú được. Quán bạn thích chính là gu của bạn.</p>
-        <p className="text-sm text-pretty text-muted-foreground">{WHAT_IS_KEPT}</p>
-        <Button className="h-12 w-full text-base" onClick={() => remember()}>
-          Cho mình ghi nhớ gu
-        </Button>
+      <div className="space-y-3 pb-1">
+        <div className="space-y-3 px-4">
+          {title}
+          <p className="text-sm text-pretty">Cho mình ghi nhớ thì bạn bấm thích, không thích và ghi chú được. Quán bạn thích chính là gu của bạn.</p>
+          <p className="text-sm text-pretty text-muted-foreground">{WHAT_IS_KEPT}</p>
+          <Button className="h-12 w-full text-base" onClick={() => remember()}>
+            Cho mình ghi nhớ gu
+          </Button>
+        </div>
+        <Taste />
       </div>
     );
 
   const notes = profile.data?.notes ?? {};
-  const marks = (id: string) => (profile.data?.saved.some((p) => p.id === id) ? "Bạn thích" : "Có ghi chú");
+  const marks = (id: string) => {
+    if (!profile.data?.saved.some((p) => p.id === id)) return "Có ghi chú";
+    const at = profile.data.saved_at?.[id];
+    return at ? `Thích lúc ${whenLabel(at)}` : "Bạn thích";
+  };
   const disliked = profile.data?.hidden ?? [];
-  return (
-    <div className="pb-3">
-      <div className="px-4 pb-2">{title}</div>
-      <ListShelf onOpen={onList} />
+  const body = (
+    <>
       {profile.isError ? (
         <div role="alert" className="space-y-2 px-4 pb-3 text-sm">
           <p>Chưa tải được quán của bạn.</p>
@@ -141,6 +170,36 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList
           )}
         />
       )}
+    </>
+  );
+  if (liked)
+    return (
+      <div className="pb-3">
+        <div className="px-4 pb-2">
+          <BackButton onClick={() => onLiked(false)} />
+          <h1 className="font-heading text-2xl leading-[1.35] font-bold">Đã thích</h1>
+          <p className="text-sm text-muted-foreground">Chỉ mình bạn thấy. Quán có ghi chú cũng nằm ở đây.</p>
+        </div>
+        {body}
+      </div>
+    );
+  const likedRow = (
+    <button type="button" onClick={() => onLiked(true)} className={SHELF_ROW}>
+      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-food text-white">
+        <ThumbsUp className="size-5 fill-current" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="font-heading block text-base font-semibold">Đã thích</span>
+        <span className="block text-sm text-muted-foreground">{profile.data ? `${rows.length} quán` : profile.isError ? "Chưa tải được" : "Đang tải…"}</span>
+      </span>
+      <ChevronRight aria-hidden className="size-5 shrink-0" />
+    </button>
+  );
+  return (
+    <div className="pb-3">
+      <div className="px-4 pb-2">{title}</div>
+      <ListShelf onOpen={onList} first={likedRow} />
+      <Taste />
       <Disliked places={disliked} />
       {(rows.length > 0 || disliked.length > 0 || !account) && (
         <div className="space-y-2 border-t border-border px-4 pt-2">

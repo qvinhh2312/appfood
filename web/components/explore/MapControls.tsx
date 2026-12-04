@@ -5,7 +5,10 @@ import { DropdownMenu } from "radix-ui";
 import type { Tab } from "./Dock";
 import { Logo } from "./Logo";
 
-export function RoundButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: React.ReactNode }) {
+/** onMap: nút nằm trơ trên bản đồ thì to hơn và đảo màu (mực trên nền sáng, trắng trên nền tối). */
+export function RoundButton({ label, onClick, pressed, onMap, children }: { label: string; onClick: () => void; pressed?: boolean; onMap?: boolean; children: React.ReactNode }) {
+  const size = onMap ? "size-12 ring-2 ring-card shadow-[0_4px_14px_rgb(10_12_24/0.4)] [&_svg]:size-6" : "size-10 puff";
+  const colour = pressed ? "bg-pink text-pink-foreground" : onMap ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground";
   return (
     <button
       type="button"
@@ -13,7 +16,7 @@ export function RoundButton({ label, onClick, pressed, children }: { label: stri
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className={`tap pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-full puff ${pressed ? "bg-pink text-pink-foreground" : "bg-card text-card-foreground"}`}
+      className={`tap pointer-events-auto flex shrink-0 items-center justify-center rounded-full transition-[scale] active:scale-95 ${size} ${colour}`}
     >
       {children}
     </button>
@@ -72,9 +75,9 @@ export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFol
         aria-pressed={nearMe}
         onClick={onLocate}
         disabled={locating}
-        className={`tap puff pointer-events-auto ml-auto flex size-11 shrink-0 items-center justify-center rounded-full transition-[scale] active:scale-95 ${nearMe ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"}`}
+        className={`tap pointer-events-auto ml-auto flex size-12 shrink-0 items-center justify-center rounded-full shadow-[0_4px_14px_rgb(10_12_24/0.4)] ring-2 ring-card transition-[scale] active:scale-95 ${nearMe ? "bg-pink text-pink-foreground" : "bg-primary text-primary-foreground"}`}
       >
-        {locating ? <LoaderCircle aria-hidden className="size-5 animate-spin" /> : <Navigation aria-hidden className="size-[18px] fill-current" />}
+        {locating ? <LoaderCircle aria-hidden className="size-6 animate-spin" /> : <Navigation aria-hidden className="size-[22px] fill-current" />}
       </button>
     </div>
   );

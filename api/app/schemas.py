@@ -365,6 +365,7 @@ class ListOut(BaseModel):
 
 class ListDetail(ListOut):
     places: list[PlaceOut]
+    added: dict[uuid.UUID, datetime] = {}  # lúc cho từng quán vào; chỉ chủ danh sách nhận
 
 
 class SharedList(BaseModel):
@@ -454,6 +455,7 @@ class ProfileOut(BaseModel):
     noted: list[PlaceOut] = []  # có ghi chú mà chưa lưu
     notes: dict[uuid.UUID, str] = {}
     hidden: list[PlaceOut]
+    saved_at: dict[uuid.UUID, datetime] = {}  # lúc bấm thích từng quán
     likes: list[str]  # đặc điểm hay gặp ở quán người dùng thích
     known: int  # số quán đang được dùng để đoán gu
 
@@ -624,6 +626,8 @@ class ChatRequest(BaseModel):
     answering: bool = False
     partial: bool = False
     about: About | None = None  # khách tự kể; người đã đăng nhập thì lấy từ hồ sơ
+    # Những nơi thẻ trong chat vừa bày (giao diện tự tìm, trợ lý chưa thấy).
+    shown: list[uuid.UUID] = Field(default_factory=list, max_length=8)
 
 
 LinkUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]

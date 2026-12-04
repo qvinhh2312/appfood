@@ -138,7 +138,11 @@ async def read(
 ):
     found = await _mine(session, list_id, user)
     summary = await _out(session, found)
-    return ListDetail(**summary.model_dump(), places=await _places(session, found))
+    places = await _places(session, found)
+    when = dict((await session.execute(_contents(found))).all())
+    return ListDetail(
+        **summary.model_dump(), places=places, added={p.id: when[p.id] for p in places}
+    )
 
 
 @router.put("/me/lists/{list_id}", response_model=ListOut)

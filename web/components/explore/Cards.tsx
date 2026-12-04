@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findBranches, searchPlaces, type Place } from "@/lib/api";
+import { openingNote, SOURCE_NAMES } from "@/lib/reliability";
 import type { LatLng } from "@/lib/distance";
 import { distanceBetween } from "@/lib/distance";
 import { DISTRICTS, fold, keptRows, type Area, type Row } from "@/lib/explore";
@@ -26,7 +27,11 @@ export type ServiceState = {
   widening: boolean;
 };
 export type BranchState = { type: "branches"; name: string; area: string | null };
-export type CardState = ServiceState | BranchState;
+/** Nói kỹ về một vài nơi thẻ trước đã bày; source là thẻ đó. */
+export type InfoState = { type: "info"; source: ServiceState; places: Place[] };
+export type CardState = ServiceState | BranchState | InfoState;
+
+export const serviceKey = (state: ServiceState) => ["service", state.kind, state.at, state.radius] as const;
 
 export type CardActions = {
   /** Vị trí đã biết (được cho phép từ trước). */
@@ -137,7 +142,7 @@ export function ServiceCard({ state, actions, onChange }: { state: ServiceState;
   const kind = state.kind === "health" ? null : state.kind;
   const profile = useProfile();
   const found = useQuery({
-    queryKey: ["service", kind, state.at, state.radius],
+    queryKey: serviceKey(state),
     queryFn: ({ signal }) => searchPlaces({ ...state.at!, radius: state.radius }, { categories: [kind!], limit: 200 }, signal),
     enabled: !!kind && !!state.at,
     staleTime: 60_000,
@@ -244,6 +249,59 @@ export function ServiceCard({ state, actions, onChange }: { state: ServiceState;
             </fieldset>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Mọi điều app biết về giờ mở của một nơi, và tin được tới đâu. Không đưa con số tự nghĩ ra. */
+export function InfoCard({ state, actions, onChange }: { state: InfoState; actions: CardActions; onChange: (next: ServiceState) => void }) {
+  const { source } = state;
+  const at = source.at!;
+  const rows = asRows(state.places, at, source.fromMe);
+  const wider = WIDER.find((r) => r > source.radius);
+  return (
+    <div className={BOX}>
+      <p className="text-sm text-muted-foreground">Bây giờ là {clock()}.</p>
+      {state.places.map((place) => {
+        const row = rows.find((r) => r.id === place.id)!;
+        const note = openingNote(place);
+        return (
+          <section key={place.id} aria-label={place.name} className="space-y-2 border-t border-border pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+            <h3 className="font-heading text-lg leading-[1.35] font-semibold break-words">{place.name}</h3>
+            <p className="text-sm text-muted-foreground">
+              {[row.distance === null ? null : `${formatDistance(Math.round(row.distance))} đường chim bay ${row.from ? "từ bạn" : "từ tâm vùng"}`, place.address ?? "chưa có địa chỉ"]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+            <p className={`text-base font-semibold text-pretty ${place.is_open ? "text-open" : ""}`}>{note.verdict}</p>
+            <p className="text-sm text-pretty">{note.advice}</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-muted p-3 text-sm">
+              <dt className="text-muted-foreground">Giờ ghi</dt>
+              <dd className="min-w-0 break-words">{note.hours}</dd>
+              <dt className="text-muted-foreground">Đã kiểm</dt>
+              <dd>{note.checked}</dd>
+              <dt className="text-muted-foreground">Nguồn</dt>
+              <dd className="min-w-0 break-words">
+                {SOURCE_NAMES[place.source] ?? place.source}, cập nhật {new Date(place.data_updated_at).toLocaleDateString("vi-VN")}
+              </dd>
+            </dl>
+            <div className="flex gap-2">
+              <Button className="h-12 flex-1 gap-1.5 text-base" onClick={() => actions.onDirections(row)} aria-label={`Chỉ đường tới ${place.name}`}>
+                <Navigation aria-hidden className="size-4" /> Chỉ đường
+              </Button>
+              <Button variant="outline" className="h-12 flex-1 text-base" onClick={() => actions.onPlace(row)}>
+                Xem trang
+              </Button>
+            </div>
+          </section>
+        );
+      })}
+      <p className="text-sm text-pretty text-muted-foreground">Mình không đưa phần trăm: chưa có số liệu nào đo giờ ghi đúng được bao nhiêu.</p>
+      {wider && (
+        <Button variant="outline" className="h-11 w-full" onClick={() => onChange({ ...source, radius: wider, widening: false })}>
+          Tìm thêm trong {formatDistance(wider)}
+        </Button>
       )}
     </div>
   );

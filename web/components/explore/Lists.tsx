@@ -2,23 +2,31 @@
 
 import type { Distances } from "@/components/explore/Origin";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Flag, Link2, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Flag, Link2, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ApiError, useAccount } from "@/lib/account";
 import type { Row } from "@/lib/explore";
-import { changeList, createList, deleteList, myLists, setInList, shareUrl, type ListView, type PlaceList } from "@/lib/lists";
+import { changeList, createList, deleteList, myLists, setInList, shareUrl, whenLabel, type ListView, type PlaceList } from "@/lib/lists";
 import { AccountDialog, type Section } from "./AccountDialog";
 import { NameForm } from "./ListPicker";
 import { PlaceRows } from "./Places";
 import { ReportDialog } from "./ReportDialog";
-import { ScrollRow } from "./ScrollRow";
 
-const CHIP = "flex min-h-14 max-w-48 shrink-0 snap-start flex-col justify-center rounded-2xl border border-border bg-card px-3 py-1.5 text-left hover:bg-muted";
+export const SHELF_ROW = "flex min-h-16 w-full items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2 text-left transition-colors hover:bg-muted";
 
-/** Hàng danh sách ở đầu "Gu của bạn". Chạm một danh sách là xem nó trên bản đồ. */
-export function ListShelf({ onOpen }: { onOpen: (id: string) => void }) {
+/** Nút quay về chỗ vừa đứng, đầu danh sách và mục Đã thích. */
+export function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="-ml-2 flex h-11 items-center gap-1.5 rounded-full px-2 text-sm font-bold uppercase hover:bg-muted">
+      <ArrowLeft aria-hidden className="size-5" /> Quay lại
+    </button>
+  );
+}
+
+/** Các danh sách tự đặt, mỗi danh sách một dòng; chạm mới liệt kê quán. first: dòng đứng đầu. */
+export function ListShelf({ onOpen, first }: { onOpen: (id: string) => void; first?: React.ReactNode }) {
   const account = useAccount();
   const queries = useQueryClient();
   const lists = useQuery({ queryKey: ["lists", account?.id], queryFn: () => myLists(), enabled: !!account });
@@ -27,7 +35,8 @@ export function ListShelf({ onOpen }: { onOpen: (id: string) => void }) {
 
   if (!account)
     return (
-      <div className="px-4 pb-2">
+      <div className="space-y-2 px-4 pb-2">
+        {first}
         <p className="text-sm text-pretty text-muted-foreground">
           Đăng nhập để đặt tên danh sách và gửi link cho bạn bè.{" "}
           <button type="button" className="h-11 font-medium text-link underline" onClick={() => setSignIn("login")}>
@@ -38,11 +47,12 @@ export function ListShelf({ onOpen }: { onOpen: (id: string) => void }) {
       </div>
     );
   return (
-    <section aria-label="Danh sách của bạn" className="space-y-1 pb-3">
-      <h2 className="font-heading px-4 text-lg font-semibold">Danh sách của bạn</h2>
-      {lists.isPending && <p className="px-4 text-sm text-muted-foreground">Đang tải danh sách…</p>}
+    <section aria-label="Danh sách của bạn" className="space-y-2 px-4 pb-3">
+      <h2 className="font-heading text-lg font-semibold">Danh sách của bạn</h2>
+      {first}
+      {lists.isPending && <p className="text-sm text-muted-foreground">Đang tải danh sách…</p>}
       {lists.isError && (
-        <p role="alert" className="px-4 text-sm">
+        <p role="alert" className="text-sm">
           Chưa tải được danh sách.{" "}
           <button type="button" className="h-11 font-medium text-link underline" onClick={() => void lists.refetch()}>
             Thử lại
@@ -50,25 +60,28 @@ export function ListShelf({ onOpen }: { onOpen: (id: string) => void }) {
         </p>
       )}
       {lists.data && (
-        <ScrollRow label="Danh sách của bạn" className="px-4 py-1">
+        <>
           {lists.data.map((list) => (
-            <button key={list.id} type="button" onClick={() => onOpen(list.id)} className={CHIP}>
-              <span className="font-heading max-w-full truncate text-base font-semibold">{list.name}</span>
-              <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                {list.count} quán
-                {list.share && (
-                  <>
-                    <Link2 aria-hidden className="size-4" />
-                    <span>có link</span>
-                  </>
-                )}
+            <button key={list.id} type="button" onClick={() => onOpen(list.id)} className={SHELF_ROW}>
+              <span className="min-w-0 flex-1">
+                <span className="font-heading block truncate text-base font-semibold">{list.name}</span>
+                <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                  {list.count} quán
+                  {list.share && (
+                    <>
+                      <Link2 aria-hidden className="size-4" />
+                      <span>có link</span>
+                    </>
+                  )}
+                </span>
               </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0" />
             </button>
           ))}
-          <button type="button" aria-haspopup="dialog" onClick={() => setMaking(true)} className={`${CHIP} !flex-row items-center gap-1.5 text-base font-semibold`}>
+          <button type="button" aria-haspopup="dialog" onClick={() => setMaking(true)} className={`${SHELF_ROW} !min-h-12 border-dashed text-base font-semibold`}>
             <Plus aria-hidden className="size-5" /> Danh sách mới
           </button>
-        </ScrollRow>
+        </>
       )}
       {making && (
         <Dialog open onOpenChange={(open) => !open && setMaking(false)}>
@@ -95,13 +108,13 @@ export function ListShelf({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-/** Chia sẻ, đổi tên, xoá danh sách của mình. */
+/** Chia sẻ và xoá danh sách của mình. */
 function Manage({ list, onDeleted }: { list: PlaceList; onDeleted: () => void }) {
   const queries = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
-  const [open, setOpen] = useState<"rename" | "delete" | null>(null);
+  const [open, setOpen] = useState<"delete" | null>(null);
   const refresh = () => queries.invalidateQueries({ queryKey: ["lists"] });
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -156,23 +169,7 @@ function Manage({ list, onDeleted }: { list: PlaceList; onDeleted: () => void })
           </p>
         )}
       </div>
-      {open === "rename" ? (
-          <div className="space-y-1">
-            <NameForm
-              label="Tên mới"
-              action="Đổi tên"
-              start={list.name}
-              onSend={async (name) => {
-                await changeList(list.id, { name });
-                await refresh();
-                setOpen(null);
-              }}
-            />
-            <Button variant="ghost" className="h-11 w-full" onClick={() => setOpen(null)}>
-              Giữ tên cũ
-            </Button>
-          </div>
-        ) : open === "delete" ? (
+      {open === "delete" ? (
           <div role="group" aria-label="Xác nhận xoá danh sách" className="space-y-2">
             <p className="text-sm text-pretty">Xoá danh sách &quot;{list.name}&quot;? Quán vẫn còn, link đã gửi thì không mở được nữa.</p>
             <div className="flex gap-2">
@@ -198,9 +195,6 @@ function Manage({ list, onDeleted }: { list: PlaceList; onDeleted: () => void })
           </div>
         ) : (
           <div className="flex gap-4">
-            <Button variant="ghost" className="h-11 px-0 underline" onClick={() => setOpen("rename")}>
-              Đổi tên
-            </Button>
             <Button variant="ghost" className="h-11 px-0 underline" onClick={() => setOpen("delete")}>
               Xoá danh sách
             </Button>
@@ -235,6 +229,7 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
   const [reporting, setReporting] = useState(false);
   const [signIn, setSignIn] = useState<Section | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
 
   if (!view.data) {
     const gone = view.error instanceof ApiError && view.error.status === 404;
@@ -254,12 +249,12 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
           </>
         )}
         <Button variant="outline" className="h-12 w-full text-base" onClick={onClose}>
-          Về khám phá
+          Quay lại
         </Button>
       </div>
     );
   }
-  const { name, owner, personId, mine, own, places } = view.data;
+  const { name, owner, personId, mine, own, places, added } = view.data;
   const drop = async (placeId: string) => {
     setError(null);
     try {
@@ -272,16 +267,37 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
   return (
     <div className="pb-3">
       <div className="space-y-2 px-4 pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h1 className="font-heading text-2xl leading-[1.35] font-bold break-words">{name}</h1>
-            <p className="text-sm text-muted-foreground">
-              {own ? "Danh sách của bạn" : `Danh sách của ${owner}`} · {places.length} quán
-            </p>
-          </div>
-          <Button variant="ghost" className="-mr-2 size-11 shrink-0 rounded-full" onClick={onClose} aria-label="Đóng danh sách">
-            <X className="size-5" />
-          </Button>
+        <BackButton onClick={onClose} />
+        <div className="!mt-0">
+          {mine && renaming ? (
+            <div className="space-y-1">
+              <NameForm
+                label="Tên mới"
+                action="Lưu tên"
+                start={mine.name}
+                onSend={async (next) => {
+                  await changeList(mine.id, { name: next });
+                  await queries.invalidateQueries({ queryKey: ["lists"] });
+                  setRenaming(false);
+                }}
+              />
+              <Button variant="ghost" className="h-11 w-full" onClick={() => setRenaming(false)}>
+                Giữ tên cũ
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <h1 className="font-heading min-w-0 text-2xl leading-[1.35] font-bold break-words">{name}</h1>
+              {mine && (
+                <Button variant="ghost" className="size-11 shrink-0 rounded-full" onClick={() => setRenaming(true)} aria-label="Đổi tên danh sách" title="Đổi tên">
+                  <Pencil className="size-5" />
+                </Button>
+              )}
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">
+            {own ? "Danh sách của bạn" : `Danh sách của ${owner}`} · {places.length} quán
+          </p>
         </div>
         {personId && !own && (
           <Button variant="outline" className="h-11 rounded-full px-4" onClick={() => onPerson(personId)}>
@@ -309,6 +325,7 @@ export function ListPanel({ view, rows, selectedId, onSelect, onClose, onDeleted
             mine
               ? (row) => (
                   <div className="px-4 pb-2">
+                    {added?.[row.id] && <p className="text-sm text-muted-foreground">Thêm lúc {whenLabel(added[row.id])}</p>}
                     <Button variant="ghost" className="h-11 px-0 underline" aria-label={`Bỏ ${row.name} khỏi danh sách`} onClick={() => void drop(row.id)}>
                       Bỏ khỏi danh sách
                     </Button>

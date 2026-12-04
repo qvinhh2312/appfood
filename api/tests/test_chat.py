@@ -326,3 +326,15 @@ def test_search_without_criteria_says_it_is_not_a_taste_match(client, claude):
     assert any(note.startswith("Chưa lọc theo") for note in result["notes"]) == bool(
         result["matches"]
     )
+
+
+def test_places_shown_on_a_card_are_told_to_the_model(client, claude):
+    cafe = client.get(
+        "/places/search", params={"lat": LAT, "lng": LNG, "radius_m": 1000, "category": "cafe"}
+    ).json()["places"][0]
+    claude.replies = [reply(text("[[P1]] đang mở theo giờ ghi nha."))]
+    events = chat(client, claude, "có chắc nó mở không", shown=[cafe["id"], str(uuid.uuid4())])
+    context = claude.requests[0]["messages"][-1]["content"][0]["text"]
+    assert "Thẻ trên màn hình" in context and "[[P1]]" in context and "[[P2]]" not in context
+    assert str(LNG) not in context
+    assert answer(events).startswith(cafe["name"])

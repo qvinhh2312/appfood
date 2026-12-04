@@ -66,6 +66,8 @@ export function readIntent(message: string): Intent | null {
   if (about(FUEL)) return service("fuel");
   if (about(HOSPITAL)) return service("hospital", true);
   if (about(PHARMACY)) return service("pharmacy");
+  // "Chỉ đường tới đó": không phải tên quán, để trợ lý hiểu theo câu trước.
+  if (destination && /^(?:đó|đấy|nó|đây|chỗ (?:đó|đấy|này|kia)|quán (?:đó|đấy|này|kia)|do|no|cho do)$/u.test(destination)) return null;
   if (destination) {
     // Giữ đúng chữ người dùng gõ để tìm tên.
     const original = message.normalize("NFC").replace(/\s+/g, " ").trim();

@@ -17,8 +17,9 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Không đăng nhập",
     items: [
       "Giao diện sáng tối và điều bạn tự kể ở mục Sở thích được lưu trong trình duyệt của bạn.",
-      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn thích, không thích và ghi chú, gắn với một mã máy đã băm. Xoá được ở mục Gu của bạn. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới, hoặc bạn xoá ngay ở mục Sở thích. Tắt Gợi ý theo gu của mình ở đó thì kết quả không xếp theo gu và trợ lý không nhận điều bạn khai; riêng quán bạn bấm không thích vẫn không được gợi ý lại, nên mã máy vẫn đi kèm câu tìm.",
+      "Bạn đồng ý cho ghi nhớ gu thì máy chủ lưu quán bạn thích, không thích và ghi chú, gắn với một mã máy đã băm. Giờ bạn bấm thích và giờ cho quán vào danh sách cũng được lưu, chỉ bạn xem. Xoá được ở mục Gu. Dấu khác ngoài các mục đó tự xoá sau 180 ngày không đụng tới, hoặc bạn xoá ngay ở mục Sở thích. Tắt Gợi ý theo gu của mình ở đó thì kết quả không xếp theo gu và trợ lý không nhận điều bạn khai; riêng quán bạn bấm không thích vẫn không được gợi ý lại, nên mã máy vẫn đi kèm câu tìm.",
       "Câu bạn hỏi trợ lý, câu trả lời và điều bạn kể kèm theo được lưu trên máy chủ, không gắn với tên bạn, và tự xoá sau khoảng 180 ngày.",
+      "Hỏi tiếp sau khi chat vừa liệt kê vài nơi (cây xăng, hiệu thuốc…) thì tên loại, địa chỉ và giờ mở của tối đa 8 nơi đó được gửi kèm cho trợ lý (dịch vụ AI bên ngoài); khoảng cách và vị trí của bạn thì không.",
     ],
   },
   {
@@ -53,7 +54,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
   {
     title: "Vị trí",
     items: [
-      "App chỉ hỏi quyền vị trí khi bạn bấm. Toạ độ được gửi về máy chủ để tìm quán quanh đó; nhật ký máy chủ chỉ giữ toạ độ làm tròn khoảng 1 km.",
+      "Lần đầu mở app, trình duyệt hỏi quyền vị trí một lần để màn đầu bày quán quanh bạn; từ chối cũng dùng được, và sau đó app chỉ hỏi khi bạn bấm một nút cần vị trí. Toạ độ được gửi về máy chủ để tìm quán quanh đó; nhật ký máy chủ chỉ giữ toạ độ làm tròn khoảng 1 km.",
       "Khi gửi đánh giá và tick “Mình đang ở quán”, toạ độ chỉ dùng để so khoảng cách rồi bỏ.",
       "Đo km từ chỗ bạn đi: chọn “vị trí của tôi” thì đo ngay trên máy; gõ địa chỉ thì chữ bạn gõ được gửi tới máy chủ để tìm chỗ. App không lưu điểm đi vào tài khoản, tải lại trang là hết.",
     ],

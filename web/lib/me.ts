@@ -1,4 +1,4 @@
-/** Gu của bạn: chỉ ghi nhớ khi bạn đồng ý. Khách dùng một mã ngẫu nhiên của máy; đăng nhập thì dùng
+/** Mục Gu: chỉ ghi nhớ khi bạn đồng ý. Khách dùng một mã ngẫu nhiên của máy; đăng nhập thì dùng
     mã của tài khoản, để quán đã lưu đi theo bạn. */
 import { useSyncExternalStore } from "react";
 import { currentAccount, guestAbout, subscribe } from "./account.ts";
@@ -72,6 +72,8 @@ export type Profile = {
   /** Có ghi chú mà chưa thích. */
   noted: Place[];
   notes: Record<string, string>;
+  /** Lúc bấm thích từng quán. */
+  saved_at?: Record<string, string>;
   /** Quán bạn không thích: chỉ hiện ở mục của bạn, không gợi ý lại. */
   hidden: Place[];
   likes: string[];

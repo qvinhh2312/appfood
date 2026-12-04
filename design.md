@@ -786,3 +786,17 @@ Chưa làm app riêng cho cửa hàng ứng dụng: web cài được lên màn 
   Không lưu dữ liệu quán hay câu trả lời API.
 - **Chỉ đường:** đi theo vị trí thật thì giữ màn hình sáng (Wake Lock), tới nơi thì thả.
 - Chưa thử trên điện thoại thật: hộp cài của Android, cử chỉ vuốt quay lại, giữ sáng.
+
+## 43. Vùng theo người dùng, thanh đáy mới, Gu thành danh sách, hỏi nối tiếp (05/12/2026)
+
+- Vùng mặc định đi theo vị trí người dùng. Lần mở đầu hỏi quyền vị trí một lần; không cho hoặc ở
+  xa hơn 30 km thì mới lấy giữa Cầu Giấy. Chạm ghim ở màn đầu chỉ mở quán. Xin đường thì khung
+  nhìn ôm điểm đến trong lúc chờ tuyến.
+- Đáy: "Gu" | hộp 7 loại | "Trợ lý". "Xếp hạng" cạnh thanh tìm kiếm; máy tính thanh tìm kiếm dài
+  hơn, khung chat 520 px khi màn đủ rộng. Công cụ bản đồ to và đảo màu.
+- Gu bày danh sách trước; "Đã thích" mở riêng, có giờ bấm (`saved_at` ở `POST /me/profile`,
+  `added` ở `GET /me/lists/{id}`, chỉ chủ nhận). Thích xong mời xếp vào danh sách.
+- Câu nối tiếp thẻ cần gấp đọc trên máy (`web/lib/followup.ts`). Câu gửi AI kèm `shown` (tối đa 8
+  mã quán); máy chủ lấy lại dữ liệu từ database rồi đưa vào bối cảnh.
+- Độ tin giờ mở cửa nói bằng lời từ dữ liệu có thật. Muốn có phần trăm thì cần số liệu kiểm tại
+  chỗ so với giờ ghi, hiện chưa thu.

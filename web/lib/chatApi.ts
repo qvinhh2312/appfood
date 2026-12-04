@@ -102,6 +102,8 @@ export async function streamChat(
     answering?: boolean;
     /** Mới trả lời một phần: tìm luôn, xếp theo điểm đánh giá. */
     partial?: boolean;
+    /** Mã những nơi thẻ trong chat vừa bày, để trợ lý hiểu "nó", "chỗ đó". */
+    shown?: string[];
   },
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
@@ -117,6 +119,7 @@ export async function streamChat(
       ...taste(),
       answering: body.answering ?? false,
       partial: body.partial ?? false,
+      shown: body.shown ?? [],
       about: aboutGuest(),
     },
     signal,

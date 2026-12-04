@@ -62,6 +62,7 @@ def test_items_belong_to_their_owner_only(site, people):  # noqa: F811
         assert site.post(f"{one}/items", json=item, headers=mine).status_code == 204
     detail = site.get(one, headers=mine).json()
     assert detail["count"] == 1 and [p["id"] for p in detail["places"]] == [place["id"]]
+    assert list(detail["added"]) == [place["id"]]
     asked = lists(site, mine, place_id=place["id"])
     assert [entry["has"] for entry in asked] == [True]
 

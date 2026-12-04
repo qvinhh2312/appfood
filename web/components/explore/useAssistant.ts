@@ -1,17 +1,19 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { currentAccount, type Conversation, type SavedSearch } from "@/lib/account";
+import type { Place, SearchResult } from "@/lib/api";
 import { deleteConversation, streamChat, type ChatEvent, type RankedResult, type TopAsk } from "@/lib/chatApi";
 import type { Criteria } from "@/lib/criteria";
 import type { LatLng } from "@/lib/distance";
 import type { Area as Circle } from "@/lib/geo";
+import { followUp } from "@/lib/followup";
 import { readIntent, type Intent } from "@/lib/intent";
 import type { Question } from "@/lib/questions";
-import { startRadius } from "@/lib/services";
+import { splitByOpening, startRadius } from "@/lib/services";
 import { addResult } from "@/lib/suggestions";
-import type { CardState } from "./Cards";
+import { serviceKey, type CardState, type ServiceState } from "./Cards";
 
 export type Message = {
   from: "me" | "bot" | "error";
@@ -37,6 +39,23 @@ function cardFor(intent: Intent, me: LatLng | null): CardState {
   if (intent.type === "branches") return { type: "branches", name: intent.name, area: null };
   const kind = intent.urgent ? "hospital" : intent.kind;
   return { type: "service", kind, at: me, fromMe: !!me, radius: kind === "health" ? 2000 : startRadius(kind), widening: false };
+}
+
+/** Thẻ tìm nơi cần gấp gần nhất trong cuộc trò chuyện và những nơi nó đã bày. */
+function lastService(messages: Message[], queries: QueryClient) {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const card = messages[i].card;
+    if (!card || card.type === "branches") continue;
+    const source: ServiceState = card.type === "info" ? card.source : card;
+    const found = source.kind === "health" || !source.at ? undefined : queries.getQueryData<SearchResult>(serviceKey(source));
+    const { open, unknown } = splitByOpening(found?.places ?? []);
+    const places: Place[] = [...open, ...unknown, ...(found?.places.filter((p) => p.is_open === false) ?? [])];
+    const focus = card.type === "info" && card.places.length === 1 ? card.places[0].id : null;
+    // Sau thẻ mà trợ lý đã nói chuyện khác thì câu "nó" không còn chắc là về thẻ.
+    const fresh = !messages.slice(i + 1).some((m) => m.from === "bot" && !m.card && m.text);
+    return { source, places, focus, fresh };
+  }
+  return null;
 }
 
 type Options = {
@@ -70,6 +89,25 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
   const send = async (text: string, direct = false, answer?: Answering) => {
     const message = text.trim();
     if (!message || busy) return;
+    // Câu nối tiếp thẻ vừa hiện ("nó còn mở không", gọi tên một nơi, "xa hơn"): trả lời từ thẻ đó.
+    const before = lastService(messages, queries);
+    const follow =
+      direct || answer || !before
+        ? null
+        : followUp(message, { kind: before.source.kind, radius: before.source.radius, focus: before.focus, places: before.places.map((p) => ({ id: p.id, name: p.name, isOpen: p.is_open })) }, before.fresh);
+    if (follow && before) {
+      const { source } = before;
+      const card: CardState =
+        follow.type === "info"
+          ? { type: "info", source, places: follow.ids.map((id) => before.places.find((p) => p.id === id)!) }
+          : follow.type === "radius"
+            ? { ...source, radius: follow.radius, widening: false }
+            : { ...source, kind: follow.kind, radius: startRadius(follow.kind), widening: false };
+      setQuestions([]);
+      setRanking(null);
+      setMessages((list) => [...list, { from: "me", text: message }, { from: "bot", text: "", card, asked: message }]);
+      return;
+    }
     // Hết xăng, ốm, xin đường: làm ngay trên máy, không chờ và không tốn lượt AI.
     const intent = direct || answer ? null : readIntent(message);
     const partial = !!answer?.rest.length;
@@ -77,7 +115,11 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
     if (intent) {
       setQuestions([]);
       setRanking(null);
-      setMessages((list) => [...list, { from: "me", text: message }, { from: "bot", text: "", card: cardFor(intent, me), asked: message }]);
+      let card = cardFor(intent, me);
+      // Hỏi lại cùng loại nơi thì giữ chỗ và bán kính đã chọn.
+      if (card.type === "service" && before && before.source.kind === card.kind && before.source.at)
+        card = { ...card, at: card.at ?? before.source.at, fromMe: card.at ? card.fromMe : before.source.fromMe, radius: before.source.radius };
+      setMessages((list) => [...list, { from: "me", text: message }, { from: "bot", text: "", card, asked: message }]);
       return;
     }
     const controller = new AbortController();
@@ -122,7 +164,9 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
     };
 
     try {
-      await streamChat({ message, area: circle, criteria, pinned, conversationId: conversation.current, answering: !!answer, partial }, handle, controller.signal);
+      // Trợ lý không tự thấy thẻ: gửi kèm mã những nơi thẻ vừa bày.
+      const shown = before?.fresh ? [...(before.focus ? [before.focus] : []), ...before.places.map((p) => p.id)] : [];
+      await streamChat({ message, area: circle, criteria, pinned, conversationId: conversation.current, answering: !!answer, partial, shown: [...new Set(shown)].slice(0, 8) }, handle, controller.signal);
     } catch (error) {
       failed = true;
       if (!controller.signal.aborted) {

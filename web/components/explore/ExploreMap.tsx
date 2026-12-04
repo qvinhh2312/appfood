@@ -49,6 +49,8 @@ type Props = {
   numbered: boolean;
   /** Tuyến đang chỉ đường, dạng [kinh độ, vĩ độ]. */
   route: [number, number][] | null;
+  /** Nơi đang xin đường tới mà chưa có tuyến: khung nhìn ôm nơi đó, không nhảy về vùng đang xem. */
+  going: LatLng | null;
   /** Chỗ cần đưa tới giữa bản đồ (một chặng, hoặc vị trí của bạn). */
   focus: LatLng | null;
   /** Điểm vừa thả, đang chờ chọn bán kính. */
@@ -441,8 +443,15 @@ export default function ExploreMap(props: Props) {
 
   useEffect(() => {
     const instance = map.current;
-    const { rows, area, frame, padding, fitRows, route, selectedId } = latest.current;
+    const { rows, area, frame, padding, fitRows, route, selectedId, going, me } = latest.current;
     if (!instance) return;
+    if (going) {
+      const trip = new LngLatBounds([going.lng, going.lat], [going.lng, going.lat]);
+      if (me) trip.extend([me.lng, me.lat]);
+      instance.setPadding(NO_PADDING);
+      instance.fitBounds(trip, { padding, maxZoom: 16, duration: 500 });
+      return;
+    }
     // Đang xem một quán thì sheet đổi cỡ không được kéo khung nhìn ra khỏi quán đó.
     const chosen = route ? undefined : rows.find((r) => r.id === selectedId);
     if (chosen) {
