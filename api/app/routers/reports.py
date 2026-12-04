@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import AdminAction, Block, Follow, Place, Report, Review, User
+from app.models import AdminAction, Block, Follow, Place, PlaceList, Report, Review, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_redis
 from app.schemas import (
@@ -277,7 +277,14 @@ async def queue(limit: int = Query(50, ge=1, le=100), session: AsyncSession = De
             item.photos, item.state = list(review.photos), review.status
         else:
             person = await session.get(User, row.target)
-            item.title, item.detail = person.name, person.note
+            names = await session.scalars(
+                select(func.coalesce(PlaceList.name, PlaceList.kind)).where(
+                    PlaceList.user_id == person.id, PlaceList.share_token.is_not(None)
+                )
+            )
+            shared = ", ".join({"want": "Muốn đi", "been": "Đã đi"}.get(n, n) for n in names)
+            lines = [person.note, f"Danh sách đang chia sẻ: {shared}" if shared else None]
+            item.title, item.detail = person.name, "\n".join(filter(None, lines)) or None
             item.state = "public" if person.public else "private"
         items.append(item)
     return ReportList(items=items, total=total)
@@ -306,6 +313,8 @@ async def resolve(body: ReportDecision, session: AsyncSession = Depends(get_sess
         place.data_updated_at = func.now()
     elif body.action == "make_private":
         await session.execute(update(User).where(User.id == body.target_id).values(public=False))
+        theirs = PlaceList.user_id == body.target_id
+        await session.execute(update(PlaceList).where(theirs).values(share_token=None))
     audit.record(
         session,
         f"report_{body.status}",

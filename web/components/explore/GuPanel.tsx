@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAccount } from "@/lib/account";
 import type { Row } from "@/lib/explore";
 import { forget, remember, useDevice, type Profile } from "@/lib/me";
+import { ListShelf } from "./Lists";
 import { Note } from "./Note";
 import { PlaceRows } from "./Places";
 import { WHAT_IS_KEPT } from "./Preference";
@@ -17,10 +18,12 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onExplore: () => void;
+  /** Xem một danh sách đặt tên trên bản đồ. */
+  onList: (id: string) => void;
 };
 
 /** "Gu của bạn": chỉ những quán bạn muốn đi, đã đi hoặc ghi chú. */
-export function GuPanel({ profile, rows, selectedId, onSelect, onExplore }: Props) {
+export function GuPanel({ profile, rows, selectedId, onSelect, onExplore, onList }: Props) {
   const device = useDevice();
   const account = useAccount();
   const queries = useQueryClient();
@@ -57,6 +60,7 @@ export function GuPanel({ profile, rows, selectedId, onSelect, onExplore }: Prop
   return (
     <div className="pb-3">
       <div className="px-4 pb-2">{title}</div>
+      <ListShelf onOpen={onList} />
       {profile.isError ? (
         <div role="alert" className="space-y-2 px-4 pb-3 text-sm">
           <p>Chưa tải được quán của bạn.</p>

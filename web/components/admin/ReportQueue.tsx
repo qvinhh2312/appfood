@@ -23,7 +23,7 @@ const ACTIONS: Record<ReportKind, { action: ReportAction; label: string; confirm
     { action: "close_perm", label: "Đánh dấu đóng hẳn" },
   ],
   review: [{ action: "remove_review", label: "Gỡ đánh giá", confirm: "Gỡ đánh giá sẽ xoá hẳn ảnh của nó. Tiếp tục?" }],
-  person: [{ action: "make_private", label: "Chuyển hồ sơ về kín" }],
+  person: [{ action: "make_private", label: "Chuyển hồ sơ về kín, tắt link danh sách" }],
 };
 const LOG: Record<string, string> = {
   review_approved: "Duyệt đánh giá",

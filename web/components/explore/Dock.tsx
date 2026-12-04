@@ -8,7 +8,7 @@ import { ScrollRow } from "./ScrollRow";
 /** Chiều cao thanh biểu tượng trên điện thoại (px), chưa tính safe area. */
 export const DOCK_HEIGHT = 88;
 
-export type Tab = "explore" | "top" | "gu" | "people";
+export type Tab = "explore" | "top" | "gu" | "people" | "list";
 
 type Props = {
   tab: Tab;

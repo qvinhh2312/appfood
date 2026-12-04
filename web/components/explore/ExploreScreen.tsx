@@ -14,6 +14,7 @@ import { distanceBetween, type LatLng } from "@/lib/distance";
 import { bestRows, browseRows, searchRows, circleOf, criteriaLines, friendRows, fromMe, isService, keptRows, matchRows, otherRows, queryKind, topRows, withHonours, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { readIntent, type ServiceKind } from "@/lib/intent";
+import { viewList, type ListRef } from "@/lib/lists";
 import { record, useDevice } from "@/lib/me";
 import { followedPlaces } from "@/lib/people";
 import { examplesFor } from "@/lib/prompts";
@@ -30,6 +31,7 @@ import { DirectionsPanel } from "./DirectionsPanel";
 import { GuPanel } from "./GuPanel";
 import { Dock, DOCK_HEIGHT, type Tab } from "./Dock";
 import { KINDS } from "./kinds";
+import { ListPanel } from "./Lists";
 import { PinGuide } from "./PinGuide";
 import { AskPill, FilterPills, RoundButton } from "./MapControls";
 import { PeoplePanel, useProfileOf } from "./PeoplePanel";
@@ -104,6 +106,9 @@ export function ExploreScreen() {
   const gu = tab === "gu";
   const topping = tab === "top";
   const social = tab === "people";
+  const inList = tab === "list";
+  /** Danh sách đặt tên đang xem: của mình, hoặc mở từ link được gửi. */
+  const [listRef, setListRef] = useState<ListRef | null>(null);
   /** Hồ sơ đang mở trong mục Bạn bè. */
   const [viewing, setViewing] = useState<string | null>(null);
   const [openOnly, setOpenOnly] = useState(false);
@@ -199,6 +204,8 @@ export function ExploreScreen() {
     );
     return fromMe(friendRows(touched, area, tags.data), me);
   }, [viewing, following.data, person.data, area, tags.data, me]);
+  const listView = useQuery({ queryKey: ["lists", "view", account?.id, listRef], queryFn: () => viewList(listRef!), enabled: inList && !!listRef, retry: false });
+  const listRows = useMemo(() => fromMe(keptRows(listView.data?.places ?? [], area, tags.data), me), [listView.data, area, tags.data, me]);
   const rankArea = scopeArea(scope, area);
   const rankCircle = rankArea && circleOf(rankArea);
   const ranking = useQuery({
@@ -215,9 +222,10 @@ export function ExploreScreen() {
     if (topping) return rankRows;
     if (gu) return savedRows;
     if (social) return friends;
+    if (inList) return listRows;
     return exploring ? fromMe(found, me) : home ? homeRows : [];
-  }, [topping, rankRows, gu, savedRows, social, friends, exploring, found, me, home, homeRows]);
-  const rows = useMemo(() => (gu ? baseRows : withHonours(baseRows, allBest)), [gu, baseRows, allBest]);
+  }, [topping, rankRows, gu, savedRows, social, friends, inList, listRows, exploring, found, me, home, homeRows]);
+  const rows = useMemo(() => (gu || inList ? baseRows : withHonours(baseRows, allBest)), [gu, inList, baseRows, allBest]);
   // Đang xem gợi ý thì bản đồ vẫn cho thấy các quán khác quanh đó để tham khảo.
   const picked = tab === "explore" && picks !== null;
   const pickedKinds = [...new Set(picks?.map((r) => r.criteria.category) ?? [])];
@@ -240,10 +248,10 @@ export function ExploreScreen() {
         : [];
   const kindKey = shownKinds.join();
   const honoured = useMemo(
-    () => (guide || trip || gu || social ? [] : allBest.filter((r) => !kindKey || kindKey.split(",").includes(r.kind))),
-    [guide, trip, gu, social, allBest, kindKey],
+    () => (guide || trip || gu || social || inList ? [] : allBest.filter((r) => !kindKey || kindKey.split(",").includes(r.kind))),
+    [guide, trip, gu, social, inList, allBest, kindKey],
   );
-  const legend = honoured.length > 0 && !topping && !gu && !social;
+  const legend = honoured.length > 0 && !topping && !gu && !social && !inList;
   // Điện thoại: chú thích chấm vinh danh chiếm thêm một hàng dưới thanh tìm kiếm.
   const under = legend ? 44 : 0;
   // Quán ăn, cafe thì hỏi nhu cầu trước khi bày quán. Trạm xăng, hiệu thuốc chỉ cần gần nên hiện luôn.
@@ -278,14 +286,16 @@ export function ExploreScreen() {
   const selected = rows.find((r) => r.id === selectedId) ?? others.find((r) => r.id === selectedId) ?? honoured.find((r) => r.id === selectedId) ?? null;
   const wide = (size?.w ?? 0) >= 768;
 
-  // Link được chia sẻ mở thẳng quán.
+  // Link được chia sẻ mở thẳng quán hoặc danh sách.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const shared = params.get("quan");
-    if (!shared || !size) return;
-    if (params.has("viet")) sessionStorage.setItem(INVITE_KEY, shared);
+    const token = params.get("ds");
+    if (!(shared || token) || !size) return;
+    if (shared && params.has("viet")) sessionStorage.setItem(INVITE_KEY, shared);
     window.history.replaceState(null, "", window.location.pathname);
-    void openPlace(shared);
+    if (shared) void openPlace(shared);
+    else showList({ token: token! });
   }, [!!size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Phóng lại khi vùng, kết quả, tuyến đường hay cỡ màn hình đổi.
@@ -293,7 +303,7 @@ export function ExploreScreen() {
   useEffect(() => {
     const timer = setTimeout(refit, 50);
     return () => clearTimeout(timer);
-  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, nearby.data, wide, home, needStep, tab, scope, group, under, rankRows.length, gu && savedRows.length, social && friends.length, guide?.pinned, homeHeight, home && !!me, trip?.fit, snap === "full" ? "half" : snap]);
+  }, [circle.lat, circle.lng, circle.radius, picks, browse.data, nearby.data, wide, home, needStep, tab, scope, group, under, rankRows.length, gu && savedRows.length, social && friends.length, inList && listRows.length, guide?.pinned, homeHeight, home && !!me, trip?.fit, snap === "full" ? "half" : snap]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -384,7 +394,12 @@ export function ExploreScreen() {
     if (before.current === who) return;
     before.current = who;
     assistant.clear();
-    for (const key of ["me", "history", "my-reviews"]) queries.removeQueries({ queryKey: [key] });
+    for (const key of ["me", "history", "my-reviews", "lists"]) queries.removeQueries({ queryKey: [key] });
+    // Danh sách của người trước thì đóng; link được gửi thì vẫn xem tiếp.
+    if (listRef && "id" in listRef) {
+      setListRef(null);
+      setTab((now) => (now === "list" ? "explore" : now));
+    }
   }, [who]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const moveTo = (next: Area) => {
@@ -540,6 +555,19 @@ export function ExploreScreen() {
     setSelectedId(null);
     setViewing(who);
     setTab("people");
+    if (!wide) {
+      setChatOpen(false);
+      setSnap("half");
+    }
+  };
+
+  const showList = (ref: ListRef) => {
+    directions.stop();
+    setGuide(null);
+    setPlacing(false);
+    setSelectedId(null);
+    setListRef(ref);
+    setTab("list");
     if (!wide) {
       setChatOpen(false);
       setSnap("half");
@@ -845,7 +873,20 @@ export function ExploreScreen() {
   // Điện thoại đang xem một quán: các việc chính nằm sẵn dưới ngón cái.
   const actions = !wide && selected && !trip && <PlaceActions row={selected} onDirections={() => showDirections(selected)} />;
 
-  const guPanel = <GuPanel profile={profile} rows={savedRows} selectedId={selectedId} onSelect={select} onExplore={() => (exploring ? explore() : reset())} />;
+  const guPanel = <GuPanel profile={profile} rows={savedRows} selectedId={selectedId} onSelect={select} onExplore={() => (exploring ? explore() : reset())} onList={(id) => showList({ id })} />;
+
+  const listPanel = (
+    <ListPanel
+      view={listView}
+      rows={listRows}
+      selectedId={selectedId}
+      onSelect={select}
+      onClose={() => (exploring ? explore() : reset())}
+      onDeleted={showGu}
+      onPerson={showPeople}
+      token={listRef && "token" in listRef ? listRef.token : null}
+    />
+  );
 
   const topPanel = (
     <TopPanel
@@ -914,7 +955,7 @@ export function ExploreScreen() {
       openOnly={openOnly}
       nearMe={exploring && area.type === "point" && area.from === "me"}
       locating={locating}
-      onEveryone={() => (social || gu ? (exploring ? explore() : reset()) : undefined)}
+      onEveryone={() => (social || gu || inList ? (exploring ? explore() : reset()) : undefined)}
       onFollowing={() => (account ? showPeople() : (showPeople(), setSection("login")))}
       onMine={showGu}
       onOpenOnly={() => {
@@ -972,7 +1013,7 @@ export function ExploreScreen() {
             fitKey={fitKey}
             me={me}
             pending={areaOpen ? (point?.at ?? null) : null}
-            fitRows={topping ? rankRows.length > 0 : gu ? savedRows.length > 0 : social ? friends.length > 0 : exploring && (picks !== null || typed !== "" || area.type === "district")}
+            fitRows={topping ? rankRows.length > 0 : gu ? savedRows.length > 0 : social ? friends.length > 0 : inList ? listRows.length > 0 : exploring && (picks !== null || typed !== "" || area.type === "district")}
             onSelect={select}
             onDrop={(at) => choosePoint({ from: "pin", label: "Quanh điểm bạn ghim", at })}
           />
@@ -1076,7 +1117,7 @@ export function ExploreScreen() {
         </div>
       )}
       {/* Điện thoại đang có sheet: hàng lọc nổi ngay trên sheet. */}
-      {size && !wide && !home && !guide && !trip && !chatOpen && !detailOpen && snap !== "full" && (
+      {size && !wide && !home && !guide && !trip && !inList && !chatOpen && !detailOpen && snap !== "full" && (
         <div className="pointer-events-none fixed inset-x-3 z-20 transition-[bottom] duration-180" style={{ bottom: sheetHeight(snap, size.h - nav, peek) + nav + 10 }}>
           {pills}
         </div>
@@ -1092,7 +1133,7 @@ export function ExploreScreen() {
             ) : (
               !home && (
                 <section
-                  aria-label={trip ? "Chỉ đường" : gu ? "Gu của bạn" : social ? "Bạn bè" : topping ? "Bảng xếp hạng" : "Danh sách địa điểm"}
+                  aria-label={trip ? "Chỉ đường" : gu ? "Gu của bạn" : social ? "Bạn bè" : inList ? "Danh sách đã lưu" : topping ? "Bảng xếp hạng" : "Danh sách địa điểm"}
                   className="fixed top-[76px] bottom-3 left-3 z-20 flex flex-col overflow-hidden rounded-3xl bg-card shadow-xl"
                   style={{ width: LIST_WIDTH - 24 }}
                 >
@@ -1104,7 +1145,7 @@ export function ExploreScreen() {
                         <Button variant="ghost" className="mx-2 mb-1 h-11 rounded-full underline" onClick={exploring ? explore : reset}>
                           Về khám phá
                         </Button>
-                        {gu ? guPanel : social ? peoplePanel : topPanel}
+                        {gu ? guPanel : social ? peoplePanel : inList ? listPanel : topPanel}
                       </>
                     ) : needStep ? (
                       need
@@ -1155,7 +1196,7 @@ export function ExploreScreen() {
             ) : (
               <>
                 <Sheet resetKey={`${tab}-${selected?.id}-${viewing}-${needStep}`} snap={snap} viewport={size.h} peek={peek} bottom={nav} onSnap={setSnap} footer={actions}>
-                  {trip ? way : selected ? detail(true) : gu ? guPanel : social ? peoplePanel : topping ? topPanel : needStep ? need : (
+                  {trip ? way : selected ? detail(true) : gu ? guPanel : social ? peoplePanel : inList ? listPanel : topping ? topPanel : needStep ? need : (
                     <>
                       {header}
                       {list}

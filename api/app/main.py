@@ -18,6 +18,7 @@ from app.routers import (
     criteria,
     geocode,
     links,
+    lists,
     me,
     places,
     reports,
@@ -103,6 +104,7 @@ app.include_router(top.router)
 app.include_router(social.router)
 app.include_router(reports.router)
 app.include_router(reports.admin)
+app.include_router(lists.router)
 app.include_router(criteria.router)
 
 

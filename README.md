@@ -142,7 +142,7 @@ là đoán.
 ## Tài khoản và hồ sơ
 
 Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
-(`alembic upgrade head`, tới 0016). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+(`alembic upgrade head`, tới 0017). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
 chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
 lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
 khẩu thì chưa lấy lại được.
@@ -245,6 +245,15 @@ Tự dựng cách khác thì image API chạy với `APP_ENV=production`, cần 
   của nhau, bỏ theo dõi cả hai chiều. Giới hạn 20 lượt mỗi mạng mỗi ngày (`REPORT_DAILY_LIMIT`).
 - Mọi thao tác quản trị được ghi vào "Nhật ký thao tác".
 
+## Danh sách và link chia sẻ
+
+- Nút "Danh sách" ở trang quán thêm quán vào danh sách tự đặt tên (cần tài khoản; 20 danh sách, mỗi
+  danh sách 200 quán). "Muốn đi", "Đã đi" là hai danh sách mặc định, lấy từ hai nút bên cạnh.
+- Mặc định riêng tư. Trong "Gu của bạn", mở một danh sách rồi "Tạo link chia sẻ": link `/?ds=<mã>` mở
+  thẳng danh sách trên bản đồ, không cần đăng nhập, kể cả khi hồ sơ kín. "Tắt link" thì mã cũ chết.
+- Người nhận báo cáo được danh sách; báo cáo tính cho người chia sẻ, xử lý ở `/admin` ("Chuyển hồ sơ
+  về kín" tắt luôn các link).
+
 ## Log lượt tìm và số đo pilot
 
 - Mỗi lượt tìm (ô tìm, bảng tick, trợ lý) ghi câu tìm hoặc tiêu chí, vùng làm tròn khoảng 100 m, số kết
@@ -329,6 +338,9 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay và duyệt đánh giá, cần `Authorization: Bearer <ADMIN_TOKEN>` |
 | `GET /report-reasons`, `POST /places/{id}/reports`, `POST /reviews/{id}/report`, `POST /people/{id}/report` | Báo sai thông tin quán (khách được), báo cáo đánh giá và người dùng (cần đăng nhập) |
 | `GET /blocks`, `PUT`, `DELETE /people/{id}/block` | Chặn và bỏ chặn |
+| `GET`, `POST /me/lists`, `GET`, `PUT`, `DELETE /me/lists/{id}` | Danh sách của mình (`?place_id=` cho biết quán đã nằm trong đâu); `PUT` đổi tên, bật tắt link (`shared`) |
+| `POST /me/lists/{id}/items`, `DELETE /me/lists/{id}/items/{place_id}` | Thêm, bỏ quán trong danh sách tự đặt |
+| `GET /lists/{mã}`, `POST /lists/{mã}/report` | Xem danh sách được chia sẻ (không cần đăng nhập); báo cáo thì cần |
 | `POST /admin/places/near` | Quán ăn và cafe trong 200 m quanh người đang nhập liệu |
 | `GET`, `PUT /admin/reports`, `GET /admin/actions` | Hàng chờ báo cáo và nhật ký thao tác quản trị |
 | `PUT /admin/reviews/team` | Đánh dấu tài khoản đội khảo sát (`email`, `team`); đánh giá của họ có nhãn riêng |

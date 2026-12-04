@@ -654,3 +654,15 @@ Ba bảng, không thêm dịch vụ phân tích bên ngoài.
   chỉ đường, p95, lượt rỗng, quay lại tuần 4, tài khoản có theo dõi. Chưa đủ dữ liệu thì ghi "Chưa đủ
   dữ liệu", không ghi 0 %.
 
+
+## 32. Danh sách đặt tên và link chia sẻ (04/12/2026)
+
+- Bảng `lists` (`kind` là `custom`, `want`, `been`) và `list_items`. Hai danh sách mặc định không chép
+  quán: đọc thẳng quán đánh dấu "Muốn đi", "Đã đi", nên bấm nút cũ là danh sách đổi theo.
+- Mặc định riêng tư. Chia sẻ là gắn một mã ngẫu nhiên; tắt là xoá mã, bật lại sinh mã mới.
+- Người nhận thấy tên danh sách, tên chủ, các quán. Không thấy ghi chú, "không hợp", lượt xem. Chủ để
+  hồ sơ công khai thì có thêm lối sang trang của họ.
+- Chặn nhau thì không mở được link khi đang đăng nhập (người chưa đăng nhập thì máy chủ không biết là ai).
+- Tên danh sách là chữ người dùng tự gõ và ai có link cũng đọc được, nên báo cáo được; báo cáo vào
+  hàng chờ "người dùng" kèm tên các danh sách đang chia sẻ.
+- Xem trên bản đồ như mọi danh sách khác, không chèn gợi ý hay chấm vinh danh.

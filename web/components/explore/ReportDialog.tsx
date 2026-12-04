@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { report, reportReasons, type ReportKind } from "@/lib/reports";
+import { reasonsFor, report, reportReasons, type ReportKind } from "@/lib/reports";
 
 type Props = {
   kind: ReportKind;
@@ -63,7 +63,7 @@ export function ReportDialog({ kind, id, title, note, onClose, onSent }: Props) 
             {reasons.data && (
               <fieldset>
                 <legend className="sr-only">Lý do</legend>
-                {Object.entries(reasons.data[kind]).map(([code, label]) => (
+                {Object.entries(reasonsFor(reasons.data, kind)).map(([code, label]) => (
                   <label key={code} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 text-base has-checked:bg-muted has-checked:font-semibold">
                     <input type="radio" name="reason" value={code} checked={reason === code} onChange={() => setReason(code)} className="size-5 shrink-0 accent-primary" />
                     {label}

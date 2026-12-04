@@ -8,7 +8,7 @@ from sqlalchemy import cast, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.areas import AREAS
-from app.models import Follow, Place, Review, SearchEvent, SearchSession, User
+from app.models import Follow, Place, PlaceList, Review, SearchEvent, SearchSession, User
 from app.schemas import Metric
 
 PILOT_AREA = "cau-giay"
@@ -89,12 +89,11 @@ async def pilot(session: AsyncSession, days: int) -> list[Metric]:
         )
     ).one()
 
-    accounts, following = (
+    follows = exists().where(Follow.follower_id == User.id)
+    shares = exists().where(PlaceList.user_id == User.id, PlaceList.share_token.is_not(None))
+    accounts, social = (
         await session.execute(
-            select(
-                func.count(),
-                func.count().filter(exists().where(Follow.follower_id == User.id)),
-            ).where(~User.team)
+            select(func.count(), func.count().filter(follows | shares)).where(~User.team)
         )
     ).one()
 
@@ -150,11 +149,11 @@ async def pilot(session: AsyncSession, days: int) -> list[Metric]:
         ),
         Metric(
             key="social",
-            label="Tài khoản theo dõi ít nhất một người",
-            value=_percent(following, accounts),
+            label="Tài khoản có danh sách đang chia sẻ hoặc theo dõi ít nhất một người",
+            value=_percent(social, accounts),
             unit="%",
             target=15,
             required=False,
-            detail=f"{following} trên {accounts} tài khoản; chưa tính danh sách chia sẻ",
+            detail=f"{social} trên {accounts} tài khoản",
         ),
     ]

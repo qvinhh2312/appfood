@@ -288,6 +288,46 @@ class Center(BaseModel):
     lng: float
 
 
+ListKind = Literal["want", "been", "custom"]
+ListName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class ListCreate(BaseModel):
+    name: ListName
+
+
+class ListUpdate(BaseModel):
+    name: ListName | None = None
+    shared: bool | None = None  # true: có link; false: link cũ chết
+
+
+class ListEntry(BaseModel):
+    place_id: uuid.UUID
+
+
+class ListOut(BaseModel):
+    id: uuid.UUID
+    kind: ListKind
+    name: str
+    count: int
+    share: str | None  # mã trong link; trống là đang riêng tư
+    has: bool = False  # quán đang hỏi đã nằm trong danh sách
+
+
+class ListDetail(ListOut):
+    places: list[PlaceOut]
+
+
+class SharedList(BaseModel):
+    """Người nhận link thấy chừng này, không cần đăng nhập."""
+
+    name: str
+    owner: str
+    person_id: uuid.UUID | None  # chỉ khi chủ danh sách để hồ sơ công khai
+    mine: bool
+    places: list[PlaceOut]
+
+
 class SearchHit(BaseModel):
     place_id: uuid.UUID
     kind: Literal["open", "directions", "save", "been", "share", "dismiss"]

@@ -38,7 +38,7 @@ type Props = {
 
 /** Hàng lọc nổi ngay trên thanh biểu tượng: xem của ai, đang mở, quanh tôi. */
 export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFollowing, onMine, onOpenOnly, onLocate, className = "" }: Props) {
-  const whose = tab === "people" ? "Theo dõi" : tab === "gu" ? "Của bạn" : "Mọi người";
+  const whose = tab === "people" ? "Theo dõi" : tab === "gu" ? "Của bạn" : tab === "list" ? "Danh sách" : "Mọi người";
   const choices = [
     { label: "Mọi người", on: tab === "explore" || tab === "top", pick: onEveryone },
     { label: "Người bạn theo dõi", on: tab === "people", pick: onFollowing },

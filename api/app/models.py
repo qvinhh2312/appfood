@@ -214,6 +214,34 @@ class SearchEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class PlaceList(Base):
+    """Danh sách quán có tên. "want" và "been" là hai danh sách mặc định: quán trong đó là quán
+    đánh dấu "Muốn đi", "Đã đi", không chép sang list_items."""
+
+    __tablename__ = "lists"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(6))
+    name: Mapped[str | None] = mapped_column(String(60))
+    share_token: Mapped[str | None] = mapped_column(String(32), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ListItem(Base):
+    __tablename__ = "list_items"
+
+    list_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lists.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class PlaceNote(Base):
     """Ghi chú riêng của người dùng cho một quán; chỉ họ thấy."""
 

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getProfile, record, remember, useDevice } from "@/lib/me";
 import { logTouch } from "@/lib/searchLog";
+import { ListButton } from "./ListPicker";
 
 export function useProfile() {
   const device = useDevice();
@@ -75,7 +76,7 @@ function useMarks(id: string) {
   return { on, press, prompt };
 }
 
-/** Hai nút tròn dưới tên quán, giống sổ "muốn xem, đã xem". */
+/** Nút tròn dưới tên quán, giống sổ "muốn xem, đã xem", kèm nút thêm vào danh sách tự đặt. */
 export function Marks({ id }: { id: string }) {
   const { on, press, prompt } = useMarks(id);
   const items = [
@@ -93,6 +94,7 @@ export function Marks({ id }: { id: string }) {
             <span className="text-sm font-semibold">{label}</span>
           </button>
         ))}
+        <ListButton key={id} id={id} />
       </div>
       {prompt}
     </div>

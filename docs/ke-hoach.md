@@ -16,7 +16,7 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 
 | Mảng | Đã có | Còn thiếu |
 | --- | --- | --- |
-| Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán | Danh sách đặt tên, link chia sẻ danh sách, so sánh, báo thông tin sai, trang admin quản lý quán |
+| Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán, danh sách đặt tên và link chia sẻ, báo thông tin sai | So sánh quán |
 | Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS, `POST /search` hiểu câu chữ và chịu gõ sai | Dữ liệu đặc điểm và giá để lọc; trợ lý dùng phần đọc câu |
 | Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán, chấm theo tiêu chí, sửa đánh giá đã gửi | Nút báo cáo, nhật ký thao tác admin |
 | Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
@@ -25,7 +25,7 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 | Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng, log lượt tìm, đo chỉ tiêu pilot | Số đo của trợ lý, Precision@5 |
 | Vận hành | Docker, CI, health check, Compose production, HTTPS, sao lưu đã thử khôi phục trên máy | Chạy trên máy chủ thật, Sentry, worker chạy định kỳ |
 
-Bảng trên ghi hiện trạng lúc bắt đầu, trừ dòng Đánh giá và Số liệu đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
+Bảng trên ghi hiện trạng lúc bắt đầu, trừ các dòng Giao diện, Đánh giá và Số liệu đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
 giá" đã tính theo tài khoản từ migration 0009. Giữ quyết định trước đó là **đánh giá cần đăng nhập**,
 nên không cần chỉ mục cho khách theo mã máy.
 
@@ -59,7 +59,7 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] Công cụ nhập dữ liệu tại chỗ (`/admin/tai-cho`), ghi nguồn và ngày kiểm
 - [ ] **Bạn** đi thu dữ liệu bằng trang đó (cần máy chủ có HTTPS để điện thoại cho định vị)
 - [x] Log lượt tìm và số đo pilot (tab "Số đo" ở `/admin`)
-- [ ] Danh sách đặt tên và link chia sẻ
+- [x] Danh sách đặt tên và link chia sẻ
 - [ ] Trợ lý, kiểm tra chất lượng dữ liệu, % hợp gu, so sánh quán, câu hỏi lúc mới vào
 
 ## Phase 1: nền sản phẩm (14/12 đến 03/01)
@@ -78,7 +78,7 @@ Theo thứ tự:
    cũ, tên dính số điện thoại.
 5. ~~**Log lượt tìm**~~ (xong): `search_sessions`, `search_impressions` (kèm lý do và phiên bản xếp
    hạng), sự kiện bấm, lưu, chỉ đường gắn với phiên.
-6. **Danh sách đặt tên và link chia sẻ**; "Muốn đi", "Đã đi" thành hai danh sách mặc định.
+6. ~~**Danh sách đặt tên và link chia sẻ**~~ (xong); "Muốn đi", "Đã đi" thành hai danh sách mặc định.
 7. ~~**Báo thông tin sai**~~ (xong; một bảng `reports` chung cho quán, đánh giá, người).
 
 ## Phase 2: đánh giá, tin cậy, xếp hạng (04 đến 24/01)

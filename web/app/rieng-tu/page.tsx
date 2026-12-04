@@ -25,7 +25,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     title: "Khi có tài khoản",
     items: [
       "Email, mật khẩu đã băm (hoặc mã tài khoản Google), tên, năm sinh, và những gì bạn tự khai thêm: giới tính, sở thích, nhu cầu.",
-      "Quán muốn đi, đã đi, không hợp, ghi chú, người bạn theo dõi và người bạn đã chặn.",
+      "Quán muốn đi, đã đi, không hợp, ghi chú, danh sách bạn đặt tên, người bạn theo dõi và người bạn đã chặn.",
       "Đánh giá và ảnh bạn gửi. Ảnh được ghi lại không còn thông tin vị trí chụp.",
       "Lịch sử hỏi trợ lý, giữ khoảng 180 ngày, xoá từng cuộc được. Vùng đã tìm trong lịch sử được làm tròn khoảng 100 m.",
       "Chỉ nhận người từ 16 tuổi.",
@@ -36,13 +36,14 @@ const SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Đánh giá được duyệt thì ai cũng đọc được, kèm tên hiển thị và ảnh, dù hồ sơ của bạn kín.",
       "Hồ sơ mặc định kín. Bạn tự bật công khai thì người khác xem được tên, quán muốn đi, đã đi, đánh giá, quán ruột và cách bạn chấm sao. Ghi chú, mục không hợp và lịch sử hỏi không bao giờ hiện.",
-      "Người quản trị đọc đánh giá và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá hoặc chuyển hồ sơ của bạn về kín.",
+      "Danh sách mặc định riêng tư, kể cả Muốn đi và Đã đi. Bạn tạo link chia sẻ thì ai có link đều xem được tên bạn, tên danh sách và các quán trong đó, không cần đăng nhập, dù hồ sơ của bạn kín. Ghi chú không đi kèm. Tắt link thì link cũ không mở được nữa.",
+      "Người quản trị đọc đánh giá và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá, chuyển hồ sơ của bạn về kín và tắt các link danh sách.",
     ],
   },
   {
     title: "Báo cáo và chặn",
     items: [
-      "Báo sai thông tin quán, báo cáo đánh giá hay người dùng: máy chủ lưu lý do, điều bạn kể thêm và địa chỉ mạng đã băm, gắn với tài khoản nếu bạn đang đăng nhập. Chỉ người quản trị đọc; người bị báo cáo không biết ai gửi.",
+      "Báo sai thông tin quán, báo cáo đánh giá, danh sách hay người dùng: máy chủ lưu lý do, điều bạn kể thêm và địa chỉ mạng đã băm, gắn với tài khoản nếu bạn đang đăng nhập. Chỉ người quản trị đọc; người bị báo cáo không biết ai gửi.",
       "Báo cáo đã xử lý được xoá sau khoảng 180 ngày.",
       "Bạn chặn ai thì người đó không được thông báo.",
     ],

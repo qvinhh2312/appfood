@@ -2,13 +2,17 @@
 import { call } from "./account.ts";
 import type { PersonRef } from "./people.ts";
 
-export type ReportKind = "place" | "review" | "person";
-export type Reasons = Record<ReportKind, Record<string, string>>;
+/** "list" là báo cáo người chia sẻ danh sách, gửi qua mã trong link. */
+export type ReportKind = "place" | "review" | "person" | "list";
+export type Reasons = Record<Exclude<ReportKind, "list">, Record<string, string>>;
+
+export const reasonsFor = (reasons: Reasons, kind: ReportKind) => reasons[kind === "list" ? "person" : kind];
 
 const PATHS: Record<ReportKind, (id: string) => string> = {
   place: (id) => `/places/${id}/reports`,
   review: (id) => `/reviews/${id}/report`,
   person: (id) => `/people/${id}/report`,
+  list: (token) => `/lists/${token}/report`,
 };
 
 export const reportReasons = () => call<Reasons>("/report-reasons");
