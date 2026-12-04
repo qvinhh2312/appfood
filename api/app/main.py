@@ -11,6 +11,7 @@ from app.routers import (
     account,
     admin,
     chat,
+    criteria,
     geocode,
     links,
     me,
@@ -90,6 +91,7 @@ app.include_router(route.router)
 app.include_router(me.router)
 app.include_router(top.router)
 app.include_router(social.router)
+app.include_router(criteria.router)
 
 
 @app.get("/tags")

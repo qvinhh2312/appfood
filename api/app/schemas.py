@@ -667,3 +667,22 @@ class FollowedPlace(BaseModel):
     place: PlaceOut
     who: PersonRef
     did: Did
+
+
+class Choice(BaseModel):
+    key: str
+    label: str
+
+
+class CriterionOut(BaseModel):
+    code: str
+    group: str
+    label: str
+    hint: str
+
+
+class CriteriaSet(BaseModel):
+    category: str
+    version: int
+    choices: list[Choice]
+    criteria: list[CriterionOut]

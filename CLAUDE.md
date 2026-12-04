@@ -2,6 +2,8 @@
 
 Trợ lý gợi ý quán ăn và cafe ở Hà Nội. Thiết kế hệ thống: [design.md](design.md) (mục 17 và 18 nói
 về màn hình chính và trợ lý, mục 23 về tài khoản, mục 26 là bố cục và theo dõi gu mới nhất). Cách chạy và kiểm tra: [README.md](README.md).
+Việc đang làm, thứ tự các bước và chỉ tiêu pilot: [docs/ke-hoach.md](docs/ke-hoach.md); một người làm
+cả dự án.
 
 Không tạo `DESIGN.md` ở gốc repo: Windows không phân biệt hoa thường nên sẽ ghi đè `design.md`.
 Tài liệu thiết kế giao diện nếu cần thì đặt tên khác.

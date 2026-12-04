@@ -1,0 +1,95 @@
+# Kế hoạch pilot Cầu Giấy: bản một người làm
+
+Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người giữ cả bốn). Thiết kế chi tiết ở
+[design.md](../design.md).
+
+## Cách làm khi chỉ có một người
+
+- Một việc một lúc, theo đúng thứ tự dưới. Xong là có test, có commit, rồi mới sang việc kế.
+- Hai luồng song song: **code** làm tuần tự; **đi thu dữ liệu và rủ người đánh giá** làm đều mỗi
+  tuần, bắt đầu ngay từ Phase 1, vì đây là phần lâu nhất và code không rút ngắn được.
+- Bước nào trễ quá một tuần thì cắt phạm vi, không dời mốc pilot.
+- Tài liệu giữ ít: design.md (kiến trúc), file này (việc), [taxonomy-v1.md](taxonomy-v1.md),
+  [danh-gia-tim-kiem.md](danh-gia-tim-kiem.md). Đặc tả API xem ở `/docs` của FastAPI.
+
+## Hiện trạng so với bản chốt (đối chiếu code ngày 04/12/2026)
+
+| Mảng | Đã có | Còn thiếu |
+| --- | --- | --- |
+| Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán | Danh sách đặt tên, link chia sẻ danh sách, so sánh, báo thông tin sai, trang admin quản lý quán |
+| Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS | `POST /search` hiểu câu chữ, chịu gõ sai, dùng chung với trợ lý |
+| Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán | Chấm theo tiêu chí, sửa đánh giá đã gửi, tín hiệu tin cậy lưu lại, nút báo cáo |
+| Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
+| Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín) | % hợp gu, gợi ý người cùng gu, giới hạn trần trọng số |
+| Trợ lý | SSE, nút dừng, giới hạn lượt, ghi token và chi phí | Phân loại ý định, báo đang chạy bước nào, chạy tool song song, tự chuyển sang tìm thường khi AI lỗi, giới hạn theo tiền |
+| Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng | `search_sessions`, `search_impressions`, đo chỉ tiêu pilot |
+| Vận hành | Docker, CI, health check | Reverse proxy và HTTPS, sao lưu đã thử khôi phục, Sentry, worker chạy định kỳ |
+
+Hai chỗ bản chốt đã cũ: migration đang ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
+giá" đã tính theo tài khoản từ migration 0009. Giữ quyết định trước đó là **đánh giá cần đăng nhập**,
+nên không cần chỉ mục cho khách theo mã máy.
+
+## Phase 0: ổn định (07 đến 13/12)
+
+- [x] Đối chiếu repo và database
+- [x] Commit phần còn treo
+- [x] Định danh: IP sau reverse proxy, tách khoá băm, production thiếu khoá thì dừng
+- [x] `/geocode`: nhớ câu trả lời và giới hạn lượt
+- [x] CI: chạy trên nhánh `phase-*`, thử migration trên database trống cả hai chiều
+- [x] Bộ 50 truy vấn và số đo baseline
+- [x] Review Taxonomy v1 trong database
+- [ ] **Bạn duyệt** [taxonomy-v1.md](taxonomy-v1.md)
+- [ ] **Push** nhánh và thấy CI xanh trên GitHub (mới giả lập trên máy)
+
+Chuyển sang Phase 1 khi xong hai dòng cuối.
+
+## Phase 1: nền sản phẩm (14/12 đến 03/01)
+
+Theo thứ tự:
+
+1. **`POST /search`**: một service cho ô tìm, bộ lọc và trợ lý. Tách chữ chỉ vị trí và loại quán,
+   chịu gõ sai bằng `pg_trgm`, lọc và phân trang trong SQL. Xong khi nhóm vị trí và gõ sai trong bộ
+   50 câu có kết quả đúng và các nhóm tên, món không tụt.
+2. **Công cụ nhập dữ liệu tại chỗ** (làm sớm hơn bản chốt): trang cho điện thoại để đứng ở quán và
+   bấm giờ mở cửa, mức giá, đặc điểm theo taxonomy, ghi nguồn và ngày xác minh. Không có nó thì bộ
+   lọc không có gì để lọc.
+3. **Đi thu dữ liệu** (luồng song song, từ đây tới hết pilot): chọn 200 quán mục tiêu, mỗi tuần một
+   lượng cố định.
+4. **Kiểm tra chất lượng dữ liệu**: một job chạy tay trước, hẹn giờ sau; trùng quán, giờ sai, dữ liệu
+   cũ, tên dính số điện thoại.
+5. **Log lượt tìm**: `search_sessions`, `search_impressions` (kèm lý do và phiên bản xếp hạng), sự
+   kiện bấm, lưu, chỉ đường gắn với phiên.
+6. **Danh sách đặt tên và link chia sẻ**; "Muốn đi", "Đã đi" thành hai danh sách mặc định.
+7. **Báo thông tin sai** (`place_reports`).
+
+## Phase 2: đánh giá, tin cậy, xếp hạng (04 đến 24/01)
+
+1. Đánh giá theo tiêu chí (`review_criteria_ratings`), sửa được đánh giá đã gửi (sửa thì duyệt lại).
+2. Tín hiệu tin cậy (`review_signals`), hàng chờ kiểm duyệt có lý do, nhật ký thao tác admin.
+3. Hồ sơ tiêu chí của quán, xếp hạng tách ba loại điểm, bộ tình huống kiểm thử.
+4. Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí.
+
+## Phase 3: pilot (25/01 đến 05/02, nghỉ Tết, 15/02 đến 07/03)
+
+1. Đưa lên máy chủ thật: reverse proxy (đặt `TRUSTED_PROXIES`), HTTPS, sao lưu và **thử khôi phục**,
+   theo dõi lỗi. Nên xong trước 25/01.
+2. % hợp gu, câu hỏi lúc mới vào, so sánh quán, chặn và báo cáo người dùng.
+3. Đo chỉ tiêu mỗi tuần.
+
+## Rủi ro lớn nhất: chỉ tiêu số 1
+
+"200 quán, mỗi quán ít nhất 5 đánh giá thật đã duyệt, không tính đội ngũ" là **1000 đánh giá** của
+người ngoài. Với 100 người đánh giá là mỗi người 10 bài, và một mình bạn vừa rủ người vừa duyệt hết.
+Hiện database có 0 đánh giá. Nếu giữ nguyên ngưỡng, khả năng cao pilot trượt chỉ tiêu này dù code
+xong đúng hạn.
+
+**Cần quyết trước 14/12:** giữ nguyên, hay hạ ngưỡng (ví dụ 60 quán, mỗi quán 5 đánh giá = 300 bài),
+hay kéo dài pilot.
+
+## Trước khi mở cho người ngoài
+
+- Tài khoản hiện chỉ nhận từ 16 tuổi. Muốn nhận người 15 tuổi thì phải có đồng ý của phụ huynh;
+  rà soát pháp lý.
+- Chặn và báo cáo người dùng.
+- Đăng nhập Google cần OAuth client ID.
+- Duyệt 3 link bằng chứng đang chờ ở `/admin`.

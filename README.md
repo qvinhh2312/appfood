@@ -1,6 +1,7 @@
 # Ngõ Ngon (appfood)
 
-Trợ lý gợi ý địa điểm ăn uống, cafe tại Hà Nội. Thiết kế đầy đủ: [design.md](design.md).
+Trợ lý gợi ý địa điểm ăn uống, cafe tại Hà Nội. Thiết kế đầy đủ: [design.md](design.md). Việc đang
+làm và thứ tự các bước: [docs/ke-hoach.md](docs/ke-hoach.md).
 
 Đã có **giai đoạn 1** (nền móng và dữ liệu): bản đồ, ghim vị trí và bán kính, lọc theo loại
 và "đang mở", tìm theo tên không dấu, lịch sử khu vực, nhập dữ liệu từ OpenStreetMap,
@@ -141,7 +142,7 @@ là đoán.
 ## Tài khoản và hồ sơ
 
 Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
-(`alembic upgrade head`, tới 0011). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+(`alembic upgrade head`, tới 0012). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
 chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
 lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
 khẩu thì chưa lấy lại được.
@@ -221,6 +222,18 @@ nhẹ: mở rộng thì tự chạy Valhalla. Thời gian chưa tính tắc đư
 Trình duyệt chỉ cho lấy vị trí trên `localhost` hoặc HTTPS, nên mở trên điện thoại qua địa chỉ IP
 trong mạng nhà sẽ không định vị được.
 
+## Đưa lên máy chủ
+
+Image trong `api/Dockerfile` chạy với `APP_ENV=production`, nên cần đủ:
+
+- `IP_HASH_SECRET` và `DEVICE_HASH_SECRET`, mỗi khoá từ 16 ký tự. Thiếu thì API không khởi động.
+  Đang có dữ liệu từ bản cũ thì đặt `DEVICE_HASH_SECRET` bằng `IP_HASH_SECRET` cũ rồi đổi
+  `IP_HASH_SECRET`, để quán người dùng đã lưu không mất.
+- `TRUSTED_PROXIES`: dải IP của reverse proxy đứng trước API, ví dụ `172.18.0.0/16`. Thiếu thì mọi
+  người dùng bị tính chung một mạng khi đếm lượt. Chỉ kết nối từ dải này mới được tin
+  `X-Forwarded-For`. Dùng Cloudflare thì proxy của bạn phải ghi IP khách vào cuối tiêu đề này.
+- Volume gắn vào `/app/uploads` để giữ ảnh đánh giá.
+
 ## Nhập liệu tay (`/admin`)
 
 1. Tạo token và ghi vào `.env` ở gốc repo: `ADMIN_TOKEN=...` (tối thiểu 16 ký tự), rồi chạy lại API.
@@ -261,6 +274,9 @@ npm run typecheck
 npm run build
 ```
 
+Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và số đo hiện tại ở
+[docs/danh-gia-tim-kiem.md](docs/danh-gia-tim-kiem.md).
+
 ## API
 
 | Endpoint | Việc nó làm |
@@ -272,12 +288,13 @@ npm run build
 | `GET /places/branches` | Mọi cơ sở có tên khớp (`q`, `lat`, `lng`), gần trước |
 | `/account/register`, `/google`, `/login`, `/logout`, `/me`, `/password`, `/delete`, `/reviews`, `/conversations` | Tài khoản, hồ sơ, lịch sử |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
+| `GET /review-criteria?category=restaurant\|cafe` | Bộ tiêu chí đánh giá đang dùng ([docs/taxonomy-v1.md](docs/taxonomy-v1.md)) |
 | `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh |
 | `POST /me/events`, `/me/note`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
 | `GET /top`, `GET /top/best`, `POST /places/{id}/hit` | Bảng xếp hạng, quán được vinh danh; đếm lượt xem, hỏi đường ẩn danh |
 | `POST /route` | Chỉ đường (`start`, `end`, `mode`: `motorbike`, `walk`, `car`) |
 | `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
-| `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key |
+| `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key. Nhớ câu trả lời một ngày; 200 câu hỏi mới mỗi mạng mỗi ngày (`GEOCODE_DAILY_LIMIT`) |
 
 Tài liệu tương tác: http://localhost:8000/docs
 
@@ -290,8 +307,8 @@ Tài liệu tương tác: http://localhost:8000/docs
 - Lịch sử khu vực chỉ lưu trong trình duyệt, kể cả khi đã đăng nhập.
 - Chưa xác nhận email, chưa có quên mật khẩu, chưa nhận người dưới 16 tuổi.
 - Tag mục đích đi (nhậu, hẹn hò, gia đình) gần như trống, nên xếp theo mục đích chưa thấy tác dụng.
-- Mới giới hạn tần suất cho chat, link, đánh giá và chỉ đường; chưa giới hạn các API đọc (cần
-  trước khi mở công khai).
+- Mới giới hạn tần suất cho chat, link, đánh giá, chỉ đường, tìm địa chỉ, đăng ký và đăng nhập;
+  chưa giới hạn các API đọc địa điểm (cần trước khi mở công khai).
 - Chat mới thử tay vài lượt qua OpenRouter; bộ 50 câu hỏi mẫu (mục 16) chưa có.
 - Phần lớn quán chưa có tag, nên mong muốn như "rooftop" hay "sôi động" thường được ghi là chưa
   thấy trong dữ liệu.

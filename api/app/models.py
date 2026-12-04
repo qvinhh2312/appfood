@@ -214,6 +214,22 @@ class Review(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ReviewCriterion(Base):
+    """Một tiêu chí người viết đánh giá chọn Tốt, Không tốt hoặc Không để ý."""
+
+    __tablename__ = "review_criteria"
+
+    category: Mapped[str] = mapped_column(String(16), primary_key=True)
+    version: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    group_label: Mapped[str] = mapped_column(String(40))
+    label: Mapped[str] = mapped_column(String(60))
+    hint: Mapped[str] = mapped_column(String(120))
+    tag: Mapped[str | None] = mapped_column(String(40))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
+
 class Interaction(Base):
     """Một việc người dùng ẩn danh làm với một quán, dùng để gợi ý theo gu."""
 
