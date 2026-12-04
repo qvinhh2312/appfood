@@ -1,4 +1,6 @@
 fastapi>=0.115
+# 1.46 doi chu ky get_logger, FastAPI 0.165 goi la loi moi request. Bo chan khi FastAPI sua.
+opentelemetry-api>=1.44,<1.46
 uvicorn[standard]>=0.30
 pydantic>=2.8
 pydantic-settings>=2.4
