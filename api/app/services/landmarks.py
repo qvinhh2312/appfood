@@ -46,6 +46,7 @@ LANDMARKS = (
     _spot("Đại học Quốc gia", 21.0378, 105.7825, "đhqg", "đại học sư phạm"),
     _spot("Đại học Bách Khoa", 21.0056, 105.8434, "bách khoa"),
     _spot("Keangnam", 21.0170, 105.7838),
+    _spot("Mỹ Đình", 21.0282, 105.7748, "sân mỹ đình", "bến xe mỹ đình"),
     _spot("Royal City", 21.0028, 105.8150),
     _spot("Quận Hoàn Kiếm", 21.0295, 105.8520, "hoàn kiếm"),
     _spot("Quận Cầu Giấy", 21.0340, 105.7900, "cầu giấy"),
@@ -70,17 +71,27 @@ def match_landmark(name: str) -> Spot | None:
     return max(found, key=lambda item: item[0])[1] if found else None
 
 
-async def _street(session: AsyncSession, name: str) -> Spot | None:
+def exact_landmark(name: str) -> Spot | None:
+    """Cả cụm đúng là một tên chỗ, không chỉ chứa nó."""
+    wanted = fold(name)
+    return next((spot for spot, aliases in LANDMARKS if wanted in map(fold, aliases)), None)
+
+
+async def street_spot(session: AsyncSession, name: str) -> Spot | None:
     street = re.sub(r"^(phố|đường|ngõ)\s+", "", name.strip(), flags=re.IGNORECASE)
     if len(street) < 4:
         return None
     escaped = street.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     point = cast(Place.geom, Geometry)
+    # Trung vị, không phải trung bình: tên đường trùng ở quận khác (Duy Tân, Tống Duy Tân)
+    # không kéo tâm ra giữa đồng.
     count, lat, lng = (
         await session.execute(
-            select(func.count(), func.avg(func.ST_Y(point)), func.avg(func.ST_X(point))).where(
-                func.unaccent(Place.address).ilike(func.unaccent(f"%{escaped}%"), escape="\\")
-            )
+            select(
+                func.count(),
+                func.percentile_cont(0.5).within_group(func.ST_Y(point)).label("lat"),
+                func.percentile_cont(0.5).within_group(func.ST_X(point)).label("lng"),
+            ).where(func.unaccent(Place.address).ilike(func.unaccent(f"%{escaped}%"), escape="\\"))
         )
     ).one()
     if count < MIN_STREET_PLACES:
@@ -91,7 +102,7 @@ async def _street(session: AsyncSession, name: str) -> Spot | None:
 async def locate(session: AsyncSession, name: str) -> Spot | None:
     if spot := match_landmark(name):
         return spot
-    if spot := await _street(session, name):
+    if spot := await street_spot(session, name):
         return spot
     suggestions = await geocoding.search_address(name, *HANOI)
     if suggestions and (at := await geocoding.address_location(suggestions[0]["ref"])):

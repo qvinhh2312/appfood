@@ -285,6 +285,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET /places/search` (hoặc `/places/nearby`) | `lat`, `lng`, `radius_m` (200 đến 10000), `category`, `open_now`, `tags`, `q` |
 | `GET /places/{id}` | Chi tiết một địa điểm |
 | `GET /health`, `/health/ready` | Tiến trình còn sống; hỏi được database và Redis |
+| `POST /search` | Ô tìm: `{area, q, category, open_now}`. Đọc vị trí ("gần Duy Tân", "trên đường Xuân Thủy"), tiêu chí, giá, giờ; tên gõ sai thì đưa tên gần giống và nói rõ |
 | `POST /search/criteria` | Tìm và xếp hạng theo bảng tick |
 | `POST /chat` (SSE), `GET /chat/status`, `DELETE /chat/{id}` | Trợ lý chat |
 | `GET /places/branches` | Mọi cơ sở có tên khớp (`q`, `lat`, `lng`), gần trước |

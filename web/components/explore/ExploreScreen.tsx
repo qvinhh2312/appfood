@@ -7,11 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { INVITE_KEY } from "@/lib/reviews";
 import { refreshAccount, useAbout, useAccount, type SavedSearch } from "@/lib/account";
-import { getPlace, getTags, searchPlaces } from "@/lib/api";
+import { getPlace, getTags, searchPlaces, searchText, type SearchResult, type TextSearchResult } from "@/lib/api";
 import { getChatStatus, searchCriteria, type RankedResult, type TopAsk } from "@/lib/chatApi";
 import { emptyCriteria, type Criteria } from "@/lib/criteria";
 import { distanceBetween, type LatLng } from "@/lib/distance";
-import { bestRows, browseRows, circleOf, criteriaLines, friendRows, fromMe, isService, keptRows, matchRows, otherRows, queryKind, topRows, withHonours, type Area, type Kind } from "@/lib/explore";
+import { bestRows, browseRows, searchRows, circleOf, criteriaLines, friendRows, fromMe, isService, keptRows, matchRows, otherRows, queryKind, topRows, withHonours, type Area, type Kind } from "@/lib/explore";
 import { formatDistance } from "@/lib/geo";
 import { readIntent, type ServiceKind } from "@/lib/intent";
 import { record, useDevice } from "@/lib/me";
@@ -142,7 +142,9 @@ export function ExploreScreen() {
   const status = useQuery({ queryKey: ["chat-status"], queryFn: getChatStatus });
   const browse = useQuery({
     queryKey: ["explore", circle.lat, circle.lng, circle.radius, categories, asKind ? "" : typed, openOnly],
-    queryFn: ({ signal }) => searchPlaces(circle, { categories, q: asKind ? undefined : typed, openNow: openOnly, limit: 200 }, signal),
+    // Gõ chữ (không chỉ tên loại) thì máy chủ đọc cả vị trí, tiêu chí, giá, giờ trong câu.
+    queryFn: ({ signal }): Promise<SearchResult | TextSearchResult> =>
+      typed && !asKind ? searchText(circle, typed, { categories, openNow: openOnly }, signal) : searchPlaces(circle, { categories, openNow: openOnly, limit: 200 }, signal),
     placeholderData: keepPreviousData,
     enabled: exploring,
   });
@@ -151,7 +153,9 @@ export function ExploreScreen() {
     () =>
       picks
         ? matchRows(picks.flatMap((r) => r.matches), area, tags.data).filter((r) => !openOnly || r.isOpen === true)
-        : browseRows(browse.data?.places ?? [], area, tags.data),
+        : browse.data && "understood" in browse.data
+          ? searchRows(browse.data, area, tags.data)
+          : browseRows(browse.data?.places ?? [], area, tags.data),
     [picks, browse.data, area, tags.data, openOnly],
   );
   const home = !exploring && tab === "explore" && !guide && !trip;
@@ -247,6 +251,9 @@ export function ExploreScreen() {
   const nearMe = me && distanceBetween(me, circleOf(HOME)) < COVERED_M ? me : null;
   const state = picks || browse.data ? "ready" : browse.isError ? "error" : "loading";
   const total = picks ? rows.length : (browse.data?.total ?? 0);
+  /** Kết quả ô tìm đang hiện; null khi đang xem danh sách thường hay gợi ý. */
+  const answer = !picks && tab === "explore" && browse.data && "understood" in browse.data ? browse.data : null;
+  const answerWhere = answer?.center ? `quanh ${answer.center.label}` : null;
   const selected = rows.find((r) => r.id === selectedId) ?? others.find((r) => r.id === selectedId) ?? honoured.find((r) => r.id === selectedId) ?? null;
   const wide = (size?.w ?? 0) >= 768;
 
@@ -690,7 +697,7 @@ export function ExploreScreen() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="font-heading text-xl font-bold" aria-live="polite">
           {state !== "ready" ? "Địa điểm" : picks ? (total ? `${total} gợi ý` : "Chưa có gợi ý") : `${total} địa điểm`}{" "}
-          {area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`}
+          {answerWhere ?? (area.type === "district" ? `ở ${area.name}` : area.from === "me" ? "quanh bạn" : area.from === "pin" ? "quanh ghim" : `quanh ${area.label}`)}
         </h1>
         <Button variant="ghost" className="-mr-2 size-11 shrink-0" onClick={reset} aria-label="Về màn tìm kiếm">
           <X className="size-5" />
@@ -733,7 +740,15 @@ export function ExploreScreen() {
           }}
         />
       )}
-      {!picks && !urgent && !compact && rows.length > 0 && (
+      {answer && !compact && answer.understood.length > 0 && <p className="text-sm text-pretty">Mình hiểu: {answer.understood.join(", ")}.</p>}
+      {answer && !compact && answer.notes.length > 0 && (
+        <ul className="space-y-1 rounded-xl bg-muted px-3 py-2 text-sm text-pretty">
+          {answer.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      {!picks && !answer && !urgent && !compact && rows.length > 0 && (
         <p className="text-sm text-pretty text-muted-foreground">
           Danh sách chung, chưa theo nhu cầu của bạn: xếp theo sao, số nguồn nhắc tới, rồi độ gần.
           {total > rows.length && ` Đang xếp ${rows.length} quán gần tâm nhất.`} Ghim +N là còn N quán sát đó.
@@ -743,7 +758,24 @@ export function ExploreScreen() {
   );
 
   // Không có gợi ý nào thì phần giải thích ở đầu đã nói và đưa lối đi tiếp.
-  const list = picks && !rows.length ? null : (
+  // Ô tìm không ra quán nào: nói thẳng, đưa danh sách đúng loại, không lấy quán khác lấp chỗ.
+  const nothing = answer && !rows.length;
+  const list = nothing ? (
+    <div className="space-y-2 px-4 py-2 text-center">
+      <p className="font-heading text-xl font-semibold">Chưa có quán khớp</p>
+      <p className="text-sm text-pretty text-muted-foreground">Mình chỉ đưa quán có dữ liệu khớp điều bạn gõ.</p>
+      <Button
+        className="h-11 px-5"
+        onClick={() => {
+          setQuery("");
+          if (answer.category) setKinds([answer.category]);
+          setListing(true);
+        }}
+      >
+        Tự xem cả danh sách
+      </Button>
+    </div>
+  ) : picks && !rows.length ? null : (
     <PlaceRows rows={rows} state={state} selectedId={selectedId} numbered={picks !== null} onSelect={select} onReset={reset} onRetry={() => browse.refetch()} />
   );
 

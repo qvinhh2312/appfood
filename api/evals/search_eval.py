@@ -71,13 +71,19 @@ def show(value: float | None) -> str:
     return "  -  " if value is None else f"{value:.2f}"
 
 
-def fetch(api: str, area: dict, text: str) -> tuple[list[dict], float]:
-    params = urllib.parse.urlencode(
-        {k: area[k] for k in ("lat", "lng", "radius_m")} | {"q": text, "limit": TOP}
-    )
-    request = urllib.request.Request(
-        f"{api}/places/search?{params}", headers={"User-Agent": "search-eval"}
-    )
+def fetch(api: str, area: dict, text: str, legacy: bool) -> tuple[list[dict], float]:
+    where = {k: area[k] for k in ("lat", "lng", "radius_m")}
+    if legacy:  # đường cũ chỉ so tên, giữ lại để so với baseline
+        params = urllib.parse.urlencode(where | {"q": text, "limit": TOP})
+        request = urllib.request.Request(
+            f"{api}/places/search?{params}", headers={"User-Agent": "search-eval"}
+        )
+    else:
+        request = urllib.request.Request(
+            f"{api}/search",
+            data=json.dumps({"area": where, "q": text, "limit": TOP}).encode(),
+            headers={"User-Agent": "search-eval", "Content-Type": "application/json"},
+        )
     started = time.perf_counter()
     with urllib.request.urlopen(request, timeout=30) as response:
         found = json.load(response)["places"]
@@ -88,6 +94,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api", default="http://127.0.0.1:8000")
     parser.add_argument("--out")
+    parser.add_argument("--legacy", action="store_true")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     suite = json.loads((HERE / "search_queries.json").read_text(encoding="utf-8"))
@@ -96,7 +103,7 @@ def main() -> None:
 
     rows = []
     for query in suite["queries"]:
-        places, ms = fetch(args.api, suite["area"], query["q"])
+        places, ms = fetch(args.api, suite["area"], query["q"], args.legacy)
         score = judge(query, places, labels)
         rows.append(
             query

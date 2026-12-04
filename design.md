@@ -598,3 +598,16 @@ chặn và báo cáo trước khi mở công khai cho nhiều người.
 - **Nhờ đánh giá.** Link `/?quan=<id>&viet=1`; khách được nói rõ vì sao cần đăng nhập, đăng nhập xong
   form tự mở.
 
+## 28. Ô tìm đọc câu chữ (04/12/2026)
+
+`POST /search` (`app/services/textquery.py` tách câu bằng luật, `textsearch.py` chạy). Không gọi LLM.
+
+- **Vị trí.** "gần X", "quanh X" chỉ đổi tâm tìm khi X là tên chỗ đã biết hoặc tên đường có trong địa
+  chỉ; tâm đường lấy trung vị. "trên đường X" lọc theo địa chỉ. Không nhận ra thì cả câu là tên quán.
+- **Tiêu chí và giá** đi qua đúng dịch vụ tìm theo tiêu chí mà bảng tick và trợ lý dùng, nên chỉ quán
+  có bằng chứng mới hiện. Giá là điều kiện bắt buộc: quán chưa ai ghi mức giá thì không đoán.
+- **Giờ.** "mở sau 22h", "24h", "sáng sớm" chỉ lấy quán đã biết giờ, và nói bao nhiêu quán bị ẩn.
+- **Dấu.** Gõ có dấu thì khớp cả dấu (cháy không phải chay); gõ không dấu thì so không dấu.
+- **Gõ sai.** Không đúng chữ nào mới dùng `word_similarity` của `pg_trgm`, và nói rõ là tên gần giống.
+- Toạ độ đi trong thân `POST`, không nằm trên địa chỉ.
+

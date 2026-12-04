@@ -8,7 +8,8 @@ cd api
 .venv/Scripts/python evals/search_eval.py --out ket-qua.json
 ```
 
-Máy chủ API phải đang chạy. Không gọi LLM, không tốn tiền.
+Máy chủ API phải đang chạy. Không gọi LLM, không tốn tiền. Mặc định chấm `POST /search`; thêm
+`--legacy` để chấm đường cũ chỉ so tên (`GET /places/search`).
 
 ## Cách chấm
 
@@ -39,7 +40,29 @@ Thời gian trả lời trên máy phát triển: p50 33 ms, p95 57 ms. Chưa ph
 
 Chỉ tiêu pilot: không có kết quả dưới 10%, Precision@5 từ 0,7.
 
-## Đọc số này thế nào
+## Sau khi có `POST /search` (04/12/2026)
+
+| Nhóm | Số câu | Không có kết quả | Precision@5 |
+| --- | --- | --- | --- |
+| Tên quán | 8 | 0 | 0,97 |
+| Món có dấu | 10 | 0 | 1,00 |
+| Món không dấu | 8 | 0 | 0,91 |
+| Vị trí | 5 | 0 | 1,00 (2 câu chấm theo tên; 3 câu chờ người chấm) |
+| Tiêu chí | 7 | 6 | 0,14 |
+| Ngân sách | 3 | 3 | 0 |
+| Giờ mở cửa | 3 | 0 | chờ người chấm |
+| Ngữ nghĩa | 6 | 5 | 0 (một câu có kết quả chờ chấm) |
+| **Cả bộ** | **50** | **14 (28%)** | **0,65** trên 43 câu chấm được (29 câu theo tên: 0,97) |
+
+p50 44 ms, p95 147 ms trên máy phát triển.
+
+Đọc dè dặt: luật tách câu được viết khi đã nhìn thấy 50 câu này, nên số trên lạc quan hơn câu người
+thật gõ. Cần thêm câu mới lấy từ log pilot rồi chấm lại.
+
+14 câu còn trống đều vì chưa có dữ liệu (tiêu chí, giá, ngữ nghĩa). Muốn xuống dưới 10% phải thu
+thập: đặc điểm quán và mức giá, qua công cụ nhập tại chỗ và đánh giá.
+
+## Đọc baseline thế nào
 
 Số quán trong khung Cầu Giấy ([api/app/areas.py](../api/app/areas.py)):
 

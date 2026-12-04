@@ -17,7 +17,7 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 | Mảng | Đã có | Còn thiếu |
 | --- | --- | --- |
 | Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán | Danh sách đặt tên, link chia sẻ danh sách, so sánh, báo thông tin sai, trang admin quản lý quán |
-| Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS | `POST /search` hiểu câu chữ, chịu gõ sai, dùng chung với trợ lý |
+| Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS, `POST /search` hiểu câu chữ và chịu gõ sai | Dữ liệu đặc điểm và giá để lọc; trợ lý dùng phần đọc câu |
 | Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán, chấm theo tiêu chí, sửa đánh giá đã gửi | Nút báo cáo, nhật ký thao tác admin |
 | Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
 | Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín) | % hợp gu, gợi ý người cùng gu, giới hạn trần trọng số |
@@ -53,7 +53,8 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 - [x] Gói triển khai: Docker Compose production, HTTPS, sao lưu và thử khôi phục (trên máy, chưa trên
   máy chủ thật), trang quyền riêng tư. Hướng dẫn: [trien-khai.md](trien-khai.md)
 - [ ] **Bạn** thuê máy chủ, mua tên miền và làm theo hướng dẫn
-- [ ] `POST /search`
+- [x] `POST /search`: không có kết quả 50% xuống 28%, phần còn lại thiếu dữ liệu
+  ([số đo](danh-gia-tim-kiem.md))
 - [ ] Báo thông tin sai, báo cáo và chặn người dùng
 - [ ] Công cụ nhập dữ liệu tại chỗ
 - [ ] Log lượt tìm và số đo pilot
@@ -64,7 +65,7 @@ Nên phần đánh giá và đóng gói triển khai được kéo lên trước
 
 Theo thứ tự:
 
-1. **`POST /search`**: một service cho ô tìm, bộ lọc và trợ lý. Tách chữ chỉ vị trí và loại quán,
+1. ~~**`POST /search`**~~ (xong; trợ lý vẫn tìm theo tiêu chí qua cùng dịch vụ): một service cho ô tìm, bộ lọc và trợ lý. Tách chữ chỉ vị trí và loại quán,
    chịu gõ sai bằng `pg_trgm`, lọc và phân trang trong SQL. Xong khi nhóm vị trí và gõ sai trong bộ
    50 câu có kết quả đúng và các nhóm tên, món không tụt.
 2. **Công cụ nhập dữ liệu tại chỗ** (làm sớm hơn bản chốt): trang cho điện thoại để đứng ở quán và

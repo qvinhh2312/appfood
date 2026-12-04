@@ -264,6 +264,29 @@ class SearchRequest(BaseModel):
     device: uuid.UUID | None = None  # có khi người dùng cho ghi nhớ gu
 
 
+class TextSearchRequest(BaseModel):
+    area: Area
+    q: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    category: list[Category] = Field(default_factory=list, max_length=10)
+    open_now: bool = False
+    limit: int = Field(100, ge=1, le=200)
+    device: uuid.UUID | None = None
+
+
+class Center(BaseModel):
+    label: str
+    lat: float
+    lng: float
+
+
+class TextSearchResult(SearchResult):
+    understood: list[str]  # máy hiểu câu gõ thành những gì
+    category: Category | None = None  # loại quán đọc được trong câu
+    notes: list[str]
+    center: Center | None = None  # có khi câu gõ nói một chỗ khác với vùng đang xem
+    why: dict[str, str] = {}  # theo id: vì sao quán khớp tiêu chí
+
+
 class DeviceRequest(BaseModel):
     device: uuid.UUID  # mã ngẫu nhiên máy người dùng tự tạo
 

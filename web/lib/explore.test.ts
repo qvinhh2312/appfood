@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Place } from "./api.ts";
 import { emptyCriteria } from "./criteria.ts";
-import { browseRows, criteriaLines, fold, fromMe, otherRows, queryKind, reviewNotes, topRows, type Area } from "./explore.ts";
+import { browseRows, criteriaLines, fold, fromMe, otherRows, queryKind, reviewNotes, searchRows, topRows, type Area } from "./explore.ts";
 import { layoutPins } from "./pins.ts";
 import { iconKey } from "./icons.ts";
 import { keptRows, pinReason } from "./explore.ts";
@@ -145,3 +145,12 @@ test("tick tiêu chí gửi đi đúng dạng và link nhờ đánh giá mở th
   assert.ok(isPriceGroup("Ngân sách / ly") && !isPriceGroup("Làm việc"));
   assert.ok(rated("cafe") && !rated("fuel"));
 });
+
+test("kết quả ô tìm giữ thứ tự máy chủ và nói khoảng cách tính từ đâu", () => {
+  const found = [place("khop-nhat", 900, 0), place("gan", 50, 3)];
+  const rows = searchRows({ places: found, why: { gan: "Khớp: Chay" }, center: { label: "Đường Duy Tân", lat: 21, lng: 105.8 } }, { type: "district", name: "Cầu Giấy" });
+  assert.deepEqual(rows.map((r) => [r.id, r.rank, r.distance]), [["khop-nhat", 1, 900], ["gan", 2, 50]]);
+  assert.match(rows[0].why, /^Cách Đường Duy Tân /);
+  assert.match(rows[1].why, /^Khớp: Chay, cách Đường Duy Tân /);
+});
+

@@ -89,6 +89,39 @@ export function searchPlaces(
   return get<SearchResult>("/places/search", params, signal);
 }
 
+export type TextSearchResult = SearchResult & {
+  /** Máy hiểu câu gõ thành những gì. */
+  understood: string[];
+  category: Category | null;
+  notes: string[];
+  /** Có khi câu gõ nói một chỗ khác với vùng đang xem. */
+  center: { label: string; lat: number; lng: number } | null;
+  why: Record<string, string>;
+};
+
+/** Ô tìm: máy chủ hiểu vị trí, tiêu chí, giá, giờ trong câu gõ. POST để toạ độ không nằm trên URL. */
+export async function searchText(
+  area: Area,
+  q: string,
+  filters: { categories?: Category[]; openNow?: boolean },
+  signal?: AbortSignal,
+): Promise<TextSearchResult> {
+  const response = await fetch(`${API}/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      area: { lat: area.lat, lng: area.lng, radius_m: area.radius },
+      q,
+      category: filters.categories ?? [],
+      open_now: filters.openNow ?? false,
+      limit: 200,
+    }),
+    signal,
+  });
+  if (!response.ok) throw new Error(`API ${response.status}`);
+  return response.json();
+}
+
 export function getPlace(id: string) {
   return get<Place>(`/places/${encodeURIComponent(id)}`, new URLSearchParams());
 }

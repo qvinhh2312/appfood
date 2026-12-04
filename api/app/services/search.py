@@ -24,6 +24,7 @@ async def search_by_criteria(
     limit: int | None = TOP,
     taste: recommend.Taste | None = None,
     skip: set | None = None,
+    also: tuple = (),  # điều kiện SQL thêm, ví dụ địa chỉ trên một con đường
 ) -> RankedResult:
     radius = area.radius_m
     if criteria.radius_m:  # chỉ được thu hẹp trong vùng ghim
@@ -34,6 +35,7 @@ async def search_by_criteria(
         Place.status == "open",
         Place.category == criteria.category,
         func.ST_DWithin(Place.geom, origin, radius),
+        *also,
     ]
     if criteria.name_query:
         where.append(name_matches(criteria.name_query))
@@ -208,7 +210,7 @@ async def search_by_criteria(
                 f"Chưa quán nào trong vùng có dữ liệu về: {wanted_labels}. "
                 f"Đã xét {hidden} quán nhưng không gợi ý bừa."
             )
-    if limit and ranked and len(ranked) < limit:
+    if limit == TOP and ranked and len(ranked) < limit:  # chỉ nhắc ở bảng gợi ý ngắn
         notes.append("Ít kết quả: thử mở rộng bán kính hoặc chuyển tiêu chí sang ưu tiên.")
     top = ranked[:limit]
     # "Giống bạn": theo điều vừa tick; chưa tick gì thì theo đặc điểm trong gu đã nhớ.

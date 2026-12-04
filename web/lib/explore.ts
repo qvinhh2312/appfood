@@ -1,5 +1,5 @@
 /** Logic của màn khám phá: vùng tìm, dòng kết quả từ API và những gì ghi lên phiếu. */
-import type { Place, TagCatalog } from "./api.ts";
+import type { TextSearchResult, Place, TagCatalog } from "./api.ts";
 import type { Match, ScorePart, Quality } from "./chatApi.ts";
 import type { Criteria } from "./criteria.ts";
 import { formatDistance } from "./geo.ts";
@@ -157,6 +157,24 @@ export function browseRows(places: Place[], area: Area, catalog?: TagCatalog): R
             ? "Chưa có đánh giá hay lượt nhắc"
             : `Chưa có đánh giá, xếp theo độ gần: cách tâm ${formatDistance(p.distance_m)}`,
     })),
+  );
+}
+
+/** Kết quả ô tìm: giữ đúng thứ tự máy chủ đã xếp. */
+export function searchRows(result: Pick<TextSearchResult, "places" | "why" | "center">, area: Area, catalog?: TagCatalog): Row[] {
+  const from = result.center?.label ?? "tâm vùng";
+  return ranked(
+    result.places.map((p) => {
+      const row = toRow(p, area, catalog);
+      const far = p.distance_m === null ? "" : `cách ${from} ${formatDistance(p.distance_m)}`;
+      const why = [result.why[p.id], far].filter(Boolean).join(", ");
+      return {
+        ...row,
+        // Hỏi "gần X" thì khoảng cách tính từ X, kể cả khi đang xem cả quận.
+        distance: result.center ? p.distance_m : row.distance,
+        why: why.charAt(0).toUpperCase() + why.slice(1),
+      };
+    }),
   );
 }
 
