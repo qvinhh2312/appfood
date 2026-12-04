@@ -5,11 +5,21 @@ import type { Mention } from "./mentions";
 import type { Review } from "./reviews";
 
 export type Status = "open" | "closed_temp" | "closed_perm";
+export type AutoCheck = {
+  key: string;
+  level: "ok" | "warn" | "fail" | "info";
+  text: string;
+};
 export type AdminPlace = Place & {
   status: Status;
   edited_fields: string[];
+  /** Máy tự kiểm bằng cách đối chiếu nguồn; không phải người đã kiểm. */
+  auto_status?: "ok" | "review" | "conflict" | null;
+  auto_score?: number | null;
+  auto_checks?: AutoCheck[];
+  auto_checked_at?: string | null;
 };
-export type ListState = "todo" | "no_hours" | "verified" | "all";
+export type ListState = "review" | "auto_ok" | "todo" | "no_hours" | "verified" | "all";
 export type ListFilter = {
   area: string;
   category: "" | Category;
@@ -23,6 +33,8 @@ export type Progress = {
   verified: number;
   with_hours: number;
   with_tags: number;
+  auto_ok: number;
+  auto_conflict: number;
 };
 export type PlaceInput = Partial<{
   name: string;

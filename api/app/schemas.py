@@ -87,9 +87,20 @@ Text500 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500
 Status = Literal["open", "closed_temp", "closed_perm"]
 
 
+class AutoCheck(BaseModel):
+    key: str  # ton_tai | vi_tri | ten | loai | bao_sai | trung
+    level: Literal["ok", "warn", "fail", "info"]
+    text: str
+
+
 class AdminPlace(PlaceOut):
     status: Status
     edited_fields: list[str]
+    # Máy tự kiểm (app/jobs/auto_verify.py); không phải người đã kiểm.
+    auto_status: Literal["ok", "review", "conflict"] | None = None
+    auto_score: int | None = None
+    auto_checks: list[AutoCheck] = []
+    auto_checked_at: datetime | None = None
 
 
 class AdminList(BaseModel):
@@ -103,6 +114,8 @@ class Progress(BaseModel):
     verified: int
     with_hours: int
     with_tags: int
+    auto_ok: int = 0  # máy thấy khớp, người chưa kiểm
+    auto_conflict: int = 0  # máy thấy sai rõ, người chưa kiểm
 
 
 class PlaceUpdate(BaseModel):

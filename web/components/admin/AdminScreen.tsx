@@ -19,6 +19,7 @@ import {
 import { CATEGORIES } from "@/lib/api";
 import { useDebounced } from "@/lib/useDebounced";
 import { AdminGate } from "./AdminGate";
+import { AutoBadge } from "./AutoChecks";
 import { LinkQueue } from "./LinkQueue";
 import { MetricsPanel } from "./MetricsPanel";
 import { PlaceEditor } from "./PlaceEditor";
@@ -37,6 +38,8 @@ const AREA_NAMES: Record<string, string> = {
   "gia-lam": "Gia Lâm",
 };
 const STATES: Record<ListState, string> = {
+  review: "Máy chưa chắc, cần xem",
+  auto_ok: "Máy thấy khớp (xem thử)",
   todo: "Chưa kiểm tra",
   no_hours: "Thiếu giờ mở cửa",
   verified: "Đã kiểm tra",
@@ -62,7 +65,7 @@ function Workspace({
   const [filter, setFilter] = useState<ListFilter>({
     area: "cau-giay",
     category: "",
-    state: "todo",
+    state: "review",
     q: "",
     offset: 0,
   });
@@ -151,8 +154,9 @@ function Workspace({
             </button>
           ))}
         </div>
-        {/* Tiến độ nhập chỉ cần ở tab Quán; tab khác thì nhường chỗ, nhất là trên điện thoại. */}
-        {view === "places" && progress.data?.map((p) => (
+        {/* Tiến độ nhập chỉ cần ở tab Quán, và chỉ của khu đang chọn: chín khu cùng lúc chiếm
+            hết màn điện thoại. Khung các khu chồng nhau nên không cộng gộp. */}
+        {view === "places" && progress.data?.filter((p) => p.area === filter.area).map((p) => (
           <div key={p.area} className="text-xs text-neutral-600">
             <div>
               {AREA_NAMES[p.area] ?? p.area}: {p.verified}/{TARGET_PER_AREA} đã
@@ -165,6 +169,9 @@ function Workspace({
             />
             <div>
               {p.with_hours}/{p.total} có giờ · {p.with_tags} có tag
+            </div>
+            <div>
+              Máy: {p.auto_ok} khớp · {p.auto_conflict} sai rõ
             </div>
           </div>
         ))}
@@ -197,7 +204,7 @@ function Workspace({
       ) : view === "reports" ? (
         <ReportQueue token={token} onFind={find} />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-rows-2 md:grid-cols-[360px_1fr] md:grid-rows-1">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-2 md:grid-cols-[360px_minmax(0,1fr)] md:grid-rows-1">
           <section className="flex min-h-0 flex-col border-neutral-200 md:border-r">
             <div className="flex flex-wrap gap-2 border-b border-neutral-100 p-3">
               <select
@@ -262,7 +269,10 @@ function Workspace({
                     aria-current={selection?.place?.id === p.id}
                     className={`block w-full px-4 py-2 text-left ${selection?.place?.id === p.id ? "bg-orange-50" : ""}`}
                   >
-                    <span className="block text-sm font-medium">{p.name}</span>
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-medium">{p.name}</span>
+                      <AutoBadge place={p} />
+                    </span>
                     <span className="block text-xs text-neutral-500">
                       {CATEGORIES[p.category].label} ·{" "}
                       {p.opening_hours ?? "chưa có giờ"}

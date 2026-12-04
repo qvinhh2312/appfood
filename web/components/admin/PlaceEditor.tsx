@@ -6,6 +6,7 @@ import { savePlace, type AdminPlace, type PlaceInput, type Status } from "@/lib/
 import { CATEGORIES, type Category } from "@/lib/api";
 import { parseLatLng } from "@/lib/geo";
 import { useTags } from "@/lib/useTags";
+import { AutoChecks } from "./AutoChecks";
 
 const HOUR_PRESETS = ["24/7", "06:00-22:00", "07:00-22:30", "08:00-23:00", "10:00-14:00, 17:00-22:00"];
 const STATUSES: Record<Status, string> = {
@@ -80,6 +81,8 @@ export function PlaceEditor({ token, place, onSaved, onDirty }: Props) {
         if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) e.currentTarget.requestSubmit();
       }}
     >
+      {place && <AutoChecks place={place} />}
+
       <label className="block text-sm font-medium">
         Tên quán
         <input className={FIELD} value={form.name} onChange={(e) => set("name", e.target.value)} />

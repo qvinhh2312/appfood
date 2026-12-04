@@ -1,3 +1,5 @@
 -r requirements.txt
 pytest>=8
 ruff>=0.6
+# Tải dữ liệu Overture cho app/jobs/auto_verify.py (chỉ chạy trên máy phát triển)
+overturemaps>=2.1

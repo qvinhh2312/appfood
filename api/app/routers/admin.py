@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from geoalchemy2 import Geography, Geometry
-from sqlalchemy import Integer, cast, delete, exists, func, select
+from sqlalchemy import Integer, String, cast, delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.areas import AREAS
@@ -61,10 +61,15 @@ def _has_manual_tags():
 
 
 def _to_admin(row, distance: float | None = None) -> AdminPlace:
+    place = row.Place
     return AdminPlace(
         **to_out(row, distance).model_dump(),
-        status=row.Place.status,
-        edited_fields=row.Place.edited_fields,
+        status=place.status,
+        edited_fields=place.edited_fields,
+        auto_status=place.auto_status,
+        auto_score=place.auto_score,
+        auto_checks=place.auto_checks or [],
+        auto_checked_at=place.auto_checked_at,
     )
 
 
@@ -78,7 +83,7 @@ async def _load(session: AsyncSession, place_id: uuid.UUID) -> AdminPlace:
 async def list_places(
     area: str | None = None,
     category: Category | None = None,
-    state: Literal["todo", "no_hours", "verified", "all"] = "todo",
+    state: Literal["review", "auto_ok", "todo", "no_hours", "verified", "all"] = "review",
     q: str | None = Query(None, max_length=100),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
@@ -89,8 +94,15 @@ async def list_places(
         if area not in AREAS:
             raise HTTPException(422, "Khu vực không hợp lệ")
         where.append(_in_area(area))
-    if state == "todo":
-        where += [Place.verified_at.is_(None), Place.status == "open"]
+    unchecked = [Place.verified_at.is_(None), Place.status == "open"]
+    if state == "review":  # máy chưa chắc hoặc thấy sai: người xem, theo thứ tự máy xếp
+        where += [*unchecked, Place.auto_status.in_(["conflict", "review"])]
+    elif (
+        state == "auto_ok"
+    ):  # máy thấy khớp: để người xem ngẫu nhiên vài quán, đo máy sai bao nhiêu
+        where += [*unchecked, Place.auto_status == "ok"]
+    elif state == "todo":
+        where += unchecked
     elif state == "no_hours":
         where += [Place.open_minutes.is_(None), Place.status == "open"]
     elif state == "verified":
@@ -104,7 +116,14 @@ async def list_places(
         + Place.address.is_not(None).cast(Integer)
         + (func.cardinality(Place.sub_tags) > 0).cast(Integer)
     )
-    order = [Place.verified_at.desc()] if state == "verified" else [detail.desc(), Place.name]
+    if state == "verified":
+        order = [Place.verified_at.desc()]
+    elif state == "review":
+        order = [Place.auto_priority.desc().nulls_last()]
+    elif state == "auto_ok":
+        order = [func.md5(cast(Place.id, String))]  # trộn cố định, lật trang không lặp
+    else:
+        order = [detail.desc(), Place.name]
     rows = await session.execute(
         select(*columns(week_minute()))
         .where(*where)
@@ -159,6 +178,12 @@ async def progress(session: AsyncSession = Depends(get_session)):
                     func.count(Place.verified_at).label("verified"),
                     func.count(Place.open_minutes).label("with_hours"),
                     func.count().filter(_has_manual_tags()).label("with_tags"),
+                    func.count()
+                    .filter(Place.verified_at.is_(None), Place.auto_status == "ok")
+                    .label("auto_ok"),
+                    func.count()
+                    .filter(Place.verified_at.is_(None), Place.auto_status == "conflict")
+                    .label("auto_conflict"),
                 ).where(Place.category.in_(FOOD), Place.status == "open", _in_area(area))
             )
         ).one()

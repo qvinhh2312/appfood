@@ -54,6 +54,12 @@ class Place(Base):
     edited_fields: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     verify_source: Mapped[str | None] = mapped_column(String(8))  # xem schemas.VerifySource
+    # Máy tự kiểm (app/jobs/auto_verify.py): ok | review | conflict. Không phải người đã kiểm.
+    auto_status: Mapped[str | None] = mapped_column(String(8))
+    auto_score: Mapped[int | None] = mapped_column(SmallInteger)  # 0 đến 100
+    auto_priority: Mapped[int | None] = mapped_column(Integer)  # lớn hơn thì người xem trước
+    auto_checks: Mapped[list | None] = mapped_column(JSONB(none_as_null=True))
+    auto_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PlaceAttribute(Base):

@@ -134,3 +134,41 @@ def test_by_name(client):
     assert "Cà phê Mở" in names
     assert client.get("/places/by-name", params={"q": "a"}).status_code == 422
     assert client.get("/places/by-name", params={"q": "%%"}).json() == []
+
+
+def test_auto_check_queue(admin):
+    from sqlalchemy import update
+
+    from app.db import SessionLocal
+    from app.models import Place
+
+    async def mark(name, status, priority):
+        async with SessionLocal() as session:
+            checks = [{"key": "vi_tri", "level": "fail", "text": "Toạ độ lệch"}]
+            await session.execute(
+                update(Place)
+                .where(Place.name == name, Place.source == "test")
+                .values(
+                    auto_status=status, auto_score=30, auto_priority=priority, auto_checks=checks
+                )
+            )
+            await session.commit()
+
+    admin.portal.call(mark, "Cà phê Mở", "conflict", 20_000_000)
+    admin.portal.call(mark, "Phở Đóng", "ok", 0)
+
+    def listed(state, q):
+        response = admin.get("/admin/places", headers=AUTH, params={"state": state, "q": q})
+        assert response.status_code == 200, response.text
+        return response.json()["places"]
+
+    queued = [p for p in listed("review", "Ca phe Mo") if p["name"] == "Cà phê Mở"]
+    assert len(queued) == 1
+    assert queued[0]["auto_checks"][0]["level"] == "fail"
+    assert "Phở Đóng" not in [p["name"] for p in listed("review", "Pho Dong")]
+    ok = [p for p in listed("auto_ok", "Pho Dong") if p["name"] == "Phở Đóng"]
+    assert ok and ok[0]["verified_at"] is None  # máy khớp không phải người đã kiểm
+
+    pid = queued[0]["id"]
+    assert admin.patch(f"/admin/places/{pid}", headers=AUTH, json={}).status_code == 200
+    assert pid not in [p["id"] for p in listed("review", "Ca phe Mo")]

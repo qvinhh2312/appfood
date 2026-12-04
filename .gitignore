@@ -14,3 +14,6 @@ web/public/maplibre/
 *.dump
 api/uploads/
 backups/
+
+# Nguồn đối chiếu tải về cho máy tự kiểm quán (app/jobs/auto_verify.py)
+data-cache/
