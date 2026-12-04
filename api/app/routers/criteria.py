@@ -35,7 +35,13 @@ async def review_criteria(
             "version": rows[0].version,
             "choices": CHOICES,
             "criteria": [
-                {"code": r.code, "group": r.group_label, "label": r.label, "hint": r.hint}
+                {
+                    "code": r.code,
+                    "group": r.group_label,
+                    "label": r.label,
+                    "hint": r.hint,
+                    "tag": r.tag,
+                }
                 for r in rows
             ],
         }

@@ -1,3 +1,4 @@
+import { inviteUrl, isPriceGroup, rated, ticksToForm } from "./reviewRules.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Place } from "./api.ts";
@@ -136,4 +137,11 @@ test("biểu tượng ghim chọn theo tên, không khớp thì theo loại", ()
 test("quán vừa muốn đi vừa đã đi chỉ đứng một dòng ở Gu của bạn", () => {
   const rows = keptRows([place("a", 10, 0), place("b", 20, 0), place("a", 10, 0)], point);
   assert.deepEqual(rows.map((r) => r.id), ["a", "b"]);
+});
+
+test("tick tiêu chí gửi đi đúng dạng và link nhờ đánh giá mở thẳng form", () => {
+  assert.deepEqual(ticksToForm({ wifi: true, quietness: false }), ["wifi:good", "quietness:bad"]);
+  assert.equal(inviteUrl("https://a.vn", "x y"), "https://a.vn/?quan=x%20y&viet=1");
+  assert.ok(isPriceGroup("Ngân sách / ly") && !isPriceGroup("Làm việc"));
+  assert.ok(rated("cafe") && !rated("fuel"));
 });

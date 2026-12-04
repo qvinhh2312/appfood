@@ -152,6 +152,8 @@ export type AdminReview = Review & {
   place_id: string;
   place_name: string;
   status: LinkStatus;
+  /** Điều người duyệt nên để mắt tới. */
+  signals: string[];
 };
 
 export const listReviews = (token: string, status: LinkStatus) =>
@@ -162,9 +164,26 @@ export const listReviews = (token: string, status: LinkStatus) =>
 
 export const reviewReview = (
   token: string,
-  id: string,
+  review: AdminReview,
   status: "approved" | "rejected",
-) => call<Review>(token, `/reviews/${id}`, "PUT", { status });
+) =>
+  call<Review>(token, `/reviews/${review.id}`, "PUT", {
+    status,
+    // Người viết sửa giữa chừng thì máy chủ từ chối, để không duyệt nhầm bản chưa đọc.
+    updated_at: review.updated_at ?? null,
+  });
+
+export async function setTeamMember(token: string, email: string, team: boolean) {
+  const response = await fetch(`${API}/admin/reviews/team`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, team }),
+  });
+  if (!response.ok) {
+    const detail = (await response.json().catch(() => null))?.detail;
+    throw new ApiError(response.status, typeof detail === "string" ? detail : "Email chưa đúng.");
+  }
+}
 
 export async function getPendingPhoto(token: string, name: string) {
   const response = await fetch(`${API}/admin/reviews/photos/${name}`, {

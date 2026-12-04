@@ -581,3 +581,20 @@ lịch sử hỏi không bao giờ ra ngoài. Tắt công khai là biến mất 
 Chưa làm: ảnh đại diện (dùng chữ cái đầu), bình luận, chặn và báo cáo người dùng, thông báo. Cần có
 chặn và báo cáo trước khi mở công khai cho nhiều người.
 
+## 27. Đánh giá theo tiêu chí và nhờ người đánh giá (04/12/2026)
+
+- **Chấm.** Số sao là bắt buộc duy nhất. Mỗi tiêu chí của [taxonomy v1](docs/taxonomy-v1.md) chọn
+  Tốt, Không tốt hoặc bỏ trống. Một mức đã trả. Tick "Tốt" gắn luôn đặc điểm tương ứng cho quán,
+  "Không tốt" gỡ đặc điểm đó khỏi đánh giá.
+- **Sửa.** Mỗi tài khoản một đánh giá mỗi quán; gửi lại là sửa, quay về chờ duyệt, ảnh cũ giữ nguyên
+  trừ ảnh người viết bỏ. Người duyệt đang đọc bản cũ thì máy chủ từ chối quyết định (409).
+- **Hồ sơ tiêu chí của quán** (`app/services/criteria.py`). Chỉ từ đánh giá đã duyệt, tính lúc đọc;
+  tỷ lệ khen có tính độ mới và độ tin. Luôn ghi kèm số người khen, chê.
+- **Điểm xếp hạng.** Tick tiêu chí được tính như điểm khía cạnh (Tốt 5, Không tốt 1) khi chữ viết
+  chưa nói tới khía cạnh đó.
+- **Tín hiệu cho người duyệt** (`app/services/moderation.py`): tài khoản mới, gửi dồn dập, chữ trùng,
+  nhiều đánh giá cùng mạng cho một quán, đội khảo sát. Chỉ gợi ý, người duyệt quyết.
+- **Đội khảo sát** được ghi nhãn công khai trên đánh giá và không tính vào chỉ tiêu pilot.
+- **Nhờ đánh giá.** Link `/?quan=<id>&viet=1`; khách được nói rõ vì sao cần đăng nhập, đăng nhập xong
+  form tự mở.
+

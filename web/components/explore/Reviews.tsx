@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { Camera, LogIn, MapPinCheck, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Camera, LogIn, MapPinCheck, Pencil, Send, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/lib/account";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,24 @@ import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import { tagLabel, type Row } from "@/lib/explore";
 import { record } from "@/lib/me";
-import { getReviews, MAX_PHOTOS, photoUrl, sendReview, shrink, type Review } from "@/lib/reviews";
+import {
+  getCriteria,
+  getMyReview,
+  getProfile,
+  getReviews,
+  INVITE_KEY,
+  inviteUrl,
+  isPriceGroup,
+  MAX_PHOTOS,
+  photoUrl,
+  rated,
+  sendReview,
+  shrink,
+  type CriteriaSet,
+  type MyReview,
+  type PlaceProfile,
+  type Review,
+} from "@/lib/reviews";
 import { AccountDialog, type Section } from "./AccountDialog";
 import { Avatar } from "./Avatar";
 import { formatRating, HalfStar, Rating, Stars } from "./Stars";
@@ -34,6 +51,23 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
   const account = useAccount();
   const [signIn, setSignIn] = useState<Section | null>(null);
   const reviews = useQuery({ queryKey: ["reviews", row.id], queryFn: () => getReviews(row.id) });
+  const client = useQueryClient();
+  const criteria = useCriteria(row.kind);
+  const profile = useQuery({ queryKey: ["profile", row.id], queryFn: () => getProfile(row.id), enabled: rated(row.kind) });
+  const mine = useQuery({ queryKey: ["reviews-mine", row.id, account?.id], queryFn: () => getMyReview(row.id), enabled: !!account });
+  const [invited, setInvited] = useState(() => typeof window !== "undefined" && sessionStorage.getItem(INVITE_KEY) === row.id);
+  const done = () => {
+    sessionStorage.removeItem(INVITE_KEY);
+    setInvited(false);
+  };
+  // Người được nhờ đã đăng nhập: mở form ngay, sau khi biết họ có đánh giá cũ không.
+  useEffect(() => {
+    if (!invited || !account || !mine.isSuccess) return;
+    setSignIn(null);
+    setWriting(true);
+    done();
+  }, [invited, account?.id, mine.isSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
+  const own = mine.data;
 
   return (
     <section aria-label="Đánh giá" className="space-y-3 border-t border-border pt-3">
@@ -45,18 +79,27 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
           </span>
         )}
       </div>
-      {sent ? (
+      {profile.data && <Profile profile={profile.data} />}
+      {sent && (
         <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
           {sent}
         </p>
-      ) : account ? (
-        <button type="button" onClick={() => setWriting(true)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-input px-3 text-left hover:bg-muted">
+      )}
+      {account ? (
+        <button
+          type="button"
+          onClick={() => setWriting(true)}
+          disabled={mine.isPending}
+          className="flex min-h-14 w-full items-center gap-3 rounded-2xl border-2 border-dashed border-input px-3 text-left hover:bg-muted disabled:opacity-60"
+        >
           <Avatar name={account.name} className="size-9 text-base" />
           <span className="flex-1">
-            <span className="block text-base font-semibold">Bạn thấy sao?</span>
-            <span className="block text-sm text-muted-foreground">Chấm sao, viết vài câu, gửi ảnh</span>
+            <span className="block text-base font-semibold">{own ? "Sửa đánh giá của bạn" : "Bạn thấy sao?"}</span>
+            <span className="block text-sm text-muted-foreground">
+              {own ? `${formatRating(own.rating)} sao, ${own.status === "approved" ? "đã đăng" : "đang chờ duyệt"}` : "Chấm sao, tick vài tiêu chí, gửi ảnh"}
+            </span>
           </span>
-          <Camera aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+          {own ? <Pencil aria-hidden className="size-5 shrink-0 text-muted-foreground" /> : <Camera aria-hidden className="size-5 shrink-0 text-muted-foreground" />}
         </button>
       ) : (
         <div className="space-y-1">
@@ -66,6 +109,7 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
           <p className="text-sm text-muted-foreground">Mỗi tài khoản một đánh giá cho một quán, để số sao đáng tin.</p>
         </div>
       )}
+      <Invite row={row} />
       {reviews.isPending && <p className="text-sm text-muted-foreground">Đang tải đánh giá…</p>}
       {reviews.isError && (
         <p className="text-sm text-muted-foreground">
@@ -78,7 +122,7 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
       {reviews.data?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có đánh giá nào. Bạn ăn rồi thì kể mọi người nghe nhé.</p>}
       <ul className="space-y-4">
         {reviews.data?.map((review) => (
-          <ReviewItem key={review.id} review={review} catalog={catalog} onPhoto={setZoom} onPerson={onPerson} />
+          <ReviewItem key={review.id} review={review} catalog={catalog} criteria={criteria} onPhoto={setZoom} onPerson={onPerson} />
         ))}
       </ul>
 
@@ -86,14 +130,29 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
         <ReviewForm
           row={row}
           catalog={catalog}
+          criteria={criteria}
+          old={own ?? null}
           locate={locate}
           onClose={() => setWriting(false)}
           onSent={(message) => {
             setWriting(false);
             setSent(message);
+            for (const key of ["reviews", "reviews-mine", "profile"]) void client.invalidateQueries({ queryKey: [key, row.id] });
           }}
         />
       )}
+      <Dialog open={invited && !account && !signIn} onOpenChange={(open) => !open && done()}>
+        <DialogContent showCloseButton={false} className="gap-3 rounded-3xl sm:max-w-sm">
+          <DialogTitle className="font-heading text-xl leading-snug font-bold">Bạn được nhờ đánh giá {row.name}</DialogTitle>
+          <DialogDescription>Đã ghé quán rồi thì chấm vài tiêu chí, mất chừng nửa phút. Cần đăng nhập để mỗi người chỉ chấm một lần.</DialogDescription>
+          <Button className="h-12 gap-2 text-base" onClick={() => setSignIn("login")}>
+            <LogIn aria-hidden className="size-5" /> Đăng nhập hoặc tạo tài khoản
+          </Button>
+          <Button variant="ghost" className="h-11 text-base" onClick={done}>
+            Để sau, xem quán đã
+          </Button>
+        </DialogContent>
+      </Dialog>
       {signIn && <AccountDialog section={account ? null : signIn} onSection={setSignIn} onPlace={() => {}} />}
       <Dialog open={zoom !== null} onOpenChange={(open) => !open && setZoom(null)}>
         <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-2 rounded-3xl p-2 sm:max-w-2xl">
@@ -109,9 +168,76 @@ export function Reviews({ row, catalog, locate, onPerson }: Props) {
   );
 }
 
-type ItemProps = { review: Review; catalog: TagCatalog | undefined; onPhoto: (name: string) => void; onPerson?: (id: string) => void };
+function useCriteria(kind: string) {
+  return useQuery({ queryKey: ["criteria", kind], queryFn: () => getCriteria(kind), enabled: rated(kind), staleTime: Infinity }).data;
+}
 
-function ReviewItem({ review, catalog, onPhoto, onPerson }: ItemProps) {
+/** Gom đánh giá đã duyệt theo từng tiêu chí; chưa ai chấm thì không vẽ gì. */
+function Profile({ profile }: { profile: PlaceProfile }) {
+  if (!profile.criteria.length && !profile.paid.length) return null;
+  return (
+    <div className="space-y-2 rounded-2xl border border-border p-3">
+      <h4 className="text-base font-semibold">Người đã đến chấm</h4>
+      <ul className="space-y-2">
+        {profile.criteria.map((c) => (
+          <li key={c.code}>
+            <p className="flex justify-between gap-2 text-sm">
+              <span className="font-medium">{c.label}</span>
+              <span className="shrink-0 text-muted-foreground">
+                {c.good} khen, {c.bad} chê
+              </span>
+            </p>
+            <span aria-hidden className="mt-1 block h-2 overflow-hidden rounded-full bg-muted">
+              <span className="block h-full rounded-full bg-open" style={{ width: `${Math.round(c.share * 100)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {profile.paid.length > 0 && (
+        <p className="text-sm text-muted-foreground">Mức đã trả: {profile.paid.map((p) => `${p.label} (${p.count} người)`).join(", ")}</p>
+      )}
+    </div>
+  );
+}
+
+/** Chép hoặc chia sẻ link mở thẳng form đánh giá, để nhờ người đã đến quán. */
+function Invite({ row }: { row: Row }) {
+  const [note, setNote] = useState<string | null>(null);
+  const share = async () => {
+    const url = inviteUrl(location.origin, row.id);
+    try {
+      if (navigator.share) return await navigator.share({ title: `Chấm giúp mình ${row.name} nhé`, url });
+      await navigator.clipboard.writeText(url);
+      setNote("Đã chép link. Gửi cho người đã đến quán nhé.");
+    } catch (failed) {
+      if ((failed as Error).name !== "AbortError") setNote(url);
+    }
+  };
+  return (
+    <div>
+      <button type="button" onClick={() => void share()} className="flex h-11 items-center gap-2 text-sm font-semibold text-link">
+        <Send aria-hidden className="size-4" /> Nhờ người đã đến đánh giá
+      </button>
+      {note && (
+        <p role="status" className="text-sm break-all text-muted-foreground">
+          {note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type ItemProps = { review: Review; catalog: TagCatalog | undefined; criteria: CriteriaSet | undefined; onPhoto: (name: string) => void; onPerson?: (id: string) => void };
+
+function ReviewItem({ review, catalog, criteria, onPhoto, onPerson }: ItemProps) {
+  const ticks = review.criteria ?? {};
+  const chosen = (good: boolean) => (criteria?.criteria ?? []).filter((c) => ticks[c.code] === good);
+  const groups = Object.values(catalog ?? {}).flatMap((g) => g ?? []);
+  const prices = new Set(groups.filter((g) => isPriceGroup(g.label)).flatMap((g) => g.tags.map((t) => t.key)));
+  // Đặc điểm đã hiện ở dòng khen thì không lặp lại.
+  const said = new Set(chosen(true).map((c) => c.tag));
+  const paid = review.tags.find((t) => prices.has(t));
+  const extra = review.tags.filter((t) => !prices.has(t) && !said.has(t));
   const name = review.author_name ?? "Ẩn danh";
   const id = review.author_id;
   const who = (
@@ -134,13 +260,27 @@ function ReviewItem({ review, catalog, onPhoto, onPerson }: ItemProps) {
       ) : (
         <div className="flex items-center gap-2.5">{who}</div>
       )}
+      {review.team && <p className="w-fit rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium">Đội khảo sát</p>}
       {review.verified && (
         <p className="flex items-center gap-1 text-sm font-medium text-open">
           <MapPinCheck aria-hidden className="size-4" /> Gửi tại quán
         </p>
       )}
       {review.text && <p className="text-sm break-words whitespace-pre-line">{review.text}</p>}
-      {review.tags.length > 0 && <p className="text-sm text-muted-foreground">{review.tags.map((t) => tagLabel(catalog, t)).join(", ")}</p>}
+      {chosen(true).length > 0 && (
+        <p className="flex gap-1.5 text-sm">
+          <ThumbsUp aria-label="Khen" className="mt-0.5 size-4 shrink-0 text-open" />
+          {chosen(true).map((c) => c.label).join(", ")}
+        </p>
+      )}
+      {chosen(false).length > 0 && (
+        <p className="flex gap-1.5 text-sm">
+          <ThumbsDown aria-label="Chê" className="mt-0.5 size-4 shrink-0 text-destructive" />
+          {chosen(false).map((c) => c.label).join(", ")}
+        </p>
+      )}
+      {paid && <p className="text-sm text-muted-foreground">Đã trả: {tagLabel(catalog, paid)}</p>}
+      {extra.length > 0 && <p className="text-sm text-muted-foreground">{extra.map((t) => tagLabel(catalog, t)).join(", ")}</p>}
       {review.photos.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {review.photos.map((name, i) => (
@@ -154,33 +294,50 @@ function ReviewItem({ review, catalog, onPhoto, onPerson }: ItemProps) {
   );
 }
 
-type FormProps = Props & { onClose: () => void; onSent: (message: string) => void };
+type FormProps = Props & {
+  criteria: CriteriaSet | undefined;
+  old: MyReview | null;
+  onClose: () => void;
+  onSent: (message: string) => void;
+};
 
-function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
+function ReviewForm({ row, catalog, criteria, old, locate, onClose, onSent }: FormProps) {
   const account = useAccount();
-  const [rating, setRating] = useState(0);
-  const [text, setText] = useState("");
-  const [author, setAuthor] = useState(account?.name ?? "");
-  const [tags, setTags] = useState<string[]>([]);
+  const all = catalog?.[row.kind] ?? [];
+  const price = all.find((g) => isPriceGroup(g.label));
+  const priceKeys = new Set(price?.tags.map((t) => t.key));
+  const linked = new Set((criteria?.criteria ?? []).map((c) => c.tag));
+  const [rating, setRating] = useState(old?.rating ?? 0);
+  const [text, setText] = useState(old?.text ?? "");
+  const [author, setAuthor] = useState(old?.author_name ?? account?.name ?? "");
+  const [tags, setTags] = useState<string[]>(() => (old?.tags ?? []).filter((t) => !priceKeys.has(t) && !linked.has(t)));
+  const [paid, setPaid] = useState(() => old?.tags.find((t) => priceKeys.has(t)) ?? "");
+  const [ticks, setTicks] = useState<Record<string, boolean>>(old?.criteria ?? {});
+  const [drop, setDrop] = useState<string[]>([]);
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [atPlace, setAtPlace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const groups = catalog?.[row.kind] ?? [];
+  const groups = all.filter((g) => g !== price).map((g) => ({ ...g, tags: g.tags.filter((t) => !linked.has(t.key)) }));
+  const kept = (old?.photos ?? []).filter((name) => !drop.includes(name));
+  const room = MAX_PHOTOS - kept.length - photos.length;
+  /** Chạm lại lựa chọn đang bật là về "không để ý". */
+  const tick = (code: string, good: boolean) =>
+    setTicks(({ [code]: now, ...rest }) => (now === good ? rest : { ...rest, [code]: good }));
 
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async (files: FileList | null) => {
     const picked = Array.from(files ?? []);
     if (!picked.length) return;
-    setError(picked.length > MAX_PHOTOS - photos.length ? `Mỗi đánh giá tối đa ${MAX_PHOTOS} ảnh.` : null);
+    setError(picked.length > room ? `Mỗi đánh giá tối đa ${MAX_PHOTOS} ảnh.` : null);
     const next = await Promise.all(
-      picked.slice(0, MAX_PHOTOS - photos.length).map(async (file) => {
+      picked.slice(0, Math.max(0, room)).map(async (file) => {
         const blob = await shrink(file);
         return { blob, url: URL.createObjectURL(blob) };
       }),
     );
-    setPhotos((list) => [...list, ...next].slice(0, MAX_PHOTOS));
+    setPhotos((list) => [...list, ...next].slice(0, MAX_PHOTOS - kept.length));
   };
 
   const submit = async (event: React.FormEvent) => {
@@ -192,10 +349,19 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
       let at: LatLng | null = null;
       let note = "";
       if (atPlace) at = await locate().catch(() => ((note = " Chưa lấy được vị trí nên không gắn nhãn tại quán."), null));
-      const { verified } = await sendReview(row.id, { rating, text, author, tags, photos: photos.map((p) => p.blob), at });
+      const { verified, updated } = await sendReview(row.id, {
+        rating,
+        text,
+        author,
+        tags: paid ? [...tags, paid] : tags,
+        criteria: ticks,
+        drop,
+        photos: photos.map((p) => p.blob),
+        at,
+      });
       record(row.id, "rated", true, Math.max(1, Math.round(rating))).catch(() => {});
       if (atPlace && at && !verified) note = " Bạn đang cách quán hơi xa nên không gắn nhãn tại quán.";
-      onSent(`Đã gửi, cảm ơn bạn! Đánh giá sẽ hiện sau khi được duyệt.${note}`);
+      onSent(updated ? `Đã lưu bản sửa. Đánh giá sẽ hiện lại sau khi được duyệt.${note}` : `Đã gửi, cảm ơn bạn! Đánh giá sẽ hiện sau khi được duyệt.${note}`);
     } catch (failed) {
       const message = (failed as Error).message;
       setError(message === "Failed to fetch" ? "Không kết nối được máy chủ." : message);
@@ -208,9 +374,11 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
       <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-3 overflow-y-auto rounded-3xl sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         <div className="flex items-start justify-between gap-2">
           <div>
-            <DialogTitle className="font-heading text-2xl leading-tight font-bold">Đánh giá {row.name}</DialogTitle>
+            <DialogTitle className="font-heading text-2xl leading-tight font-bold">
+              {old ? "Sửa đánh giá" : "Đánh giá"} {row.name}
+            </DialogTitle>
             <DialogDescription>
-              Hiện lên sau khi được duyệt. Bạn xem lại được trong hồ sơ.
+              Chỉ cần số sao, còn lại tuỳ bạn. {old ? "Sửa xong sẽ chờ duyệt lại." : "Hiện lên sau khi được duyệt."}
             </DialogDescription>
           </div>
           <DialogClose asChild>
@@ -242,9 +410,63 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
             <p className="text-sm text-muted-foreground">Chạm lại ngôi sao vừa chọn để chấm nửa sao.</p>
           </fieldset>
 
+          {criteria && (
+            <fieldset className="space-y-1">
+              <legend className="text-sm font-semibold">Chấm nhanh từng thứ</legend>
+              <p className="text-sm text-muted-foreground">Không để ý thì bỏ trống. Chạm lại để bỏ chọn.</p>
+              {criteria.criteria.map((c) => (
+                <div key={c.code} role="group" aria-label={c.label} className="flex items-center gap-1.5 border-b border-border py-1.5 last:border-0">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{c.label}</span>
+                    <span className="block text-sm leading-snug text-muted-foreground">{c.hint}</span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-pressed={ticks[c.code] === true}
+                    onClick={() => tick(c.code, true)}
+                    className="min-h-11 shrink-0 rounded-xl border border-input px-2.5 text-sm font-medium aria-pressed:border-transparent aria-pressed:bg-open aria-pressed:text-white"
+                  >
+                    Tốt
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={ticks[c.code] === false}
+                    onClick={() => tick(c.code, false)}
+                    className="min-h-11 shrink-0 rounded-xl border border-input px-2.5 text-sm font-medium aria-pressed:border-transparent aria-pressed:bg-foreground aria-pressed:text-background"
+                  >
+                    Không tốt
+                  </button>
+                </div>
+              ))}
+            </fieldset>
+          )}
+
+          {price && (
+            <div className="space-y-1.5">
+              <p className="text-sm font-semibold">Bạn trả khoảng bao nhiêu? ({price.label.replace("Ngân sách / ", "mỗi ")})</p>
+              <ToggleGroup type="single" value={paid} onValueChange={setPaid} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
+                {price.tags.map((t) => (
+                  <ToggleGroupItem key={t.key} value={t.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
+                    {t.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          )}
+
           <div className="space-y-2">
             <p className="text-sm font-semibold">Ảnh tại quán (tối đa {MAX_PHOTOS})</p>
             <div className="flex flex-wrap gap-2">
+              {kept.map((name, i) => (
+                <div key={name} className="relative">
+                  <span className="flex size-20 items-center justify-center rounded-xl bg-muted text-center text-sm">Ảnh cũ {i + 1}</span>
+                  <button type="button" aria-label={`Bỏ ảnh cũ ${i + 1}`} onClick={() => setDrop((d) => [...d, name])} className="absolute top-0 right-0 flex size-11 items-start justify-end p-1">
+                    <span className="flex size-6 items-center justify-center rounded-full bg-foreground text-background">
+                      <X aria-hidden className="size-4" />
+                    </span>
+                  </button>
+                </div>
+              ))}
               {photos.map((p, i) => (
                 <div key={p.url} className="relative">
                   <img src={p.url} alt={`Ảnh đã chọn ${i + 1}`} className="size-20 rounded-xl object-cover" />
@@ -263,7 +485,7 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
                   </button>
                 </div>
               ))}
-              {photos.length < MAX_PHOTOS && (
+              {room > 0 && (
                 <label className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-muted-foreground text-sm focus-within:outline-2 focus-within:outline-ring">
                   <Camera aria-hidden className="size-6" /> Thêm
                   <input
@@ -293,7 +515,7 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
               <summary className="flex h-11 cursor-pointer items-center text-sm font-semibold">
                 Quán có gì? Chọn đặc điểm{tags.length > 0 && ` (đã chọn ${tags.length})`}
               </summary>
-              <ToggleGroup type="multiple" value={tags} onValueChange={(v) => setTags(v.slice(0, 12))} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
+              <ToggleGroup type="multiple" value={tags} onValueChange={(v) => setTags(v.slice(0, 8))} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
                 {groups.flatMap((g) => g.tags).map((tag) => (
                   <ToggleGroupItem key={tag.key} value={tag.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
                     {tag.label}
@@ -322,7 +544,7 @@ function ReviewForm({ row, catalog, locate, onClose, onSent }: FormProps) {
             </p>
           )}
           <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={busy}>
-            {busy ? "Đang gửi…" : "Gửi đánh giá"}
+            {busy ? "Đang gửi…" : old ? "Lưu bản sửa" : "Gửi đánh giá"}
           </Button>
         </form>
       </DialogContent>

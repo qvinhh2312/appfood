@@ -694,6 +694,7 @@ class CriterionOut(BaseModel):
     group: str
     label: str
     hint: str
+    tag: str | None = None  # đặc điểm tương đương trong GET /tags
 
 
 class CriteriaSet(BaseModel):

@@ -1,8 +1,8 @@
 # Review Taxonomy v1
 
-Trạng thái: **đề xuất, chờ duyệt**. Dữ liệu nằm trong bảng `review_criteria` (migration 0012),
-đọc qua `GET /review-criteria?category=restaurant|cafe`. Chưa màn hình nào dùng; form đánh giá
-theo tiêu chí làm ở Phase 2.
+Trạng thái: **đã duyệt ngày 04/12/2026** (sửa sau nếu cần, xem mục Cách sửa). Dữ liệu nằm trong bảng
+`review_criteria` (migration 0012), đọc qua `GET /review-criteria?category=restaurant|cafe`. Form đánh
+giá và hồ sơ tiêu chí của quán đang dùng bộ này.
 
 Mỗi tiêu chí có ba lựa chọn: **Tốt**, **Không tốt**, **Không để ý**. "Không để ý" không tính vào
 điểm: không ai nhắc wifi không có nghĩa wifi kém. Không bắt buộc chọn tiêu chí nào.

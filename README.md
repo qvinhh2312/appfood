@@ -142,7 +142,7 @@ là đoán.
 ## Tài khoản và hồ sơ
 
 Email và mật khẩu hoặc Google, từ 16 tuổi (design.md mục 23, 24). Cần migration mới nhất
-(`alembic upgrade head`, tới 0012). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
+(`alembic upgrade head`, tới 0013). Tuổi, giới tính, sở thích và nhu cầu tự khai được gửi cho dịch vụ AI để gợi ý sát hơn; khách chưa đăng nhập thì
 chỉ lưu trong trình duyệt. Giới hạn: 5 tài khoản mới mỗi mạng một ngày (`SIGNUP_DAILY_LIMIT`), 30
 lượt đăng nhập mỗi mạng và mỗi email một ngày (`LOGIN_DAILY_LIMIT`). Chưa gửi được email, nên quên mật
 khẩu thì chưa lấy lại được.
@@ -289,11 +289,16 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `/account/register`, `/google`, `/login`, `/logout`, `/me`, `/password`, `/delete`, `/reviews`, `/conversations` | Tài khoản, hồ sơ, lịch sử |
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
 | `GET /review-criteria?category=restaurant\|cafe` | Bộ tiêu chí đánh giá đang dùng ([docs/taxonomy-v1.md](docs/taxonomy-v1.md)) |
-| `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh |
+| `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh. Gửi lại là sửa bản cũ và chờ duyệt lại; `criteria` dạng `mã:good` hoặc `mã:bad`, `drop` là ảnh cũ muốn bỏ |
+| `GET /places/{id}/reviews/mine`, `GET /places/{id}/profile` | Đánh giá của chính mình để sửa; khen chê theo tiêu chí và mức đã trả của quán |
 | `POST /me/events`, `/me/note`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
 | `GET /top`, `GET /top/best`, `POST /places/{id}/hit` | Bảng xếp hạng, quán được vinh danh; đếm lượt xem, hỏi đường ẩn danh |
 | `POST /route` | Chỉ đường (`start`, `end`, `mode`: `motorbike`, `walk`, `car`) |
-| `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay, cần `Authorization: Bearer <ADMIN_TOKEN>` |
+| `/admin/places`, `/admin/progress`, `/admin/reviews` | Nhập liệu tay và duyệt đánh giá, cần `Authorization: Bearer <ADMIN_TOKEN>` |
+| `PUT /admin/reviews/team` | Đánh dấu tài khoản đội khảo sát (`email`, `team`); đánh giá của họ có nhãn riêng |
+
+Nhờ người đã đến đánh giá: nút trong mục đánh giá của quán chép link `/?quan=<id>&viet=1`. Mở link,
+đăng nhập là vào thẳng form.
 | `GET /geocode/reverse`, `/geocode/search`, `/geocode/location` | Qua Goong, trống nếu chưa có key. Nhớ câu trả lời một ngày; 200 câu hỏi mới mỗi mạng mỗi ngày (`GEOCODE_DAILY_LIMIT`) |
 
 Tài liệu tương tác: http://localhost:8000/docs

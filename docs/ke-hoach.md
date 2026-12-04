@@ -18,14 +18,14 @@ Dựa trên bản chốt ngày 04/12/2026 (4 vai A, B, C, D, nay một người 
 | --- | --- | --- |
 | Giao diện | Bản đồ, ghim, chi tiết quán, lọc, trợ lý, "Muốn đi" và "Đã đi", chia sẻ link quán | Danh sách đặt tên, link chia sẻ danh sách, so sánh, báo thông tin sai, trang admin quản lý quán |
 | Tìm kiếm | Tìm tên không dấu, tìm theo tiêu chí tick, PostGIS | `POST /search` hiểu câu chữ, chịu gõ sai, dùng chung với trợ lý |
-| Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán | Chấm theo tiêu chí, sửa đánh giá đã gửi, tín hiệu tin cậy lưu lại, nút báo cáo |
+| Đánh giá | Cần đăng nhập, nửa sao, ảnh (xoá EXIF), duyệt tay, mỗi tài khoản một đánh giá mỗi quán, chấm theo tiêu chí, sửa đánh giá đã gửi | Nút báo cáo, nhật ký thao tác admin |
 | Xếp hạng | Điểm theo tiêu chí kiểu Bayes, giảm theo thời gian, theo gu, có lý do | Tách rõ Quality, Trust, Relevance; chừa chỗ cho quán mới; bộ tình huống kiểm thử |
 | Xã hội | Theo dõi, bảng tin, hồ sơ công khai (mặc định kín) | % hợp gu, gợi ý người cùng gu, giới hạn trần trọng số |
 | Trợ lý | SSE, nút dừng, giới hạn lượt, ghi token và chi phí | Phân loại ý định, báo đang chạy bước nào, chạy tool song song, tự chuyển sang tìm thường khi AI lỗi, giới hạn theo tiền |
 | Số liệu | Lượt xem và chỉ đường gộp theo quán, tương tác của người dùng | `search_sessions`, `search_impressions`, đo chỉ tiêu pilot |
 | Vận hành | Docker, CI, health check | Reverse proxy và HTTPS, sao lưu đã thử khôi phục, Sentry, worker chạy định kỳ |
 
-Hai chỗ bản chốt đã cũ: migration đang ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
+Bảng trên ghi hiện trạng lúc bắt đầu, trừ dòng Đánh giá đã cập nhật. Hai chỗ bản chốt đã cũ: migration lúc đó ở **0012** (không phải 0008), và chỉ mục "mỗi người một đánh
 giá" đã tính theo tài khoản từ migration 0009. Giữ quyết định trước đó là **đánh giá cần đăng nhập**,
 nên không cần chỉ mục cho khách theo mã máy.
 
@@ -38,10 +38,25 @@ nên không cần chỉ mục cho khách theo mã máy.
 - [x] CI: chạy trên nhánh `phase-*`, thử migration trên database trống cả hai chiều
 - [x] Bộ 50 truy vấn và số đo baseline
 - [x] Review Taxonomy v1 trong database
-- [ ] **Bạn duyệt** [taxonomy-v1.md](taxonomy-v1.md)
-- [ ] **Push** nhánh và thấy CI xanh trên GitHub (mới giả lập trên máy)
+- [x] Duyệt [taxonomy-v1.md](taxonomy-v1.md) (04/12/2026)
+- [x] Push nhánh và thấy CI xanh trên GitHub
 
-Chuyển sang Phase 1 khi xong hai dòng cuối.
+Phase 0 xong ngày 04/12/2026.
+
+## Thứ tự đang làm
+
+Ngày 04/12/2026 chốt thêm: dựng app sao cho **sớm đưa lên máy chủ rồi nhờ mọi người vào đánh giá**.
+Nên phần đánh giá và đóng gói triển khai được kéo lên trước các phase dưới.
+
+- [x] Đánh giá theo tiêu chí, sửa đánh giá đã gửi, hồ sơ tiêu chí của quán, link nhờ đánh giá,
+  tín hiệu cho người duyệt, nhãn đội khảo sát
+- [ ] Gói triển khai: Docker Compose production, HTTPS, sao lưu và thử khôi phục, trang quyền riêng tư
+- [ ] `POST /search`
+- [ ] Báo thông tin sai, báo cáo và chặn người dùng
+- [ ] Công cụ nhập dữ liệu tại chỗ
+- [ ] Log lượt tìm và số đo pilot
+- [ ] Danh sách đặt tên và link chia sẻ
+- [ ] Trợ lý, kiểm tra chất lượng dữ liệu, % hợp gu, so sánh quán, câu hỏi lúc mới vào
 
 ## Phase 1: nền sản phẩm (14/12 đến 03/01)
 
@@ -64,9 +79,10 @@ Theo thứ tự:
 
 ## Phase 2: đánh giá, tin cậy, xếp hạng (04 đến 24/01)
 
-1. Đánh giá theo tiêu chí (`review_criteria_ratings`), sửa được đánh giá đã gửi (sửa thì duyệt lại).
-2. Tín hiệu tin cậy (`review_signals`), hàng chờ kiểm duyệt có lý do, nhật ký thao tác admin.
-3. Hồ sơ tiêu chí của quán, xếp hạng tách ba loại điểm, bộ tình huống kiểm thử.
+1. ~~Đánh giá theo tiêu chí, sửa được đánh giá đã gửi (sửa thì duyệt lại)~~: xong, tiêu chí lưu trong
+   cột `reviews.criteria`, không cần bảng riêng.
+2. Hàng chờ kiểm duyệt có lý do: xong (tín hiệu tính lúc đọc). Còn nhật ký thao tác admin.
+3. Hồ sơ tiêu chí của quán: xong. Còn xếp hạng tách ba loại điểm và bộ tình huống kiểm thử.
 4. Trợ lý: phân loại ý định, báo bước đang chạy, chuyển sang tìm thường khi AI lỗi, trần chi phí.
 
 ## Phase 3: pilot (25/01 đến 05/02, nghỉ Tết, 15/02 đến 07/03)

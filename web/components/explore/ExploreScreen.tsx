@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { INVITE_KEY } from "@/lib/reviews";
 import { refreshAccount, useAbout, useAccount, type SavedSearch } from "@/lib/account";
 import { getPlace, getTags, searchPlaces } from "@/lib/api";
 import { getChatStatus, searchCriteria, type RankedResult, type TopAsk } from "@/lib/chatApi";
@@ -251,8 +252,10 @@ export function ExploreScreen() {
 
   // Link được chia sẻ mở thẳng quán.
   useEffect(() => {
-    const shared = new URLSearchParams(window.location.search).get("quan");
+    const params = new URLSearchParams(window.location.search);
+    const shared = params.get("quan");
     if (!shared || !size) return;
+    if (params.has("viet")) sessionStorage.setItem(INVITE_KEY, shared);
     window.history.replaceState(null, "", window.location.pathname);
     void openPlace(shared);
   }, [!!size]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -266,7 +269,8 @@ export function ExploreScreen() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || areaOpen || section) return;
+      // Hộp thoại, bảng chọn đã tự đóng bằng phím này thì quán đang xem giữ nguyên.
+      if (event.key !== "Escape" || event.defaultPrevented || areaOpen || section) return;
       if (placing && !guide) setPlacing(false);
       else if (trip) directions.stop();
       else setSelectedId(null);
