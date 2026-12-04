@@ -4,7 +4,17 @@ import logging
 import uuid
 
 import anthropic
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.responses import FileResponse
 from geoalchemy2 import Geography
 from redis.asyncio import Redis
@@ -18,10 +28,18 @@ from app.db import get_session
 from app.models import Place, Review, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_optional_client, get_redis
-from app.schemas import AdminReview, AdminReviewList, ReviewDecision, ReviewOut, ReviewStatus
-from app.services import aspects, identity, limits, photos
+from app.schemas import (
+    AdminReview,
+    AdminReviewList,
+    MyReview,
+    ReviewDecision,
+    ReviewOut,
+    ReviewStatus,
+    TeamMember,
+)
+from app.services import aspects, criteria, identity, limits, moderation, photos
 from app.services.accounts import current_user
-from app.tags import allowed_tags
+from app.tags import allowed_tags, budget_tags
 
 router = APIRouter(tags=["reviews"])
 admin = APIRouter(prefix="/admin/reviews", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -34,6 +52,8 @@ CHECK_IN_METERS = 150  # mục 15: gửi ngay tại quán thì đáng tin hơn
 
 def review_out(review: Review) -> dict:
     return {
+        "criteria": review.criteria or {},
+        "updated_at": review.updated_at,
         "id": review.id,
         "place_id": review.place_id,
         "rating": review.rating,
@@ -51,7 +71,7 @@ def review_out(review: Review) -> dict:
 async def listing(place_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
     """Có ảnh và gửi tại quán đứng trước, rồi tới mới nhất."""
     rows = await session.execute(
-        select(Review, User.public)
+        select(Review, User.public, User.team)
         .outerjoin(User, User.id == Review.user_id)
         .where(Review.place_id == place_id, Review.status == "approved")
         .order_by(
@@ -62,9 +82,45 @@ async def listing(place_id: uuid.UUID, session: AsyncSession = Depends(get_sessi
         .limit(50)
     )
     return [
-        ReviewOut.model_validate(review_out(r) | {"author_id": r.user_id if public else None})
-        for r, public in rows
+        ReviewOut.model_validate(
+            review_out(r) | {"author_id": r.user_id if public else None, "team": bool(team)}
+        )
+        for r, public, team in rows
     ]
+
+
+def _current(place_id: uuid.UUID, user: User):
+    """Đánh giá còn hiệu lực của một người cho một quán (bị từ chối thì được viết lại từ đầu)."""
+    return select(Review).where(
+        Review.place_id == place_id, Review.user_id == user.id, Review.status != "rejected"
+    )
+
+
+@router.get("/places/{place_id}/reviews/mine", response_model=MyReview | None)
+async def mine(
+    place_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(current_user),
+):
+    review = await session.scalar(_current(place_id, user))
+    if review is None:
+        return None
+    return MyReview.model_validate(review_out(review) | {"status": review.status})
+
+
+async def _ticks(session: AsyncSession, category: str, chosen: list[str]):
+    """Đọc "mã:good" và "mã:bad". Trả về (lựa chọn, version, tag theo mã)."""
+    if not chosen:
+        return None, None, {}
+    known = {c.code: c for c in await criteria.current(session, category)}
+    ticks = {}
+    for item in chosen:
+        code, _, choice = item.partition(":")
+        if code not in known or code in ticks or choice not in ("good", "bad"):
+            raise HTTPException(422, "Tiêu chí đã chọn không dùng cho quán này.")
+        ticks[code] = choice == "good"
+    tags = {code: known[code].tag for code in ticks if known[code].tag}
+    return ticks, next(iter(known.values())).version, tags
 
 
 @router.post("/places/{place_id}/reviews", status_code=202)
@@ -75,6 +131,8 @@ async def submit(
     text: str = Form("", max_length=1000),
     author_name: str = Form("", max_length=40),
     tags: list[str] = Form(default=[]),
+    ticked: list[str] = Form(default=[], alias="criteria"),
+    drop: list[str] = Form(default=[]),  # khi sửa: ảnh cũ muốn bỏ
     lat: float | None = Form(None, ge=-90, le=90),
     lng: float | None = Form(None, ge=-180, le=180),
     files: list[UploadFile] = File(default=[], alias="photos"),
@@ -85,11 +143,19 @@ async def submit(
     place = await session.get(Place, place_id)
     if place is None:
         raise HTTPException(404, "Không tìm thấy địa điểm")
-    if len(files) > MAX_PHOTOS:
-        raise HTTPException(422, f"Mỗi đánh giá tối đa {MAX_PHOTOS} ảnh.")
-    chosen = sorted(set(tags))
-    if len(chosen) > MAX_TAGS or set(chosen) - allowed_tags(place.category):
+    chosen = set(tags)
+    if len(chosen) > MAX_TAGS or chosen - allowed_tags(place.category):
         raise HTTPException(422, "Đặc điểm đã chọn không dùng cho quán này.")
+    if len(chosen & budget_tags(place.category)) > 1:
+        raise HTTPException(422, "Chỉ chọn một khoảng giá đã trả.")
+    ticks, version, linked = await _ticks(session, place.category, ticked)
+    # Khen một tiêu chí cũng là nói quán có đặc điểm đó; chê thì gỡ đặc điểm.
+    for code, tag in linked.items():
+        (chosen.add if ticks[code] else chosen.discard)(tag)
+    old = await session.scalar(_current(place_id, user).with_for_update())
+    kept = [name for name in old.photos if name not in drop] if old else []
+    if len(kept) + len(files) > MAX_PHOTOS:
+        raise HTTPException(422, f"Mỗi đánh giá tối đa {MAX_PHOTOS} ảnh.")
 
     ip = identity.client_ip(request)
     try:
@@ -116,25 +182,34 @@ async def submit(
         verified = away <= CHECK_IN_METERS
 
     saved = [photos.save(image) for image in images]
-    session.add(
-        Review(
-            place_id=place_id,
-            rating=rating,
-            body=text.strip() or None,
-            author_name=author_name.strip() or user.name,
-            tags=chosen,
-            photos=saved,
-            verified=verified,
-            author_hash=limits.who(ip),
-            user_id=user.id,
-        )
-    )
+    values = {
+        "rating": rating,
+        "body": text.strip() or None,
+        "author_name": author_name.strip() or user.name,
+        "tags": sorted(chosen),
+        "criteria": ticks,
+        "criteria_version": version,
+        "photos": kept + saved,
+        "author_hash": limits.who(ip),
+    }
+    gone = []
+    if old:
+        # Đã sửa thì phải duyệt lại, và đọc lại khía cạnh từ chữ mới.
+        gone = [name for name in old.photos if name not in kept]
+        values |= {"status": "pending", "aspects": None, "reviewed_at": None}
+        values |= {"updated_at": func.now(), "verified": verified or old.verified}
+        verified = values["verified"]
+        for name, value in values.items():
+            setattr(old, name, value)
+    else:
+        session.add(Review(place_id=place_id, user_id=user.id, verified=verified, **values))
     try:
         await session.commit()
-    except IntegrityError as error:
+    except IntegrityError as error:  # hai lần gửi đua nhau
         photos.remove(saved)
-        raise HTTPException(409, "Bạn đã gửi đánh giá cho quán này rồi.") from error
-    return {"ok": True, "verified": verified}
+        raise HTTPException(409, "Bạn vừa gửi đánh giá này rồi.") from error
+    photos.remove(gone)
+    return {"ok": True, "verified": verified, "updated": old is not None}
 
 
 def _photo(name: str) -> FileResponse:
@@ -177,12 +252,25 @@ async def queue(
         .offset(offset)
         .limit(limit)
     )
+    rows = list(rows)
+    notes = await moderation.signals(session, [r for r, _ in rows])
     return AdminReviewList(
         reviews=[
-            AdminReview.model_validate(review_out(r) | {"place_name": name}) for r, name in rows
+            AdminReview.model_validate(review_out(r) | {"place_name": name, "signals": notes[r.id]})
+            for r, name in rows
         ],
         total=total,
     )
+
+
+@admin.put("/team", status_code=204)
+async def team_member(body: TeamMember, session: AsyncSession = Depends(get_session)):
+    user = await session.scalar(select(User).where(User.email == body.email.strip().lower()))
+    if user is None:
+        raise HTTPException(404, "Không có tài khoản dùng email này")
+    user.team = body.team
+    await session.commit()
+    return Response(status_code=204)
 
 
 @admin.get("/photos/{name}")
@@ -200,6 +288,8 @@ async def decide(
     review = await session.get(Review, review_id, with_for_update=True)
     if review is None:
         raise HTTPException(404, "Không tìm thấy đánh giá")
+    if body.updated_at != review.updated_at:
+        raise HTTPException(409, "Người viết vừa sửa đánh giá này, tải lại để đọc bản mới.")
     removed = []
     if body.status == "rejected":  # không giữ ảnh đã bị từ chối
         removed, review.photos = list(review.photos), []

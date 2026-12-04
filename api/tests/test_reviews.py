@@ -79,8 +79,6 @@ def test_review_waits_for_approval_then_shows_with_photo(site, people, tmp_path)
     assert sent.status_code == 202, sent.text
     assert sent.json()["verified"] is True
     assert site.get(url).json() == []
-    assert site.post(url, data={"rating": 5}, headers=mine).status_code == 409
-
     auth = {"Authorization": f"Bearer {TOKEN}"}
     waiting = site.get("/admin/reviews", headers=auth).json()["reviews"]
     review = next(r for r in waiting if r["place_id"] == place["id"])

@@ -533,12 +533,20 @@ class ReviewOut(BaseModel):
     verified: bool
     created_at: datetime
     author_id: uuid.UUID | None = None  # chỉ có khi người viết để hồ sơ công khai
+    criteria: dict[str, bool] = {}  # mã tiêu chí: True là Tốt
+    team: bool = False  # của đội khảo sát
+    updated_at: datetime | None = None
+
+
+class MyReview(ReviewOut):
+    status: ReviewStatus
 
 
 class AdminReview(ReviewOut):
     place_id: uuid.UUID
     place_name: str
     status: ReviewStatus
+    signals: list[str] = []  # điều người duyệt nên để mắt tới
 
 
 class AdminReviewList(BaseModel):
@@ -548,6 +556,13 @@ class AdminReviewList(BaseModel):
 
 class ReviewDecision(BaseModel):
     status: Literal["approved", "rejected"]
+    # updated_at của bản người duyệt đã đọc: người viết sửa giữa chừng thì phải đọc lại.
+    updated_at: datetime | None = None
+
+
+class TeamMember(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    team: bool
 
 
 class RouteRequest(BaseModel):
@@ -686,3 +701,24 @@ class CriteriaSet(BaseModel):
     version: int
     choices: list[Choice]
     criteria: list[CriterionOut]
+
+
+class CriterionShare(BaseModel):
+    code: str
+    group: str
+    label: str
+    good: int
+    bad: int
+    share: float  # tỷ lệ khen, có tính độ mới và độ tin của đánh giá
+
+
+class PaidBand(BaseModel):
+    key: str
+    label: str
+    count: int
+
+
+class PlaceProfile(BaseModel):
+    reviews: int
+    criteria: list[CriterionShare]
+    paid: list[PaidBand]

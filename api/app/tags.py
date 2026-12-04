@@ -194,6 +194,15 @@ def dish_tags(category: str) -> set[str]:
     return {tag["key"] for group in groups for tag in group["tags"]}
 
 
+# Người viết đánh giá chọn một khoảng giá đã trả; đó cũng là nguồn dữ liệu giá của quán.
+BUDGET_GROUPS = {"Ngân sách / người", "Ngân sách / ly"}
+
+
+def budget_tags(category: str) -> set[str]:
+    groups = (g for g in CATALOG.get(category, []) if g["label"] in BUDGET_GROUPS)
+    return {tag["key"] for group in groups for tag in group["tags"]}
+
+
 def allowed_tags(category: str) -> set[str]:
     return {tag["key"] for group in CATALOG.get(category, []) for tag in group["tags"]}
 

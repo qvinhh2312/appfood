@@ -19,7 +19,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Place, Review, User
+from app.models import Place, Review, ReviewCriterion, User
 from app.services.ranking import Criterion
 
 HALF_LIFE_DAYS = 180
@@ -66,6 +66,29 @@ class Evidence:
     verified: bool
     body: str | None
     weight_trust: float = field(default=1.0)
+    # Mã tiêu chí người viết đã chọn: True là Tốt.
+    ticks: dict[str, bool] = field(default_factory=dict)
+
+
+# Tiêu chí trùng nghĩa với khía cạnh chung (ASPECTS) thì lời tick cũng là điểm khía cạnh đó.
+CRITERION_ASPECT = {
+    "taste": "a_do_an",
+    "drink_quality": "a_do_uong",
+    "value": "a_gia",
+    "cleanliness": "a_ve_sinh",
+    "staff_attitude": "a_phuc_vu",
+}
+TICK_STARS = {True: 5, False: 1}
+
+
+def with_ticks(read: dict, ticks: dict[str, bool], tags_of: dict[str, str]) -> dict:
+    """Điểm khía cạnh: lời người viết tự tick đè lên điểm đọc ra từ chữ."""
+    scores = dict(read)
+    for code, liked in ticks.items():
+        for key in (tags_of.get(code), CRITERION_ASPECT.get(code)):
+            if key:
+                scores[key] = TICK_STARS[liked]
+    return scores
 
 
 def time_weight(days: float) -> float:
@@ -80,12 +103,16 @@ def cosine(a: dict[str, float], b: dict[str, float]) -> float | None:
     return max(0.0, min(1.0, sum(v * b.get(k, 0.0) for k, v in a.items()) / norm))
 
 
+def age_weight(review: Evidence, now: datetime | None = None) -> float:
+    return time_weight(((now or datetime.now(UTC)) - review.written).total_seconds() / 86400)
+
+
 def similarity_weight(sim: float | None) -> float:
     # Chưa biết thì coi là ở giữa, để trọng số là 1.
     return 0.5 + (0.5 if sim is None else sim)
 
 
-def _plain(text: str | None) -> str:
+def plain(text: str | None) -> str:
     return " ".join(re.findall(r"\w+", (text or "").lower()))
 
 
@@ -93,7 +120,7 @@ def set_trust(reviews: list[Evidence]) -> None:
     """Giảm trọng số tài khoản mới, đánh giá dồn dập, cùng mạng cùng quán, chữ chép lại."""
     per_day = Counter((r.author, r.written.date()) for r in reviews)
     same_net = Counter((r.network, r.place) for r in reviews)
-    texts = Counter(_plain(r.body) for r in reviews if len(_plain(r.body)) >= COPIED_TEXT_MIN)
+    texts = Counter(plain(r.body) for r in reviews if len(plain(r.body)) >= COPIED_TEXT_MIN)
     for r in reviews:
         weight = 1.0 if r.verified else 0.9
         if r.joined is not None and (r.written - r.joined).days < NEW_ACCOUNT_DAYS:
@@ -101,7 +128,7 @@ def set_trust(reviews: list[Evidence]) -> None:
         if per_day[(r.author, r.written.date())] > BURST_PER_DAY:
             weight *= 0.5
         weight /= same_net[(r.network, r.place)]
-        if texts[_plain(r.body)] > 1:
+        if texts[plain(r.body)] > 1:
             weight *= 0.3
         r.weight_trust = weight
 
@@ -194,6 +221,14 @@ async def evidence_for(session: AsyncSession, category: str) -> list[Evidence]:
         .outerjoin(User, User.id == Review.user_id)
         .where(Review.status == "approved", Place.category == category)
     )
+    linked = await session.execute(
+        select(ReviewCriterion.version, ReviewCriterion.code, ReviewCriterion.tag).where(
+            ReviewCriterion.category == category, ReviewCriterion.tag.is_not(None)
+        )
+    )
+    tags_of: dict[int, dict[str, str]] = defaultdict(dict)
+    for version, code, tag in linked:
+        tags_of[version][code] = tag
     return [
         Evidence(
             place=r.place_id,
@@ -201,7 +236,8 @@ async def evidence_for(session: AsyncSession, category: str) -> list[Evidence]:
             network=r.author_hash,
             rating=r.rating,
             tags=list(r.tags),
-            aspects=dict(r.aspects or {}),
+            aspects=with_ticks(r.aspects or {}, r.criteria or {}, tags_of[r.criteria_version]),
+            ticks=dict(r.criteria or {}),
             written=r.created_at,
             joined=joined,
             verified=r.verified,

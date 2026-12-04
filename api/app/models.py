@@ -86,6 +86,8 @@ class User(Base):
     google_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
     # Người dùng tự bật thì người khác mới xem được trang và theo dõi.
     public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Tài khoản của đội khảo sát: đánh giá được ghi nhãn riêng.
+    team: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # Mã máy gắn với tài khoản: quán đã lưu đi theo người dùng sang máy khác.
     device: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), unique=True)
     device_hash: Mapped[str] = mapped_column(String(64))
@@ -205,6 +207,10 @@ class Review(Base):
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     # Điểm 1 tới 5 từng khía cạnh đọc từ chữ viết, chấm lúc duyệt (services/aspects.py).
     aspects: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    # Người viết chọn Tốt (true) hay Không tốt (false) cho từng mã tiêu chí.
+    criteria: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    criteria_version: Mapped[int | None] = mapped_column(SmallInteger)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     photos: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     verified: Mapped[bool] = mapped_column(Boolean, default=False)  # gửi ngay tại quán
     status: Mapped[str] = mapped_column(String(16), server_default="pending")
