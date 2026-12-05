@@ -65,6 +65,7 @@ overturemaps download --bbox=105.74,20.96,105.92,21.10 -f geojson --type=place -
 cd api
 .venv\Scripts\python -m app.jobs.import_overture ..\places.geojson --dry-run   # xem sẽ nhập gì
 .venv\Scripts\python -m app.jobs.import_overture ..\places.geojson
+.venv\Scripts\python -m app.jobs.auto_verify   # soi đủ 7 loại, ghi cả bộ dữ liệu gốc và ngày của nguồn
 ```
 
 Sau khi nhập quán, ghi phường cho địa chỉ theo ranh giới OpenStreetMap (chạy lại mỗi khi thêm quán):

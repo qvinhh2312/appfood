@@ -39,7 +39,7 @@ log = logging.getLogger("appfood.reports")
 KEEP_RESOLVED = timedelta(days=180)
 REASONS = {
     "place": {
-        "closed": "Quán đã đóng cửa",
+        "closed": "Đã đóng cửa hoặc không có ở đó",
         "location": "Sai địa chỉ hoặc vị trí",
         "hours": "Sai giờ mở cửa",
         "price": "Sai giá",

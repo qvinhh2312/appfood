@@ -185,7 +185,9 @@ async def run_tool(
                 "cuisine": place.sub_tags,
                 # Không gửi caption hay tên người đăng cho model.
                 "recommended": _recommendations(place),
-                "updated_at": place.data_updated_at.date().isoformat(),
+                # Ngày của nguồn, không phải ngày app lấy về.
+                "source_date": place.source_date and place.source_date.isoformat(),
+                "checked": bool(place.verified_at),
             }
             # Chỉ gửi khi quán ngừng kinh doanh: "status: open" dễ bị hiểu là đang mở cửa.
             if row.Place.status != "open":

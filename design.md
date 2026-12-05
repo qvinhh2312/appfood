@@ -800,3 +800,21 @@ Chưa làm app riêng cho cửa hàng ứng dụng: web cài được lên màn 
   mã quán); máy chủ lấy lại dữ liệu từ database rồi đưa vào bối cảnh.
 - Độ tin giờ mở cửa nói bằng lời từ dữ liệu có thật. Muốn có phần trăm thì cần số liệu kiểm tại
   chỗ so với giờ ghi, hiện chưa thu.
+
+## 44. Cửa hàng không có thật ở chỗ ghim (05/12/2026)
+
+Người dùng đứng gần báo một Circle K ở 92 đường Trâu Quỳ không có. Bản ghi đến từ AllThePlaces (bộ
+cào danh sách cửa hàng trên web của chuỗi), và web Circle K lúc kiểm vẫn liệt kê địa chỉ đó. Chưa
+rõ là cửa hàng đã đóng hay toạ độ sai. Đã ẩn bản ghi (`closed_perm`, có nhật ký, mở lại được).
+
+Bốn lỗi của app lộ ra và đã sửa:
+
+- Nguồn ghi chung "phần lớn lấy từ Facebook". Nay lưu `origin`, `source_date` cho quán từ Overture
+  (migration 0020) và ghi đúng.
+- "Cập nhật" là ngày nhập dữ liệu. Nay ghi ngày của nguồn, không có thì ghi "app lấy về ngày".
+- Máy tự kiểm chỉ soi quán ăn, cafe, photobooth. Nay soi đủ 7 loại. Bản ghi chỉ có từ AllThePlaces
+  không được coi là "khớp" nhờ độ tin cậy; bộ đã đẻ ra bản ghi không còn được tính là "nguồn khác".
+- Địa chỉ ghép cả phường cũ, quận và xã mới. Nay bỏ đơn vị cũ khi đã biết phường mới.
+
+Giới hạn: máy so nguồn không phát hiện được cửa hàng đã đóng mà mọi nguồn còn ghi. Chỉ người đến
+nơi mới biết, nên trang nơi chưa kiểm có nút báo ngay.

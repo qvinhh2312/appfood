@@ -41,6 +41,9 @@ class Place(Base):
     address: Mapped[str | None] = mapped_column(Text)
     # Phường theo ranh giới OpenStreetMap (app/jobs/import_wards.py); NULL = chưa tra được.
     ward: Mapped[str | None] = mapped_column(String(80))
+    # Quán lấy từ Overture: bộ dữ liệu gốc ("meta", "AllThePlaces"...) và ngày bộ đó ghi.
+    origin: Mapped[str | None] = mapped_column(String(64))
+    source_date: Mapped[date | None] = mapped_column(Date)
     price_level: Mapped[int | None] = mapped_column(SmallInteger)
     opening_hours: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # Phút trong tuần (0 = 00:00 thứ Hai, giờ Việt Nam). NULL = không rõ giờ.

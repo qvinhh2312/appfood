@@ -14,12 +14,14 @@ type Props = {
   note: string;
   onClose: () => void;
   onSent?: () => void;
+  /** Lý do chọn sẵn, người báo vẫn đổi được. */
+  initial?: string;
 };
 
 /** Chọn một lý do, kể thêm nếu muốn. Người quản trị đọc rồi mới quyết. */
-export function ReportDialog({ kind, id, title, note, onClose, onSent }: Props) {
+export function ReportDialog({ kind, id, title, note, onClose, onSent, initial }: Props) {
   const reasons = useQuery({ queryKey: ["report-reasons"], queryFn: reportReasons, staleTime: Infinity });
-  const [reason, setReason] = useState<string | null>(null);
+  const [reason, setReason] = useState<string | null>(initial ?? null);
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);

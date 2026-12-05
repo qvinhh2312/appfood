@@ -1,3 +1,6 @@
+from datetime import date
+
+from app.jobs.import_overture import origin_of
 from app.services.autocheck import Match, Signals, address_street, judge, name_flags, street_key
 
 KNOWN = {
@@ -115,3 +118,32 @@ def test_merged_source_proves_existence_not_location():
     verdict = judge(s)
     assert verdict.status == "review"
     assert not any(c.key == "vi_tri" and c.level == "ok" for c in verdict.checks)
+
+
+def test_chain_list_alone_is_not_proof_it_still_exists():
+    place = overture_place(
+        name="Circle K",
+        category="convenience",
+        confidence=0.8,
+        chain_only=True,
+        street="tran duy hung",
+        street_m=20,
+        street_words=3,
+    )
+    verdict = judge(place)
+    assert verdict.status == "review"
+    assert any("chưa gỡ nơi đã đóng" in c.text for c in verdict.checks)
+
+
+def test_food_words_do_not_flag_service_places():
+    assert name_flags("Nhà thuốc và mỹ phẩm An Khang", "pharmacy") == []
+    assert name_flags("Mỹ phẩm Hàn Quốc", "restaurant")[0][0] == "fail"
+
+
+def test_origin_of_ignores_overture_itself():
+    sources = [
+        {"dataset": "Overture", "update_time": "2026-11-18T00:00:00Z"},
+        {"dataset": "AllThePlaces", "update_time": "2026-11-07T10:00:00Z"},
+    ]
+    assert origin_of(sources) == ("AllThePlaces", date(2026, 11, 7))
+    assert origin_of(None) == (None, None)

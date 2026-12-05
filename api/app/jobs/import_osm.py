@@ -129,6 +129,9 @@ async def save(rows: list[dict]) -> None:
                 )
                 for column, lock in UPDATED.items()
             }
+            for column in ("origin", "source_date"):  # chỉ nguồn Overture gửi kèm
+                if column in rows[start]:
+                    changes[column] = statement.excluded[column]
             # Quán đã kiểm tra tay: ngày cập nhật là ngày người kiểm tra, không phải ngày đồng bộ.
             changes["data_updated_at"] = case(
                 (Place.verified_at.is_not(None), Place.data_updated_at), else_=func.now()

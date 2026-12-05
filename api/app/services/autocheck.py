@@ -58,6 +58,10 @@ OVERTURE_KIND = {
     "tea_room": "cafe",
     "bubble_tea_shop": "cafe",
     "juice_bar": "cafe",
+    "convenience_store": "convenience",
+    "gas_station": "fuel",
+    "pharmacy_and_drug_store": "pharmacy",
+    "hospital": "hospital",
 }
 OSM_KIND = {
     "restaurant": "restaurant",
@@ -65,6 +69,11 @@ OSM_KIND = {
     "food_court": "restaurant",
     "cafe": "cafe",
     "ice_cream": "cafe",
+    "convenience": "convenience",
+    "supermarket": "convenience",
+    "fuel": "fuel",
+    "pharmacy": "pharmacy",
+    "hospital": "hospital",
 }
 
 
@@ -103,13 +112,17 @@ def address_street(address: str | None, known: set[str]) -> str | None:
     return found
 
 
+FOOD_KINDS = ("restaurant", "cafe", "photobooth")
+
+
 def name_flags(name: str, category: str) -> list[tuple[Level, str]]:
     plain = fold(name)
     flags: list[tuple[Level, str]] = []
     if _PHONE.search(plain):
         flags.append(("fail", "Tên dính số điện thoại"))
     # "sửa chữa" bỏ dấu trùng "sữa chua" nên so trên chữ có dấu.
-    if _NOT_FOOD.search(plain) or "sửa chữa" in name.lower():
+    food = category in FOOD_KINDS  # "Nhà thuốc và mỹ phẩm", "vật tư xăng dầu" là chuyện thường
+    if food and (_NOT_FOOD.search(plain) or "sửa chữa" in name.lower()):
         flags.append(("fail", "Tên có chữ của nơi không bán đồ ăn uống"))
     if category == "restaurant" and _SAYS_CAFE.search(plain) and not _SAYS_FOOD.search(plain):
         flags.append(("warn", "Tên giống quán cafe nhưng đang xếp là quán ăn"))
@@ -145,6 +158,8 @@ class Signals:
     in_latest: bool | None = None
     osm_gone: bool = False  # quán nhập từ OSM nay không còn trên OSM
     confidence: float | None = None  # độ tin cậy Overture tự tính, 0 đến 1
+    # Chỉ lấy từ danh sách cửa hàng trên web của chuỗi: chuỗi có thể chưa gỡ nơi đã đóng.
+    chain_only: bool = False
     page_months: float | None = None  # trang Facebook cập nhật cách đây bao nhiêu tháng
     street: str | None = None  # tên phố đọc được trong địa chỉ
     street_m: float | None = None  # toạ độ cách phố đó bao xa
@@ -193,7 +208,11 @@ def judge(s: Signals) -> Verdict:
     if s.imported_from == "overture":
         if s.in_latest is False and not others:
             add("ton_tai", "warn", "Không còn trong dữ liệu Overture mới nhất, có thể đã đóng")
-        if s.confidence is not None:
+        if s.chain_only:
+            add(
+                "ton_tai", "warn", "Chỉ có danh sách trên web của chuỗi, có thể chưa gỡ nơi đã đóng"
+            )
+        elif s.confidence is not None:
             pct = round(s.confidence * 100)
             if s.confidence >= SURE:
                 add("ton_tai", "ok", f"Overture tin {pct}% là quán có thật")
@@ -273,7 +292,8 @@ def judge(s: Signals) -> Verdict:
     score = min(exist, 40) + min(place, 30) + min(ident, 30)
     levels = {c.level for c in checks}
     # Khớp khi không có cảnh báo, có bằng chứng quán còn đó và bằng chứng toạ độ đúng chỗ.
-    exists = bool(others) or (s.confidence or 0) >= SURE or s.reviews > 0
+    sure = not s.chain_only and (s.confidence or 0) >= SURE
+    exists = bool(others) or sure or s.reviews > 0
     located = any(c.key == "vi_tri" and c.level == "ok" for c in checks)
     if "fail" in levels:
         status: Status = "conflict"

@@ -1,5 +1,32 @@
 /** Giờ mở cửa của một nơi tin được tới đâu, nói bằng đúng những gì dữ liệu có. */
-export const SOURCE_NAMES: Record<string, string> = { osm: "OpenStreetMap", overture: "Overture Maps", manual: "Nhập tay" };
+const SOURCE_NAMES: Record<string, string> = { osm: "OpenStreetMap", overture: "Overture Maps", manual: "người quản trị nhập" };
+
+const ORIGINS: Record<string, string> = {
+  meta: "trang Facebook",
+  AllThePlaces: "danh sách cửa hàng trên web của chuỗi",
+  Microsoft: "dữ liệu của Microsoft",
+  Foursquare: "Foursquare",
+};
+
+type Record_ = { source: string; origin?: string | null; source_date?: string | null; data_updated_at: string };
+
+const dayOf = (value: string) => new Date(value).toLocaleDateString("vi-VN");
+
+/** Bản ghi lấy từ đâu và cũ tới đâu. Ngày app lấy về không phải ngày ai đó xác nhận. */
+export function sourceNote(place: Record_): string {
+  const name = SOURCE_NAMES[place.source] ?? "người dùng góp";
+  const from = place.origin?.split(",").map((o) => ORIGINS[o]).filter(Boolean).join(", ");
+  const when = place.source_date ? `nguồn ghi ngày ${dayOf(place.source_date)}` : `app lấy về ngày ${dayOf(place.data_updated_at)}`;
+  return `${name}${from ? ` (lấy từ ${from})` : ""}, ${when}`;
+}
+
+/** Chưa ai kiểm và chưa ai đánh giá thì không biết nơi này còn ở đó không. */
+export function existenceNote(place: { verified_at?: string | null; reviews: number; origin?: string | null }): string | null {
+  if (place.verified_at || place.reviews) return null;
+  return place.origin === "AllThePlaces"
+    ? "Chưa ai kiểm nơi này còn ở đó. Web của chuỗi có thể chưa gỡ cửa hàng đã đóng."
+    : "Chưa ai kiểm nơi này còn ở đó.";
+}
 const HOW = { seen: "đến tận nơi", asked: "hỏi quán", sign: "xem biển", remote: "tra từ xa" } as const;
 
 type Facts = {

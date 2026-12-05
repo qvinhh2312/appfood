@@ -65,6 +65,8 @@ export type Row = {
   verifySource?: VerifySource | null;
   /** Nơi lấy bản ghi: "osm", "overture" hoặc người nhập. */
   source: string;
+  origin?: string | null;
+  sourceDate?: string | null;
   rank: number;
   /** Một câu: vì sao quán đứng ở vị trí này. */
   why: string;
@@ -121,6 +123,8 @@ export function toRow(place: Place, area: Area, catalog: TagCatalog | undefined)
     verifiedAt: place.verified_at,
     verifySource: place.verify_source,
     source: place.source,
+    origin: place.origin,
+    sourceDate: place.source_date,
     rank: 0,
     why: "",
     because: [],
@@ -221,11 +225,19 @@ export function reviewNotes({ place, peers }: Pick<Match, "place" | "peers">): s
 
 const CITY_TAIL = /[,\s]*(?:thành phố |tp\.? ?)?(?:hà nội|ha ?noi)(?:\s*\d{5,6})?(?:\s*,\s*(?:việt nam|vietnam))?\s*$/i;
 
+/** Một đoạn địa chỉ chỉ là đơn vị hành chính: phường, xã cũ, quận, huyện. */
+const OLD_UNIT = /^(?:(?:phường|p\.|xã|thị trấn|quận|q\.|huyện|h\.) ?\S.*|(?:cau giay|đống đa|ba đình|hoàn kiếm|hai bà trưng|thanh xuân|tây hồ|long biên|gia lâm|cầu giấy))$/i;
+
 /** Địa chỉ tới phường và thành phố (cấp quận đã bỏ từ 07/2025). Thiếu số nhà thì nói thiếu. */
 export function fullAddress(address: string | null, ward?: string | null): string {
-  const street = address?.replace(CITY_TAIL, "").trim();
+  const raw = address?.replace(CITY_TAIL, "").trim();
   const name = ward?.replace(/^(?:phường|xã) /i, "").toLowerCase();
-  const said = !!name && !!street && new RegExp(`(?:phường|p\\.|xã) ?${name}`, "i").test(street);
+  const names = (part: string) => !!name && new RegExp(`^(?:phường|p\\.|xã) ?${name}$`, "i").test(part);
+  // Biết phường mới rồi thì bỏ phường cũ và cấp quận ghi trong địa chỉ, kẻo một dòng hai đơn vị.
+  const parts = raw?.split(",").map((p) => p.trim()).filter(Boolean) ?? [];
+  const kept = ward ? parts.filter((p, i) => i === 0 || names(p) || !OLD_UNIT.test(p)) : parts;
+  const street = kept.join(", ");
+  const said = kept.some(names);
   return [street || "Chưa có số nhà, tên đường", said ? null : ward, "Hà Nội"].filter(Boolean).join(", ");
 }
 

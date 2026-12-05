@@ -45,7 +45,7 @@ def test_guest_reports_a_wrong_place_and_admin_closes_it(site, people):  # noqa:
         assert site.post(url, json=body).status_code == 202
 
     item = reported(site, place["id"])  # gửi lại thì ghi đè, vẫn là một báo cáo
-    assert item["people"] == 1 and item["reasons"] == {"Quán đã đóng cửa": 1}
+    assert item["people"] == 1 and item["reasons"] == {"Đã đóng cửa hoặc không có ở đó": 1}
     assert item["notes"] == ["Đóng từ tháng trước"] and item["title"] == place["name"]
 
     assert resolve(site, "place", place["id"], "dismissed", "close_perm").status_code == 422

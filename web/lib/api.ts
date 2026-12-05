@@ -32,6 +32,8 @@ export type Place = {
   is_open: boolean | null;
   opening_hours: string | null;
   source: string;
+  origin?: string | null;
+  source_date?: string | null;
   data_updated_at: string;
   /** Lần gần nhất người quản trị kiểm quán; null là chưa kiểm. */
   verified_at?: string | null;

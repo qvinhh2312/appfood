@@ -52,7 +52,9 @@ class PlaceOut(BaseModel):
     opening_hours: str | None
     trust_score: float | None
     source: str
-    data_updated_at: datetime
+    origin: str | None = None  # bộ dữ liệu gốc trong Overture, cách nhau dấu phẩy
+    source_date: date | None = None  # ngày bộ gốc ghi bản ghi này
+    data_updated_at: datetime  # ngày app lấy về hoặc người quản trị sửa
     verified_at: datetime | None = None  # lần gần nhất người quản trị kiểm quán này
     verify_source: VerifySource | None = None
     mentions: list[MentionOut] = []

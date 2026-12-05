@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Columns2, Flag, ImageOff, Navigation, Newspaper, Share2, X } from "lucide-react";
+import { ArrowLeft, Check, Columns2, Flag, ImageOff, MapPinOff, Navigation, Newspaper, Share2, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { PLATFORM } from "@/lib/mentions";
 import { getReviews, photoUrl } from "@/lib/reviews";
 import { logTouch } from "@/lib/searchLog";
 import { CompareDialog } from "./Compare";
+import { existenceNote, sourceNote } from "@/lib/reliability";
 import { ReportDialog } from "./ReportDialog";
 import { KINDS } from "./kinds";
 import { ListButton } from "./ListPicker";
@@ -201,11 +202,6 @@ export function PlaceRows({ rows, state, selectedId, numbered, onSelect, onReset
   );
 }
 
-const SOURCES: Record<string, string> = {
-  osm: "OpenStreetMap",
-  overture: "Overture Maps (phần lớn lấy từ trang Facebook của quán, chưa kiểm chứng)",
-};
-
 /** Lời vinh danh đi cùng chấm phát sáng của quán trên bản đồ. */
 export function Honour({ row }: { row: Row }) {
   return (
@@ -354,6 +350,22 @@ function Photos({ row }: { row: Row }) {
   );
 }
 
+/** Nói thẳng là chưa ai kiểm, và cho người đang đứng đó báo trong một chạm. */
+function Existence({ row }: { row: Row }) {
+  const [open, setOpen] = useState(false);
+  const note = existenceNote({ verified_at: row.verifiedAt, reviews: row.reviews, origin: row.origin });
+  if (!note) return null;
+  return (
+    <div className="text-sm">
+      <p className="text-pretty text-muted-foreground">{note}</p>
+      <button type="button" onClick={() => setOpen(true)} className="flex h-11 items-center gap-2 font-semibold text-link">
+        <MapPinOff aria-hidden className="size-4" /> Tới nơi không thấy? Báo mình
+      </button>
+      {open && <ReportDialog kind="place" id={row.id} title={`Không thấy ${row.name}?`} initial="closed" note="Người quản trị kiểm lại rồi mới ẩn, nên nơi này chưa biến mất ngay." onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
 /** Ai cũng báo được, không cần đăng nhập. */
 function Wrong({ row }: { row: Row }) {
   const [open, setOpen] = useState(false);
@@ -403,6 +415,7 @@ export function PlaceDetailView({ row, back, catalog, locate, distances, onDirec
             </button>
           )}
         </div>
+        <Existence key={row.id} row={row} />
         <Photos row={row} />
         {row.honour && (
           <div className="-rotate-1 rounded-2xl bg-pink px-3 pt-1 pb-2 text-pink-foreground">
@@ -443,7 +456,7 @@ export function PlaceDetailView({ row, back, catalog, locate, distances, onDirec
           </section>
         )}
         <p className="text-sm text-muted-foreground">
-          Dữ liệu từ {SOURCES[row.source] ?? "người nhập"}, cập nhật {new Date(row.updatedAt).toLocaleDateString("vi-VN")}.
+          Dữ liệu từ {sourceNote({ source: row.source, origin: row.origin, source_date: row.sourceDate, data_updated_at: row.updatedAt })}.
           {row.verifiedAt && ` Mình kiểm ngày ${new Date(row.verifiedAt).toLocaleDateString("vi-VN")}${row.verifySource ? ` (${SOURCE_SHOWN[row.verifySource]})` : ""}.`} Chỉ đường đi ngay trên bản đồ này.
         </p>
         <Wrong key={row.id} row={row} />

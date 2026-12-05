@@ -32,6 +32,7 @@ const LOG: Record<string, string> = {
   report_dismissed: "Bỏ qua báo cáo",
   place_create: "Thêm quán",
   place_edit: "Sửa quán",
+  place_hidden: "Ẩn quán",
   team_on: "Đánh dấu đội khảo sát",
   team_off: "Bỏ nhãn đội khảo sát",
 };

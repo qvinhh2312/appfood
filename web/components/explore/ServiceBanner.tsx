@@ -29,7 +29,7 @@ export function ServiceBanner({ what, radius, open, unknown, onMe, locating, onR
           ? `${open} nơi đang mở cửa trong phạm vi ${formatDistance(radius)}.`
           : `Không có ${what} nào chắc chắn đang mở cửa trong phạm vi ${formatDistance(radius)}.`}
       </p>
-      {unknown > 0 && <p className="text-pretty">{unknown} nơi chưa rõ giờ mở cửa, bạn nên gọi hoặc ghé xem.</p>}
+      {unknown > 0 && <p className="text-pretty">{unknown} nơi chưa rõ giờ mở cửa và chưa chắc còn ở đó, đi xa thì tính sẵn nơi dự phòng.</p>}
       {onMe && (
         <Button variant="outline" className="h-11 w-full gap-2" onClick={onMe} disabled={locating}>
           <LocateFixed aria-hidden className="size-4" /> {locating ? "Đang định vị…" : "Tìm quanh chỗ tôi đứng"}

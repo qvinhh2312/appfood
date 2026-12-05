@@ -163,3 +163,10 @@ test("địa chỉ ghi tới phường và Hà Nội, không lặp", () => {
   assert.equal(fullAddress("5 Hàng Bạc, phường Hoàn Kiếm", "Phường Hoàn Kiếm"), "5 Hàng Bạc, phường Hoàn Kiếm, Hà Nội");
   assert.equal(fullAddress(null, null), "Chưa có số nhà, tên đường, Hà Nội");
 });
+
+test("địa chỉ bỏ phường cũ và cấp quận khi đã biết phường mới", () => {
+  assert.equal(fullAddress("92 đường Trâu Quỳ, P. Trâu Quỳ, Q. Gia Lâm", "Xã Gia Lâm"), "92 đường Trâu Quỳ, Xã Gia Lâm, Hà Nội");
+  assert.equal(fullAddress("160 Nguyễn Khánh Toàn, Cau Giay", "Phường Nghĩa Đô"), "160 Nguyễn Khánh Toàn, Phường Nghĩa Đô, Hà Nội");
+  assert.equal(fullAddress("Phố Huyện, ngõ 3", "Xã Gia Lâm"), "Phố Huyện, ngõ 3, Xã Gia Lâm, Hà Nội");
+  assert.equal(fullAddress("92 đường Trâu Quỳ, P. Trâu Quỳ, Q. Gia Lâm", null), "92 đường Trâu Quỳ, P. Trâu Quỳ, Q. Gia Lâm, Hà Nội");
+});

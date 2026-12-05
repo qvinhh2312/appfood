@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findBranches, searchPlaces, type Place } from "@/lib/api";
-import { openingNote, SOURCE_NAMES } from "@/lib/reliability";
+import { openingNote, sourceNote } from "@/lib/reliability";
 import type { LatLng } from "@/lib/distance";
 import { distanceBetween } from "@/lib/distance";
 import { DISTRICTS, fold, keptRows, type Area, type Row } from "@/lib/explore";
@@ -209,7 +209,7 @@ export function ServiceCard({ state, actions, onChange }: { state: ServiceState;
                   Không có {what} nào chắc chắn đang mở cửa trong phạm vi {formatDistance(state.radius)}.
                 </p>
               )}
-              <Results title={`Chưa rõ giờ mở cửa (${unknown.length} nơi), nên gọi hoặc ghé xem`} rows={asRows(unknown.slice(0, open.length ? 3 : 5), state.at, state.fromMe)} actions={actions} />
+              <Results title={`Chưa rõ giờ mở cửa (${unknown.length} nơi), chưa chắc đang mở`} rows={asRows(unknown.slice(0, open.length ? 3 : 5), state.at, state.fromMe)} actions={actions} />
               {closed > 0 && <p className="text-sm text-muted-foreground">Đã bỏ {closed} nơi đang đóng cửa.</p>}
             </>
           )}
@@ -283,7 +283,7 @@ export function InfoCard({ state, actions, onChange }: { state: InfoState; actio
               <dd>{note.checked}</dd>
               <dt className="text-muted-foreground">Nguồn</dt>
               <dd className="min-w-0 break-words">
-                {SOURCE_NAMES[place.source] ?? place.source}, cập nhật {new Date(place.data_updated_at).toLocaleDateString("vi-VN")}
+                {sourceNote(place)}
               </dd>
             </dl>
             <div className="flex gap-2">

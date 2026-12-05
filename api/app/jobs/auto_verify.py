@@ -46,7 +46,7 @@ CACHE = API_DIR.parent / "data-cache"
 DEFAULT_OUT = API_DIR.parent / "reports" / "auto-verify.md"
 MAX_AGE_DAYS = 14
 BBOX = (105.68, 20.92, 105.99, 21.17)  # tây, nam, đông, bắc: bao mọi quán đang có
-KINDS = ("restaurant", "cafe", "photobooth")
+KINDS = ("restaurant", "cafe", "photobooth", "convenience", "fuel", "pharmacy", "hospital")
 OVERPASS = (
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
@@ -115,9 +115,11 @@ def osm_places(refresh: bool) -> list[dict] | None:
         f'nwr["amenity"~"^(restaurant|fast_food|food_court|cafe|ice_cream)$"]({box});'
         f'nwr["disused:amenity"~"^(restaurant|fast_food|cafe)$"]({box});'
         f'nwr["name"~"photo ?booth|photoism|life4cuts",i]({box});'
+        f'nwr["amenity"~"^(fuel|pharmacy|hospital)$"]({box});'
+        f'nwr["shop"~"^(convenience|supermarket|chemist)$"]({box});'
         ");out center tags;"
     )
-    return overpass(query, CACHE / "osm-food.json", refresh)
+    return overpass(query, CACHE / "osm-places.json", refresh)
 
 
 def osm_streets(refresh: bool) -> dict[str, MultiLineString] | None:
@@ -255,7 +257,7 @@ WHERE p.status = 'open' AND p.category IN :kinds
 """
 
 REASONS = {
-    "closed": "quán đã đóng cửa",
+    "closed": "đã đóng cửa hoặc không có ở đó",
     "location": "sai địa chỉ hoặc vị trí",
     "hours": "sai giờ mở cửa",
     "price": "sai giá",
@@ -295,6 +297,25 @@ async def save(session, results: list[tuple]) -> None:
 
 
 # ---------- ghép tín hiệu ----------
+
+
+async def save_origins(session, ov_by_id: dict) -> None:
+    """Ghi bộ dữ liệu gốc và ngày của nó cho quán lấy từ Overture, để trang quán nói đúng."""
+    rows = [
+        {"id": i, "origin": o["datasets"][:64] or None, "day": o["updated"] or None}
+        for i, o in ov_by_id.items()
+    ]
+    for start in range(0, len(rows), 5000):
+        await session.execute(
+            text("""
+                UPDATE places p SET origin = v.origin, source_date = v.day
+                FROM jsonb_to_recordset(CAST(:rows AS jsonb))
+                     AS v(id text, origin text, day date)
+                WHERE p.source = 'overture' AND p.source_id = v.id
+            """),
+            {"rows": json.dumps(rows[start : start + 5000])},
+        )
+    await session.commit()
 
 
 def months_since(day: str, now: datetime) -> float | None:
@@ -337,8 +358,12 @@ def signals_for(row, ov_by_id, ov_grid, osm_by_id, osm_grid, streets, street_nam
                 s.page_months = months_since(own["updated"], now)
                 if own["closed"]:
                     s.matches.append(Match("Overture", 0, own["name"], None, closed=True))
-                for dataset in (own["datasets"] or "").split(","):
-                    if dataset and dataset != "meta" and dataset in DATASETS:
+                datasets = [d for d in (own["datasets"] or "").split(",") if d]
+                s.chain_only = datasets == ["AllThePlaces"]
+                # Bộ đã đẻ ra bản ghi không phải "nguồn khác" của chính nó.
+                first = "meta" if "meta" in datasets else next(iter(datasets), None)
+                for dataset in datasets:
+                    if dataset != first and dataset in DATASETS:
                         s.matches.append(
                             Match(
                                 DATASETS[dataset],
@@ -411,10 +436,14 @@ def osm_index(elements):
         position = e.get("center") or e
         if not name or "lat" not in position:
             continue
-        disused = "amenity" not in tags and any(k.startswith("disused:") for k in tags)
+        disused = not {"amenity", "shop"} & set(tags) and any(
+            k.startswith("disused:") for k in tags
+        )
         item = {
             "name": name,
-            "kind": OSM_KIND.get(tags.get("amenity") or tags.get("disused:amenity")),
+            "kind": OSM_KIND.get(
+                tags.get("amenity") or tags.get("disused:amenity") or tags.get("shop")
+            ),
             "disused": disused,
         }
         by_id[f"{e['type']}/{e['id']}"] = item
@@ -440,7 +469,7 @@ def markdown(rows, verdicts, missing: list[str]) -> str:
     lines = [
         "# Máy tự kiểm quán",
         "",
-        f"Chạy lúc {now} (giờ Hà Nội). {total} quán ăn, cafe, photobooth đang mở.",
+        f"Chạy lúc {now} (giờ Hà Nội). {total} nơi đang mở, đủ mọi loại.",
         "",
         "Máy chỉ kiểm: quán còn tồn tại, tên, loại, toạ độ có khớp địa chỉ. Giờ mở cửa và đặc điểm"
         " không kiểm được bằng máy.",
@@ -458,7 +487,17 @@ def markdown(rows, verdicts, missing: list[str]) -> str:
         for c in v.checks
         if c.level == "fail"
     )
-    lines += ["## Lỗi rõ hay gặp", ""]
+    kinds = Counter((r.category, v.status) for r, v in zip(rows, verdicts, strict=True))
+    lines += [
+        "## Theo loại",
+        "",
+        "| Loại | Khớp | Chưa chắc | Sai rõ |",
+        "| --- | --- | --- | --- |",
+    ]
+    lines += [
+        f"| {k} | {kinds[k, 'ok']} | {kinds[k, 'review']} | {kinds[k, 'conflict']} |" for k in KINDS
+    ]
+    lines += ["", "## Lỗi rõ hay gặp", ""]
     lines += [f"- {text}: {n}" for text, n in problems.most_common(10)] or ["Không có."]
     lines += ["", "## Cần xem trước (20 quán đầu hàng chờ)", ""]
     order = sorted(
@@ -518,6 +557,8 @@ async def main() -> None:
                 s.same_point = points[(round(r.lat, 5), round(r.lng, 5))] - 1
                 verdicts.append(judge(s))
             if not args.dry_run:
+                if ov_by_id is not None:
+                    await save_origins(session, ov_by_id)
                 await save(
                     session,
                     [

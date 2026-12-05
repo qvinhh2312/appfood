@@ -16,6 +16,7 @@ import re
 import sys
 import unicodedata
 from collections import Counter, defaultdict
+from datetime import date
 
 from geoalchemy2 import Geometry
 from sqlalchemy import cast, func, select
@@ -95,6 +96,14 @@ def classify(basic: str | None, primary: str, name: str, confidence: float) -> s
     return None
 
 
+def origin_of(sources: list[dict] | None) -> tuple[str | None, date | None]:
+    """Bộ dữ liệu gốc (bỏ dòng của chính Overture) và ngày mới nhất các bộ đó ghi."""
+    own = [s for s in sources or [] if s.get("dataset") and s["dataset"] != "Overture"]
+    names = ",".join(sorted({s["dataset"] for s in own}))[:64]
+    day = max((s.get("update_time") or "" for s in own), default="")[:10]
+    return names or None, date.fromisoformat(day) if day else None
+
+
 def to_row(feature: dict) -> dict | None:
     properties = feature["properties"]
     name = ((properties.get("names") or {}).get("primary") or "").strip()
@@ -110,7 +119,10 @@ def to_row(feature: dict) -> dict | None:
     lng, lat = feature["geometry"]["coordinates"]
     address = ((properties.get("addresses") or [{}])[0].get("freeform") or "").strip()
     cuisine = primary.removesuffix("_restaurant") if primary.endswith("_restaurant") else ""
+    origin, source_date = origin_of(properties.get("sources"))
     return {
+        "origin": origin,
+        "source_date": source_date,
         "source": "overture",
         "source_id": feature["id"],
         "name": name,
