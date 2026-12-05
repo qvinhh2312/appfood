@@ -89,7 +89,8 @@ async def list_places(
     limit: int = Query(50, ge=1, le=100),
     session: AsyncSession = Depends(get_session),
 ):
-    where = [Place.category.in_([category.value] if category else FOOD)]
+    # Không chọn loại thì mọi loại: cây xăng, hiệu thuốc sai cũng phải thấy được.
+    where = [Place.category == category.value] if category else []
     if area:
         if area not in AREAS:
             raise HTTPException(422, "Khu vực không hợp lệ")

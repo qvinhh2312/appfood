@@ -228,7 +228,7 @@ function Workspace({
                   update({ category: e.target.value as ListFilter["category"] })
                 }
               >
-                <option value="">Quán ăn và cafe</option>
+                <option value="">Mọi loại</option>
                 {Object.entries(CATEGORIES).map(([key, c]) => (
                   <option key={key} value={key}>
                     {c.label}
