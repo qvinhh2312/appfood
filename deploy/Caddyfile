@@ -1,5 +1,10 @@
 {
 	admin off
+	# Mặc định không tin ai đứng trước. Chạy sau đường hầm thì compose.tunnel.yml khai lại hai biến.
+	servers {
+		trusted_proxies static {$TRUSTED_EDGE:127.0.0.1/32}
+		client_ip_headers {$CLIENT_IP_HEADER:X-Forwarded-For}
+	}
 }
 
 # SITE_ADDRESS là tên miền thì Caddy tự xin và gia hạn chứng chỉ HTTPS; ":80" thì chỉ chạy HTTP
@@ -23,6 +28,7 @@
 		encode @static zstd gzip
 		reverse_proxy api:8000 {
 			flush_interval -1
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 

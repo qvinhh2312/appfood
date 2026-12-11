@@ -4,6 +4,27 @@ Một máy chủ Linux chạy đủ: database, Redis, API, web và proxy tự b�
 [deploy/](../deploy). Bộ này đã chạy thử trên máy phát triển (HTTP, cổng 8088): đăng ký, đánh giá
 kèm ảnh, duyệt, sao lưu, xoá sạch rồi khôi phục. Chưa chạy trên máy chủ thật với tên miền thật.
 
+## Cho xem thử khi chưa có máy chủ
+
+Chạy bản production ngay trên máy phát triển rồi mở đường hầm tạm của Cloudflare
+([deploy/compose.tunnel.yml](../deploy/compose.tunnel.yml)). `deploy/.env` đặt `SITE_ADDRESS=:80`,
+`HTTP_PORT=127.0.0.1:8088`, `HTTPS_PORT=127.0.0.1:8444`; dữ liệu quán nạp như mục "Lần đầu".
+
+```bash
+docker compose -f deploy/compose.yml up -d --build --wait                              # thử ở http://localhost:8088
+docker compose -f deploy/compose.yml -f deploy/compose.tunnel.yml up -d --wait        # MỞ ra internet
+docker compose -f deploy/compose.yml -f deploy/compose.tunnel.yml logs tunnel         # xem địa chỉ https://….trycloudflare.com
+docker compose -f deploy/compose.yml -f deploy/compose.tunnel.yml rm -sf tunnel       # đóng lại
+```
+
+Máy tắt hay ngủ thì người xem không vào được. Địa chỉ đổi mỗi lần mở lại. Đường hầm tạm không hỗ trợ
+SSE theo tài liệu Cloudflare, nên mở xong phải thử trợ lý chat. Quá 200 yêu cầu cùng lúc thì bị chặn.
+Muốn địa chỉ cố định thì dùng máy chủ thật theo các mục dưới.
+
+Bản đưa cho người ngoài không kèm dữ liệu lấy từ Google Maps (điều khoản không cho bày trên bản đồ
+khác). Sau khi nạp quán thì chạy:
+`docker compose -f deploy/compose.yml exec -T db psql -U appfood -d appfood -c "DELETE FROM places WHERE origin ILIKE '%Google Maps%'"`
+
 ## Cần chuẩn bị
 
 - Một máy chủ Ubuntu, nên từ 2 CPU, 4 GB RAM, 40 GB đĩa (dựng image web tốn RAM nhất).

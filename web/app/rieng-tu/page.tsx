@@ -68,6 +68,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Chỉ đường dùng máy chủ Valhalla của OpenStreetMap: máy chủ gửi điểm đi và điểm đến.",
       "Nền bản đồ tải thẳng từ OpenFreeMap vào trình duyệt, nên dịch vụ đó thấy địa chỉ mạng của bạn và vùng bạn đang xem.",
       "Đăng nhập bằng Google (nếu bạn chọn) tải mã của Google, nên Google biết bạn đăng nhập vào đây.",
+      "Địa chỉ trang kết thúc bằng trycloudflare.com thì bạn đang xem bản thử chạy trên máy của người làm app, đi qua đường hầm của Cloudflare: Cloudflare thấy địa chỉ mạng của bạn và dữ liệu bạn gửi, nhận.",
     ],
   },
   {
@@ -105,7 +106,7 @@ export default function Page() {
         <header className="space-y-2">
           <h1 className="font-heading text-2xl leading-snug font-bold">Quyền riêng tư</h1>
           <p className="text-base text-pretty">Ngõ Ngon đang chạy thử. Trang này nói thật app lưu gì, gửi gì ra ngoài, ai thấy và bạn xoá thế nào.</p>
-          <p className="text-sm text-muted-foreground">Cập nhật ngày 04/12/2026.</p>
+          <p className="text-sm text-muted-foreground">Cập nhật ngày 11/12/2026.</p>
         </header>
         {SECTIONS.map((section) => (
           <section key={section.title} className="space-y-2">
