@@ -31,7 +31,7 @@ class Place(Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
-    source: Mapped[str] = mapped_column(String(16))  # osm | manual | user
+    source: Mapped[str] = mapped_column(String(16))  # osm | overture | chain | manual | user
     source_id: Mapped[str] = mapped_column(String(64))
     google_place_id: Mapped[str | None] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(Text)
@@ -44,6 +44,10 @@ class Place(Base):
     # Quán lấy từ Overture: bộ dữ liệu gốc ("meta", "AllThePlaces"...) và ngày bộ đó ghi.
     origin: Mapped[str | None] = mapped_column(String(64))
     source_date: Mapped[date | None] = mapped_column(Date)
+    # Số nguồn cùng ghi nơi này (app/jobs/auto_verify.py); NULL = chưa đối chiếu.
+    source_count: Mapped[int | None] = mapped_column(SmallInteger)
+    # Đối chiếu với danh sách trên web của chuỗi (app/jobs/import_chains.py).
+    chain_listed: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     price_level: Mapped[int | None] = mapped_column(SmallInteger)
     opening_hours: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     # Phút trong tuần (0 = 00:00 thứ Hai, giờ Việt Nam). NULL = không rõ giờ.

@@ -170,3 +170,7 @@ test("địa chỉ bỏ phường cũ và cấp quận khi đã biết phường
   assert.equal(fullAddress("Phố Huyện, ngõ 3", "Xã Gia Lâm"), "Phố Huyện, ngõ 3, Xã Gia Lâm, Hà Nội");
   assert.equal(fullAddress("92 đường Trâu Quỳ, P. Trâu Quỳ, Q. Gia Lâm", null), "92 đường Trâu Quỳ, P. Trâu Quỳ, Q. Gia Lâm, Hà Nội");
 });
+
+test("địa chỉ bỏ nhãn Phone trống ở cuối", () => {
+  assert.equal(fullAddress("40 Trung Hòa, Hà Nội, Việt Nam, Phone:", "Phường Yên Hòa"), "40 Trung Hòa, Phường Yên Hòa, Hà Nội");
+});

@@ -137,6 +137,7 @@ def to_out(row, distance: float | None = None) -> PlaceOut:
         source=place.source,
         origin=place.origin,
         source_date=place.source_date,
+        source_count=place.source_count,
         data_updated_at=place.data_updated_at,
         verified_at=place.verified_at,
         verify_source=place.verify_source,

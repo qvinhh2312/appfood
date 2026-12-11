@@ -1,6 +1,13 @@
 /** Giờ mở cửa của một nơi tin được tới đâu, nói bằng đúng những gì dữ liệu có. */
 const SOURCE_NAMES: Record<string, string> = { osm: "OpenStreetMap", overture: "Overture Maps", manual: "người quản trị nhập" };
 
+/** Nơi nạp thẳng từ danh sách cửa hàng của chuỗi (api/app/jobs/import_chains.py). */
+const CHAIN_LISTS: Record<string, string> = {
+  AllThePlaces: "danh sách cửa hàng trên web của chuỗi (qua AllThePlaces)",
+  "web Long Châu": "danh sách nhà thuốc trên web của Long Châu",
+  "web GS25, vị trí suy từ số nhà": "danh sách cửa hàng trên web của GS25, vị trí app suy từ số nhà nên có thể lệch",
+};
+
 const ORIGINS: Record<string, string> = {
   meta: "trang Facebook",
   AllThePlaces: "danh sách cửa hàng trên web của chuỗi",
@@ -14,16 +21,24 @@ const dayOf = (value: string) => new Date(value).toLocaleDateString("vi-VN");
 
 /** Bản ghi lấy từ đâu và cũ tới đâu. Ngày app lấy về không phải ngày ai đó xác nhận. */
 export function sourceNote(place: Record_): string {
+  const when = place.source_date ? `nguồn ghi ngày ${dayOf(place.source_date)}` : `app lấy về ngày ${dayOf(place.data_updated_at)}`;
+  if (place.source === "chain") return `${CHAIN_LISTS[place.origin ?? ""] ?? "danh sách trên web của chuỗi"}, ${when}`;
   const name = SOURCE_NAMES[place.source] ?? "người dùng góp";
   const from = place.origin?.split(",").map((o) => ORIGINS[o]).filter(Boolean).join(", ");
-  const when = place.source_date ? `nguồn ghi ngày ${dayOf(place.source_date)}` : `app lấy về ngày ${dayOf(place.data_updated_at)}`;
   return `${name}${from ? ` (lấy từ ${from})` : ""}, ${when}`;
 }
 
 /** Chưa ai kiểm và chưa ai đánh giá thì không biết nơi này còn ở đó không. */
-export function existenceNote(place: { verified_at?: string | null; reviews: number; origin?: string | null }): string | null {
+export function existenceNote(place: {
+  verified_at?: string | null;
+  reviews: number;
+  source?: string;
+  origin?: string | null;
+  sourceCount?: number | null;
+}): string | null {
   if (place.verified_at || place.reviews) return null;
-  return place.origin === "AllThePlaces"
+  const listOnly = (place.source === "chain" || place.origin === "AllThePlaces") && (place.sourceCount ?? 1) < 2;
+  return listOnly
     ? "Chưa ai kiểm nơi này còn ở đó. Web của chuỗi có thể chưa gỡ cửa hàng đã đóng."
     : "Chưa ai kiểm nơi này còn ở đó.";
 }
@@ -50,7 +65,7 @@ export function openingNote(place: Facts) {
     place.is_open === null
       ? "Dữ liệu không có giờ mở cửa đọc được. Đừng đi xa chỉ để thử, nên chọn nơi ghi đang mở."
       : place.is_open
-        ? day ? "Tin được hơn các nơi chưa kiểm, dù giờ có thể đã đổi sau ngày kiểm." : "Giờ lấy từ nguồn mở và chưa ai kiểm. Đi xa hay đi đêm thì tính sẵn một nơi dự phòng."
+        ? day ? "Tin được hơn các nơi chưa kiểm, dù giờ có thể đã đổi sau ngày kiểm." : "Giờ lấy từ nguồn mở hoặc web của chuỗi và chưa ai kiểm. Đi xa hay đi đêm thì tính sẵn một nơi dự phòng."
         : "Nên chọn nơi khác.";
   return { verdict, advice, checked, hours };
 }

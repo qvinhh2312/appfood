@@ -353,7 +353,7 @@ function Photos({ row }: { row: Row }) {
 /** Nói thẳng là chưa ai kiểm, và cho người đang đứng đó báo trong một chạm. */
 function Existence({ row }: { row: Row }) {
   const [open, setOpen] = useState(false);
-  const note = existenceNote({ verified_at: row.verifiedAt, reviews: row.reviews, origin: row.origin });
+  const note = existenceNote({ verified_at: row.verifiedAt, reviews: row.reviews, source: row.source, origin: row.origin, sourceCount: row.sourceCount });
   if (!note) return null;
   return (
     <div className="text-sm">

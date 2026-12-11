@@ -166,6 +166,8 @@ class Signals:
     duplicate: str | None = None  # quán gần giống tên đứng sát
     same_point: int = 0  # số quán khác nằm đúng hệt toạ độ này
     street_words: int = 0  # số chữ của tên phố đọc được, một chữ thì dễ khớp nhầm
+    # Chuỗi có danh sách trên web mà không ghi nơi này (app/jobs/import_chains.py).
+    unlisted_by: str | None = None
     reports: list[str] = field(default_factory=list)  # lý do báo sai chưa xử lý
     reviews: int = 0  # đánh giá đã duyệt
     mentions: int = 0  # bài viết đã duyệt nhắc tới
@@ -183,6 +185,7 @@ class Verdict:
     status: Status
     score: int
     checks: list[Check]
+    sources: int = 1  # số nguồn cùng ghi nơi này còn đó
 
     def checks_json(self) -> list[dict]:
         return [asdict(c) for c in self.checks]
@@ -228,6 +231,10 @@ def judge(s: Signals) -> Verdict:
                 exist += 5
             elif s.page_months > 24:
                 add("ton_tai", "warn", f"Trang quán không cập nhật {round(s.page_months)} tháng")
+    if s.imported_from == "chain" and not others:
+        add("ton_tai", "warn", "Chỉ có danh sách trên web của chuỗi, có thể chưa gỡ nơi đã đóng")
+    if s.unlisted_by:
+        add("ton_tai", "warn", f"Không thấy trong danh sách trên web của {s.unlisted_by}")
     if s.osm_gone and not others:
         add("ton_tai", "warn", "Không còn trên OpenStreetMap, có thể đã đóng")
     if s.reviews:
@@ -301,4 +308,7 @@ def judge(s: Signals) -> Verdict:
         status = "ok"
     else:
         status = "review"
-    return Verdict(status, score, checks)
+    # Bản gốc đã rời nguồn của nó thì không còn tính là một nguồn.
+    gone = s.osm_gone or s.in_latest is False
+    sources = (0 if gone else 1) + len({m.source for m in others})
+    return Verdict(status, score, checks, max(1, sources))

@@ -34,6 +34,8 @@ export type Place = {
   source: string;
   origin?: string | null;
   source_date?: string | null;
+  /** Số nguồn cùng ghi nơi này; không phải người đã kiểm. */
+  source_count?: number | null;
   data_updated_at: string;
   /** Lần gần nhất người quản trị kiểm quán; null là chưa kiểm. */
   verified_at?: string | null;

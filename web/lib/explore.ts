@@ -4,6 +4,7 @@ import type { TextSearchResult, Place, TagCatalog } from "./api.ts";
 import type { Match, ScorePart, Quality } from "./chatApi.ts";
 import type { Criteria } from "./criteria.ts";
 import { formatDistance } from "./geo.ts";
+import { backed, backedFirst } from "./services.ts";
 import { distanceBetween, type LatLng } from "./distance.ts";
 import type { Mention } from "./mentions.ts";
 import { whyAbove } from "./reasons.ts";
@@ -67,6 +68,7 @@ export type Row = {
   source: string;
   origin?: string | null;
   sourceDate?: string | null;
+  sourceCount?: number | null;
   rank: number;
   /** Một câu: vì sao quán đứng ở vị trí này. */
   why: string;
@@ -125,6 +127,7 @@ export function toRow(place: Place, area: Area, catalog: TagCatalog | undefined)
     source: place.source,
     origin: place.origin,
     sourceDate: place.source_date,
+    sourceCount: place.source_count,
     rank: 0,
     why: "",
     because: [],
@@ -145,14 +148,19 @@ export const isService = (kind: Kind) => kind === "fuel" || kind === "pharmacy" 
 
 const openness = (p: Place) => (p.is_open === true ? 0 : p.is_open === null ? 1 : 2);
 
+/** Vì sao một nơi cần gấp đứng ở đó: giờ mở, rồi mấy nguồn cùng ghi, rồi độ gần. */
+function serviceWhy(p: Place): string {
+  if (p.is_open === false) return "Đang đóng cửa";
+  const open = p.is_open === true ? "Đang mở" : "Chưa rõ giờ mở cửa";
+  if (p.category === "hospital") return `${open}, xếp theo độ gần`;
+  const by = p.verified_at ? "đã có người kiểm" : p.review_count ? "đã có người đánh giá" : backed(p) ? `${p.source_count} nguồn cùng ghi` : "mới một nguồn ghi";
+  return `${open}, ${by}`;
+}
+
 function serviceRows(places: Place[], area: Area, catalog?: TagCatalog): Row[] {
-  const sorted = [...places].sort((a, b) => openness(a) - openness(b) || (a.distance_m ?? 0) - (b.distance_m ?? 0));
-  return ranked(
-    sorted.map((p) => ({
-      ...toRow(p, area, catalog),
-      why: p.is_open === true ? "Đang mở, xếp theo độ gần" : p.is_open === false ? "Đang đóng cửa" : "Chưa rõ giờ mở cửa, xếp theo độ gần",
-    })),
-  );
+  const near = [...places].sort((a, b) => (a.distance_m ?? 0) - (b.distance_m ?? 0));
+  const sorted = backedFirst(near).sort((a, b) => openness(a) - openness(b));
+  return ranked(sorted.map((p) => ({ ...toRow(p, area, catalog), why: serviceWhy(p) })));
 }
 
 /** Xem tự do: điểm đánh giá, rồi quán được nhắc nhiều, rồi tới gần tâm. */
@@ -230,7 +238,7 @@ const OLD_UNIT = /^(?:(?:phường|p\.|xã|thị trấn|quận|q\.|huyện|h\.) 
 
 /** Địa chỉ tới phường và thành phố (cấp quận đã bỏ từ 07/2025). Thiếu số nhà thì nói thiếu. */
 export function fullAddress(address: string | null, ward?: string | null): string {
-  const raw = address?.replace(CITY_TAIL, "").trim();
+  const raw = address?.replace(/[,;]?\s*phone\s*:.*$/i, "").replace(CITY_TAIL, "").trim();
   const name = ward?.replace(/^(?:phường|xã) /i, "").toLowerCase();
   const names = (part: string) => !!name && new RegExp(`^(?:phường|p\\.|xã) ?${name}$`, "i").test(part);
   // Biết phường mới rồi thì bỏ phường cũ và cấp quận ghi trong địa chỉ, kẻo một dòng hai đơn vị.

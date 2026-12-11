@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readIntent } from "./intent.ts";
-import { splitByOpening, takesEmergencies } from "./services.ts";
+import { backedFirst, splitByOpening, takesEmergencies } from "./services.ts";
 
 const service = (kind: string, urgent = false) => ({ type: "service", kind, urgent });
 
@@ -44,4 +44,13 @@ test("cấp cứu không dẫn tới bệnh viện chuyên khoa", () => {
 
 test("kể tâm trạng chung chung thì để trợ lý hỏi thêm, không tự mở thẻ", () => {
   for (const said of ["tôi buồn ngủ", "tôi buồn ỉa", "mình đang mệt quá", "chán quá", "buồn ghê"]) assert.equal(readIntent(said), null, said);
+});
+
+test("nơi có từ hai nguồn đứng trước; bệnh viện vẫn theo độ gần", () => {
+  const near = { name: "gần, một nguồn", category: "pharmacy", source_count: 1 };
+  const far = { name: "xa, hai nguồn", category: "pharmacy", source_count: 2 };
+  const reviewed = { name: "xa hơn, có đánh giá", category: "pharmacy", review_count: 1 };
+  assert.deepEqual(backedFirst([near, far, reviewed]).map((p) => p.name), [far.name, reviewed.name, near.name]);
+  const hospitals = [near, far].map((p) => ({ ...p, category: "hospital" }));
+  assert.deepEqual(backedFirst(hospitals).map((p) => p.name), [near.name, far.name]);
 });

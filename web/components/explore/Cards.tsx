@@ -195,6 +195,7 @@ export function ServiceCard({ state, actions, onChange }: { state: ServiceState;
         <>
           <p className="text-sm text-muted-foreground">
             Bây giờ là {clock()}, {state.fromMe ? "tính từ chỗ bạn đứng" : "tính từ tâm vùng đang xem"}.
+            {kind !== "hospital" && " Nơi có từ hai nguồn cùng ghi đứng trước, rồi tới nơi gần hơn."}
           </p>
           {kind === "hospital" ? (
             <>
@@ -203,7 +204,7 @@ export function ServiceCard({ state, actions, onChange }: { state: ServiceState;
             </>
           ) : (
             <>
-              <Results title="Đang mở, gần nhất trước" rows={asRows(open.slice(0, 5), state.at, state.fromMe)} actions={actions} />
+              <Results title="Đang mở" rows={asRows(open.slice(0, 5), state.at, state.fromMe)} actions={actions} />
               {!open.length && (
                 <p role="status" className="text-sm font-semibold text-pretty">
                   Không có {what} nào chắc chắn đang mở cửa trong phạm vi {formatDistance(state.radius)}.
@@ -284,6 +285,7 @@ export function InfoCard({ state, actions, onChange }: { state: InfoState; actio
               <dt className="text-muted-foreground">Nguồn</dt>
               <dd className="min-w-0 break-words">
                 {sourceNote(place)}
+                {place.source_count ? (place.source_count > 1 ? `. ${place.source_count} nguồn cùng ghi.` : ". Mới một nguồn ghi.") : null}
               </dd>
             </dl>
             <div className="flex gap-2">

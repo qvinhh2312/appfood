@@ -60,6 +60,7 @@ DATASETS = {  # nguồn gốc trong Overture -> tên hiển thị
     "AllThePlaces": "AllThePlaces (qua Overture)",
 }
 COLUMNS = ["id", "names", "basic_category", "confidence", "operating_status", "sources", "bbox"]
+CHAIN_COPY = "AllThePlaces (qua Overture)"
 STATUS_RANK = {"conflict": 2, "review": 1, "ok": 0}
 VN = ZoneInfo("Asia/Ho_Chi_Minh")
 
@@ -173,6 +174,7 @@ def overture(refresh: bool) -> list[dict] | None:
                     "operating_status",
                     "sources",
                     "bbox",
+                    "addresses",
                 ]
             ).to_pylist():
                 name = (r["names"] or {}).get("primary") or ""
@@ -195,6 +197,9 @@ def overture(refresh: bool) -> list[dict] | None:
                             sorted({s["dataset"] for s in sources} - {"Overture"})
                         ),
                         "updated": updated[:10],
+                        "address": (
+                            ((r["addresses"] or [{}])[0] or {}).get("freeform") or ""
+                        ).strip(),
                         "lat": r["bbox"]["ymin"],
                         "lng": r["bbox"]["xmin"],
                     }
@@ -240,7 +245,7 @@ WITH dup AS (
           AND p.category IN :kinds AND q.category IN :kinds
     ORDER BY p.id, ST_Distance(p.geom, q.geom)
 )
-SELECT p.id, p.source, p.source_id, p.name, p.category, p.address,
+SELECT p.id, p.source, p.source_id, p.name, p.category, p.address, p.origin, p.chain_listed,
        ST_Y(p.geom::geometry) AS lat, ST_X(p.geom::geometry) AS lng,
        dup.detail AS duplicate,
        (SELECT count(*) FROM reviews r WHERE r.place_id = p.id AND r.status = 'approved')
@@ -278,16 +283,24 @@ async def save(session, results: list[tuple]) -> None:
         await session.execute(
             text("""
                 UPDATE places p SET auto_status = v.status, auto_score = v.score,
-                    auto_priority = v.priority, auto_checks = v.checks, auto_checked_at = now()
+                    auto_priority = v.priority, auto_checks = v.checks, source_count = v.sources,
+                    auto_checked_at = now()
                 FROM jsonb_to_recordset(CAST(:rows AS jsonb))
-                     AS v(id uuid, status text, score int, priority int, checks jsonb)
+                     AS v(id uuid, status text, score int, priority int, checks jsonb, sources int)
                 WHERE p.id = v.id
             """),
             {
                 "rows": json.dumps(
                     [
-                        {"id": str(i), "status": s, "score": sc, "priority": pr, "checks": ch}
-                        for i, s, sc, pr, ch in chunk
+                        {
+                            "id": str(i),
+                            "status": s,
+                            "score": sc,
+                            "priority": pr,
+                            "checks": ch,
+                            "sources": n,
+                        }
+                        for i, s, sc, pr, ch, n in chunk
                     ],
                     ensure_ascii=False,
                 )
@@ -323,6 +336,24 @@ def months_since(day: str, now: datetime) -> float | None:
         return None
     then = datetime.fromisoformat(day).replace(tzinfo=UTC)
     return (now - then).days / 30.4
+
+
+def apply_chain(s: Signals, row) -> None:
+    """Danh sách trên web của chuỗi: một nguồn, dù tới app qua AllThePlaces hay đọc thẳng."""
+    copied = "AllThePlaces" in (row.origin or "")
+    if row.source == "chain" and copied:  # chính bản ghi này đến từ AllThePlaces
+        s.matches = [m for m in s.matches if m.source != CHAIN_COPY]
+    mark = row.chain_listed
+    if not mark:
+        return
+    if not mark["listed"]:
+        s.unlisted_by = mark["brand"]
+        return
+    s.matches = [m for m in s.matches if m.source != CHAIN_COPY or m.closed]
+    far = mark.get("m")
+    s.matches.append(
+        Match(f"Web của {mark['brand']}", far or 0, row.name, row.category, located=far is not None)
+    )
 
 
 def signals_for(row, ov_by_id, ov_grid, osm_by_id, osm_grid, streets, street_names, now):
@@ -419,6 +450,8 @@ def signals_for(row, ov_by_id, ov_grid, osm_by_id, osm_grid, streets, street_nam
                 s.matches.append(
                     Match("OpenStreetMap", d, o["name"], o["kind"], closed=o["disused"])
                 )
+
+    apply_chain(s, row)
 
     if streets is not None:
         s.street = address_street(row.address, street_names)
@@ -568,6 +601,7 @@ async def main() -> None:
                             v.score,
                             priority(v.status, v.score, r.views),
                             v.checks_json(),
+                            v.sources,
                         )
                         for r, v in zip(rows, verdicts, strict=True)
                     ],

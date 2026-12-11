@@ -28,3 +28,11 @@ test("chưa ai kiểm, chưa ai đánh giá thì nói chưa biết còn ở đó
   assert.equal(existenceNote({ reviews: 2 }), null);
   assert.equal(existenceNote({ reviews: 0, verified_at: "2026-12-01T00:00:00Z" }), null);
 });
+
+test("nơi nạp từ danh sách của chuỗi nói đúng gốc, và vị trí suy ra thì nói là suy ra", () => {
+  const at = { source: "chain", data_updated_at: "2026-12-06T03:00:00Z" };
+  assert.match(sourceNote({ ...at, origin: "web Long Châu" }), /^danh sách nhà thuốc trên web của Long Châu/);
+  assert.match(sourceNote({ ...at, origin: "web GS25, vị trí suy từ số nhà" }), /suy từ số nhà nên có thể lệch/);
+  assert.match(existenceNote({ reviews: 0, source: "chain", sourceCount: 1 })!, /chuỗi có thể chưa gỡ/);
+  assert.doesNotMatch(existenceNote({ reviews: 0, source: "chain", sourceCount: 2 })!, /chuỗi/);
+});

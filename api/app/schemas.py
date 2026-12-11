@@ -54,6 +54,7 @@ class PlaceOut(BaseModel):
     source: str
     origin: str | None = None  # bộ dữ liệu gốc trong Overture, cách nhau dấu phẩy
     source_date: date | None = None  # ngày bộ gốc ghi bản ghi này
+    source_count: int | None = None  # số nguồn cùng ghi; không phải người đã kiểm
     data_updated_at: datetime  # ngày app lấy về hoặc người quản trị sửa
     verified_at: datetime | None = None  # lần gần nhất người quản trị kiểm quán này
     verify_source: VerifySource | None = None

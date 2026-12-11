@@ -818,3 +818,24 @@ Bốn lỗi của app lộ ra và đã sửa:
 
 Giới hạn: máy so nguồn không phát hiện được cửa hàng đã đóng mà mọi nguồn còn ghi. Chỉ người đến
 nơi mới biết, nên trang nơi chưa kiểm có nút báo ngay.
+
+## 45. Đối chiếu rồi mới nạp, nơi từ hai nguồn đứng trước (2026-12-11)
+
+Danh sách cần gấp (xăng, thuốc, tiện lợi) xếp: đang mở, rồi nơi có người kiểm, có đánh giá hoặc từ hai
+nguồn cùng ghi, rồi độ gần. Bệnh viện giữ thứ tự độ gần: lúc cấp cứu nơi gần nhất đứng đầu. Số nguồn
+(`places.source_count`, do `auto_verify` ghi) không phải "đã có người kiểm".
+
+Nạp thêm hiệu thuốc, photobooth, Circle K, GS25 qua `app/jobs/import_chains.py`: mặc định chỉ đối
+chiếu và viết `reports/doi-chieu-chuoi.md`, thêm `--apply` mới ghi.
+
+- Chuỗi công bố bao nhiêu, app có bao nhiêu, khớp bao nhiêu, thiếu bao nhiêu, app có mà chuỗi không
+  ghi bao nhiêu (đánh dấu để người xem, không tự ẩn).
+- Không nạp: nơi đã ẩn vì đóng cửa; ngoài địa giới Hà Nội hoặc địa chỉ ghi tỉnh khác; cách phố ghi
+  trong địa chỉ hơn 1 km; không đúng phường chuỗi ghi; cửa hàng cùng chuỗi đứng gần nhau hơn 120 m mà
+  không ghép được một-một.
+- GS25 chỉ cho toạ độ qua liên kết Google Maps nên không dùng. Vị trí suy từ số nhà và tên phố, cần ít
+  nhất 3 bản ghi khác tên cùng chỗ (đo trên Circle K: 20/20 lệch dưới 40 m); trang quán nói là suy ra.
+- Long Châu: web trả 403 cho job, không đổi cách gọi để lách. Dữ liệu đọc được trước đó chỉ nạp khi
+  thêm `--long-chau`.
+- Hiệu thuốc lấy từ Overture phải có địa chỉ và độ tin cậy từ 80%.
+
