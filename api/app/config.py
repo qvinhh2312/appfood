@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://appfood:appfood@localhost:55432/appfood"
     cors_origins: str = "http://localhost:3000"
     goong_api_key: str = ""
+    # Chỉ app/jobs/google_check.py dùng; web và API không đụng tới.
+    google_maps_api_key: str = ""
     # Để trống thì tắt toàn bộ /admin.
     admin_token: str = ""
 

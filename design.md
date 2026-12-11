@@ -843,3 +843,17 @@ chiếu và viết `reports/doi-chieu-chuoi.md`, thêm `--apply` mới ghi.
   thêm `--long-chau`.
 - Hiệu thuốc lấy từ Overture phải có địa chỉ và độ tin cậy từ 80%.
 
+
+## 46. Rà quán ăn, cafe với Google Maps (11/12/2026)
+
+Người làm dự án quyết: lấy Google Maps làm chuẩn để xét lại quán ăn, cafe trong giai đoạn chưa công
+khai; chuyện công khai tính sau. Chỉ đi đường chính thức là Places API (New) với key riêng, không cào
+trang Google Maps.
+
+- `app/jobs/google_check.py`: `plan` (ước lượng), `fetch --max-calls N` (có trần, chạy tiếp được, gặp
+  lỗi là dừng), `report` (đối chiếu: khớp, đóng hẳn, tạm đóng, lệch chỗ, không thấy, chưa rà, và số
+  nơi app chưa có). Không sửa database; sửa gì theo kết quả thì quyết sau khi xem số.
+- Dữ liệu Google nằm riêng ở `data-cache/google/`, quá 30 ngày thì xoá (hạn giữ toạ độ theo điều khoản).
+- Không trộn điểm sao của Google vào đánh giá trong app.
+- Trước khi công khai: điều khoản không cho bày nội dung Places API trên bản đồ không phải của Google
+  (app dùng MapLibre, OpenFreeMap), nên mọi thứ lấy từ đây phải gỡ hoặc đổi cách làm.

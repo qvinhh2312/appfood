@@ -67,7 +67,13 @@ cd api
 .venv\Scripts\python -m app.jobs.import_overture ..\places.geojson
 .venv\Scripts\python -m app.jobs.auto_verify   # soi đủ 7 loại, ghi cả bộ dữ liệu gốc và ngày của nguồn
 .venv\Scripts\python -m app.jobs.import_chains           # đối chiếu hiệu thuốc, Circle K, GS25; thêm --apply mới ghi
+.venv\Scripts\python -m app.jobs.google_check plan     # rà quán ăn, cafe với Google Maps (xem dưới)
 ```
+
+Rà với Google Maps dùng Places API (New) và key của bạn (`GOOGLE_MAPS_API_KEY`): `plan` ước lượng số
+lượt gọi, `fetch --max-calls 20` gọi không quá số đó (chạy lại thì đi tiếp), `report` đối chiếu và ghi
+`reports/doi-chieu-google.md`, không sửa database. Dữ liệu Google chỉ giữ 30 ngày ở `data-cache/google/`
+và phải gỡ trước khi công khai app (điều khoản không cho bày trên bản đồ không phải của Google).
 
 Sau khi nhập quán, ghi phường cho địa chỉ theo ranh giới OpenStreetMap (chạy lại mỗi khi thêm quán):
 
