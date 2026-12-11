@@ -67,7 +67,7 @@ def test_reconcile_does_not_reload_hidden_or_neighbouring_stores():
         Store("3", "1 Đội Cấn", 21.05, 105.8),
         Store("4", "2 Đội Cấn", 21.0502, 105.8),  # sát cửa hàng vừa nhận
     ]
-    counts, added, marks, hours, rejected, unlisted = run(stores, [hidden])
+    counts, added, marks, hours, rejected, unlisted, _ = run(stores, [hidden])
     assert [r["source_id"] for r in added] == ["circle-k:3"]
     assert counts["Trong đó đã ẩn vì đóng cửa"] == 1 and not unlisted
     assert {s.ref for s, _ in rejected} == {"2", "4"}
@@ -78,7 +78,7 @@ def test_reconcile_marks_second_source_and_missing_stores():
     seen = row(21.0, 105.9)
     twin = row(21.0004, 105.9)  # bản ghi trùng: không kết luận là chuỗi đã gỡ
     gone = row(21.1, 105.8)
-    *_, marks, hours, _, unlisted = run(
+    *_, marks, hours, _, unlisted, _ = run(
         [Store("1", "1 Đội Cấn", 21.0, 105.9, hours="24/7")], [seen, twin, gone]
     )
     assert unlisted == [gone] and hours == [(seen.id, "24/7")]

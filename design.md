@@ -833,8 +833,12 @@ chiếu và viết `reports/doi-chieu-chuoi.md`, thêm `--apply` mới ghi.
 - Không nạp: nơi đã ẩn vì đóng cửa; ngoài địa giới Hà Nội hoặc địa chỉ ghi tỉnh khác; cách phố ghi
   trong địa chỉ hơn 1 km; không đúng phường chuỗi ghi; cửa hàng cùng chuỗi đứng gần nhau hơn 120 m mà
   không ghép được một-một.
-- GS25 chỉ cho toạ độ qua liên kết Google Maps nên không dùng. Vị trí suy từ số nhà và tên phố, cần ít
-  nhất 3 bản ghi khác tên cùng chỗ (đo trên Circle K: 20/20 lệch dưới 40 m); trang quán nói là suy ra.
+- GS25: toạ độ lấy từ liên kết Google Maps mà GS25 công bố (chủ dự án quyết ngày 11/12/2026, đổi
+  quy ước trước đó là không dùng dữ liệu Google). Đọc một lần, lưu ở
+  `data-cache/chains/gs25-pins.json`; job không tự gọi Google. So với 20 cửa hàng đã có từ
+  OpenStreetMap thì lệch nhiều nhất 111 m. Rủi ro đã biết: điều khoản của Google không cho lấy toạ độ
+  của họ đặt lên bản đồ khác; các bản ghi này mang gốc "web GS25, toạ độ từ liên kết Google Maps" nên
+  gỡ được một lượt. Nơi không có link thì suy từ số nhà (ít nhất 3 bản ghi khác tên cùng chỗ).
 - Long Châu: web trả 403 cho job, không đổi cách gọi để lách. Dữ liệu đọc được trước đó chỉ nạp khi
   thêm `--long-chau`.
 - Hiệu thuốc lấy từ Overture phải có địa chỉ và độ tin cậy từ 80%.

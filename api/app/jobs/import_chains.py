@@ -8,9 +8,10 @@ Nguồn, đều công khai và miễn phí, lưu ở data-cache/ và dùng lại
 - Circle K: danh sách trên web của chuỗi, qua bản chạy mới nhất của AllThePlaces (CC0).
 - Long Châu: KHÔNG tự đọc. Web của chuỗi trả 403 cho job này (05/12/2026), nên chỉ đối chiếu nếu
   đã có data-cache/chains/long-chau.json, và chỉ nạp khi thêm --long-chau.
-- GS25: danh sách Hà Nội trên web của chuỗi. Web chỉ cho toạ độ qua liên kết Google Maps, mà app
-  không dùng dữ liệu Google, nên vị trí suy từ số nhà và tên phố: chỉ nhận khi ít nhất 3 bản ghi
-  khác tên trong Overture cùng số nhà đứng cách nhau không quá 40 m.
+- GS25: danh sách Hà Nội trên web của chuỗi. Toạ độ lấy từ data-cache/chains/gs25-pins.json (đọc
+  một lần ngày 11/12/2026 từ liên kết Google Maps mà GS25 công bố, theo quyết định của chủ dự án;
+  job không tự gọi Google). Cửa hàng không có trong file thì suy từ số nhà và tên phố: chỉ nhận khi
+  ít nhất 3 bản ghi khác tên trong Overture cùng số nhà đứng cách nhau không quá 40 m.
 - OpenStreetMap và Overture (bản đã tải của auto_verify): hiệu thuốc, photobooth, và Circle K, GS25
   trên OSM mà app chưa có.
 
@@ -94,6 +95,7 @@ class Store:
     hours: str | None = None
     ward: str | None = None  # phường chuỗi ghi
     day: str | None = None  # ngày nguồn ghi, nếu nguồn có ghi
+    origin: str | None = None  # khác gốc chung của chuỗi thì ghi riêng
 
 
 # ---------- đọc nguồn ----------
@@ -274,6 +276,17 @@ def locate(address: str, index: dict, streets: set[str], skip: str) -> tuple[flo
     return middle(close)
 
 
+GS25_PINNED = "web GS25, toạ độ từ liên kết Google Maps"
+
+
+def gs25_store(s: dict, pins: dict, houses: dict, names: set[str]) -> Store:
+    hours = clock_hours(s["hours"])
+    if pin := pins.get(s["ref"]):
+        return Store(s["ref"], s["address"], pin[0], pin[1], s["name"], hours, origin=GS25_PINNED)
+    at = locate(s["address"], houses, names, r"\bgs ?25\b") or (None, None)
+    return Store(s["ref"], s["address"], at[0], at[1], s["name"], hours)
+
+
 # ---------- cổng kiểm ----------
 
 
@@ -357,11 +370,15 @@ def tidy(address: str) -> str:
     return unicodedata.normalize("NFC", text).strip(" ,")[:300]
 
 
+def source_id(brand: Brand, store: Store) -> str:
+    return f"{brand.key}:{store.ref}"[:64]
+
+
 def new_row(brand: Brand, store: Store) -> dict:
     hours = store.hours
     return {
         "source": "chain",
-        "source_id": f"{brand.key}:{store.ref}"[:64],
+        "source_id": source_id(brand, store),
         "name": brand.name,
         "category": brand.category,
         "sub_tags": [],
@@ -369,7 +386,7 @@ def new_row(brand: Brand, store: Store) -> dict:
         "address": tidy(store.address) or None,
         "opening_hours": {"raw": hours} if hours else None,
         "open_minutes": to_multirange(parse_opening_hours(hours)),
-        "origin": brand.origin,
+        "origin": store.origin or brand.origin,
         "source_date": date.fromisoformat(store.day) if store.day else None,
     }
 
@@ -389,6 +406,7 @@ def reconcile(brand, stores, rows, areas, lines, names, city, capped=frozenset()
     own = {r.source_id for r in mine if r.source == "chain"}
     pairs = pair_up(stores, mine, names)
     added, marks, hours, rejected = [], [], [], []
+    moved = []  # nơi nạp từ chuỗi nay có toạ độ tốt hơn lần trước
     for store in stores:
         if store.ref in pairs:
             row, far = pairs[store.ref]
@@ -403,7 +421,10 @@ def reconcile(brand, stores, rows, areas, lines, names, city, capped=frozenset()
                 marks.append((row.id, seen_at))
             if store.hours and row.needs_hours:
                 hours.append((row.id, store.hours))
-        elif f"{brand.key}:{store.ref}" in own:
+            own_record = row.source == "chain" and row.source_id == source_id(brand, store)
+            if own_record and store.origin and row.origin != store.origin:
+                moved.append((row.id, store))
+        elif source_id(brand, store) in own:
             continue
         elif store.lat is None:
             rejected.append((store, "chưa suy được vị trí"))
@@ -438,7 +459,7 @@ def reconcile(brand, stores, rows, areas, lines, names, city, capped=frozenset()
         "Không nạp": len(rejected),
         "App có mà danh sách không có": len(unlisted),
     }
-    return counts, added, marks, hours, rejected, unlisted
+    return counts, added, marks, hours, rejected, unlisted, moved
 
 
 def extras(osm: list[dict], overture: list[dict], rows: list, added: list[dict], check):
@@ -518,13 +539,22 @@ def extras(osm: list[dict], overture: list[dict], rows: list, added: list[dict],
     return from_osm, from_overture, skipped
 
 
-async def write(new_chain, from_osm, from_overture, marks, hours) -> None:
+async def write(new_chain, from_osm, from_overture, marks, hours, moved=()) -> None:
     for rows in (new_chain, from_osm, from_overture):
         if rows:
             await import_osm.save([{k: v for k, v in r.items() if k != "_at"} for r in rows])
     async with SessionLocal() as session:
         # Làm lại từ đầu: dấu cũ của lần đối chiếu trước không còn đúng.
         await session.execute(text("UPDATE places SET chain_listed = NULL"))
+        for place_id, store in moved:
+            await session.execute(
+                text(
+                    "UPDATE places SET geom = ST_SetSRID(ST_MakePoint(:lng, :lat), 4326), "
+                    "origin = :origin, data_updated_at = now() "
+                    "WHERE id = :id AND NOT edited_fields @> ARRAY['geom']"
+                ),
+                {"id": place_id, "lat": store.lat, "lng": store.lng, "origin": store.origin},
+            )
         for place_id, mark in marks:
             await session.execute(
                 text("UPDATE places SET chain_listed = CAST(:mark AS jsonb) WHERE id = :id"),
@@ -623,13 +653,10 @@ async def main() -> None:
         long_chau = json.loads(saved.read_text(encoding="utf-8")) if saved.exists() else None
         say("Đọc GS25...")
         houses = house_index(overture, names)
-        gs25 = []
-        for s in cached("gs25", args.refresh, read_gs25):
-            at = locate(s["address"], houses, names, r"\bgs ?25\b") or (None, None)
-            gs25.append(
-                Store(s["ref"], s["address"], at[0], at[1], s["name"], clock_hours(s["hours"]))
-            )
-
+        pinned = CHAINS_DIR / "gs25-pins.json"
+        pins = json.loads(pinned.read_text(encoding="utf-8")) if pinned.exists() else {}
+        listed = cached("gs25", args.refresh, read_gs25)
+        gs25 = [gs25_store(s, pins, houses, names) for s in listed]
         inside = lambda s: s.lat is None or (south <= s.lat <= north and west <= s.lng <= east)  # noqa: E731
         inputs = {
             "circle-k": ([s for s in circle_k if inside(s)], frozenset()),
@@ -638,12 +665,12 @@ async def main() -> None:
         if long_chau:
             found = [s for s in long_chau_stores(long_chau) if inside(s)]
             inputs["long-chau"] = (found, frozenset(long_chau["capped"]))
-        sections, new_chain, marks, hours, held = [], [], [], [], []
+        sections, new_chain, marks, hours, held, moved = [], [], [], [], [], []
         for brand in BRANDS:
             if brand.key not in inputs:
                 continue
             stores, capped = inputs[brand.key]
-            counts, added, found, filled, rejected, unlisted = reconcile(
+            counts, added, found, filled, rejected, unlisted, shifted = reconcile(
                 brand, stores, rows, areas, lines, names, city, capped
             )
             sections.append((brand, counts, rejected, unlisted))
@@ -653,6 +680,7 @@ async def main() -> None:
             new_chain += added
             marks += found
             hours += filled
+            moved += shifted
         from_osm, from_overture, skipped = extras(
             osm, overture, rows, new_chain, lambda s: gate(s, areas, lines, names, city)
         )
@@ -661,7 +689,7 @@ async def main() -> None:
                 held
             )
         if args.apply:
-            await write(new_chain, from_osm, from_overture, marks, hours)
+            await write(new_chain, from_osm, from_overture, marks, hours, moved)
     finally:
         await engine.dispose()
     body = report(sections, from_osm, from_overture, skipped, hours, args.apply)

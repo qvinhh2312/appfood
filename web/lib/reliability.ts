@@ -5,6 +5,7 @@ const SOURCE_NAMES: Record<string, string> = { osm: "OpenStreetMap", overture: "
 const CHAIN_LISTS: Record<string, string> = {
   AllThePlaces: "danh sách cửa hàng trên web của chuỗi (qua AllThePlaces)",
   "web Long Châu": "danh sách nhà thuốc trên web của Long Châu",
+  "web GS25, toạ độ từ liên kết Google Maps": "danh sách cửa hàng trên web của GS25, vị trí theo liên kết Google Maps của GS25",
   "web GS25, vị trí suy từ số nhà": "danh sách cửa hàng trên web của GS25, vị trí app suy từ số nhà nên có thể lệch",
 };
 
