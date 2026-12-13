@@ -118,7 +118,7 @@ export type TextSearchResult = SearchResult & {
 export async function searchText(
   area: Area,
   q: string,
-  filters: { categories?: Category[]; openNow?: boolean; device?: string | null; personal?: boolean; replaces?: string },
+  filters: { categories?: Category[]; openNow?: boolean; device?: string | null; personal?: boolean; replaces?: string; cityWide?: boolean },
   signal?: AbortSignal,
 ): Promise<TextSearchResult> {
   const response = await fetch(`${API}/search`, {
@@ -133,6 +133,7 @@ export async function searchText(
       device: filters.device ?? null,
       personal: filters.personal ?? true,
       replaces: filters.replaces,
+      city_wide: filters.cityWide ?? false,
     }),
     signal,
   });

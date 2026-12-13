@@ -20,6 +20,7 @@ from app.models import (
     Interaction,
     Place,
     PlaceNote,
+    PlaceSuggestion,
     Review,
     SearchSession,
     Session,
@@ -304,6 +305,15 @@ async def remove(
     images = [
         name
         for row in await session.scalars(select(Review.photos).where(Review.user_id == user.id))
+        for name in row
+    ]
+    images += [
+        name
+        for row in await session.scalars(
+            select(PlaceSuggestion.photos).where(
+                PlaceSuggestion.user_id == user.id, PlaceSuggestion.status == "pending"
+            )
+        )
         for name in row
     ]
     for table in (Interaction, PlaceNote):

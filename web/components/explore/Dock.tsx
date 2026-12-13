@@ -6,7 +6,7 @@ import { KINDS } from "./kinds";
 import { ScrollRow } from "./ScrollRow";
 
 /** Chiều cao thanh biểu tượng trên điện thoại (px), chưa tính safe area. */
-export const DOCK_HEIGHT = 80;
+export const DOCK_HEIGHT = 72;
 
 export type Tab = "explore" | "top" | "gu" | "people" | "list";
 
@@ -21,12 +21,13 @@ type Props = {
   onGu: () => void;
 };
 
-const BOX = "rounded-[22px] border border-border bg-card/95 text-card-foreground shadow-[0_3px_14px_rgb(20_20_30/0.16)]";
+/** Điện thoại: không hộp, biểu tượng nằm thẳng trên nền mờ dần. Máy tính giữ hộp nổi. */
+const BOX = "md:rounded-[22px] md:border md:border-border md:bg-card/95 md:text-card-foreground md:shadow-[0_3px_14px_rgb(20_20_30/0.16)]";
 
 /** Rê chuột hay đi bằng bàn phím tới đâu thì biểu tượng ở đó nổi lên; lướt qua lại thì ô trước
     hạ xuống đúng lúc ô sau nhô lên. Máy đòi bớt chuyển động thì đứng yên. */
 const FLOAT =
-  "icon3d size-10 transition-[translate,scale,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-2 group-hover:scale-[1.2] group-hover:drop-shadow-[0_8px_6px_rgb(20_20_30/0.28)] group-focus-visible:-translate-y-2 group-focus-visible:scale-[1.2] group-active:scale-95 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100 motion-reduce:group-focus-visible:translate-y-0 motion-reduce:group-focus-visible:scale-100";
+  "icon3d size-9 md:size-10 transition-[translate,scale,filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-2 group-hover:scale-[1.2] group-hover:drop-shadow-[0_8px_6px_rgb(20_20_30/0.28)] group-focus-visible:-translate-y-2 group-focus-visible:scale-[1.2] group-active:scale-95 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:scale-100 motion-reduce:group-focus-visible:translate-y-0 motion-reduce:group-focus-visible:scale-100";
 
 type Item = { key: string; icon: string; label: string; short: string; on: boolean; onClick: () => void; ring?: boolean };
 
@@ -39,8 +40,8 @@ function DockButton({ item, className }: { item: Item; className: string }) {
       onClick={item.onClick}
       className={`group flex flex-col items-center justify-end gap-0.5 rounded-2xl px-0.5 py-0.5 ${className}`}
     >
-      <span className={`flex size-12 items-center justify-center rounded-full transition-colors duration-200 ${item.on ? "bg-pink" : item.ring ? "ring-2 ring-pink" : "group-hover:bg-muted"}`}>
-        <img src={icon3d(item.icon)} alt="" width={40} height={40} draggable={false} className={FLOAT} />
+      <span className={`flex size-11 md:size-12 items-center justify-center rounded-full transition-colors duration-200 ${item.on ? "bg-pink" : item.ring ? "ring-2 ring-pink" : "group-hover:bg-muted"}`}>
+        <img src={icon3d(item.icon)} alt="" width={36} height={36} draggable={false} className={FLOAT} />
       </span>
       <span className={`text-[12px] leading-[1.35] whitespace-nowrap ${item.on || item.ring ? "font-bold" : "font-medium group-hover:font-bold"}`}>{item.short}</span>
     </button>
@@ -50,7 +51,8 @@ function DockButton({ item, className }: { item: Item; className: string }) {
 /** Đáy màn hình: "Gu" bên trái, hộp các loại nơi ở giữa (cũng là chú thích của ghim), trợ lý bên
     phải. */
 export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
-  const places: Item[] = (Object.keys(KINDS) as Kind[]).map((k) => ({
+  // Bệnh viện không có ô ở đáy: chỉ tìm qua "Cần gấp" và trợ lý.
+  const places: Item[] = (Object.keys(KINDS) as Kind[]).filter((k) => k !== "hospital").map((k) => ({
     key: k,
     icon: k,
     label: KINDS[k].label,
@@ -58,16 +60,16 @@ export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
     on: tab === "explore" && kinds.includes(k),
     onClick: () => onKind(k),
   }));
-  const side = `${BOX} pointer-events-auto flex h-[76px] w-[62px] shrink-0 items-center justify-center`;
+  const side = `${BOX} pointer-events-auto flex h-[68px] w-[56px] shrink-0 items-center justify-center md:h-[76px] md:w-[62px]`;
   return (
     <div className="flex items-end justify-center gap-1.5 px-1.5">
       <div className={side}>
         <DockButton item={{ key: "gu", icon: "heart", label: "Gu", short: "Gu", on: tab === "gu", onClick: onGu }} className="w-full" />
       </div>
       <div className={`${BOX} pointer-events-auto min-w-0`}>
-        <ScrollRow label="Loại nơi muốn tìm" className="!gap-0.5 px-1.5 pt-2.5 pb-1">
+        <ScrollRow label="Loại nơi muốn tìm" className="!gap-0.5 px-1 pt-2 pb-1 md:px-1.5 md:pt-2.5">
           {places.map((item) => (
-            <DockButton key={item.key} item={item} className="min-w-[60px] shrink-0 snap-start" />
+            <DockButton key={item.key} item={item} className="min-w-[56px] shrink-0 snap-start md:min-w-[60px]" />
           ))}
         </ScrollRow>
       </div>

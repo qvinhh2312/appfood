@@ -371,6 +371,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
 | `GET /review-criteria?category=restaurant\|cafe` | Bộ tiêu chí đánh giá đang dùng ([docs/taxonomy-v1.md](docs/taxonomy-v1.md)) |
 | `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh. Gửi lại là sửa bản cũ và chờ duyệt lại; `criteria` dạng `mã:good` hoặc `mã:bad`, `drop` là ảnh cũ muốn bỏ |
+| `POST /suggestions/same`, `POST /suggestions`, `GET /suggestions/mine` | Thêm quán mà bản đồ chưa có (cần đăng nhập): tìm quán cùng tên trong 50 m để người dùng đối chiếu; gửi quán mới (tên, loại, toạ độ, sao, lời, giờ, ảnh) và chờ duyệt, tối đa 5 quán mỗi ngày |
 | `GET /places/{id}/reviews/mine`, `GET /places/{id}/profile` | Đánh giá của chính mình để sửa; khen chê theo tiêu chí và mức đã trả của quán |
 | `POST /me/events`, `/me/note`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
 | `GET /top`, `GET /top/best`, `POST /places/{id}/hit` | Bảng xếp hạng, quán được vinh danh; đếm lượt xem, hỏi đường ẩn danh |
@@ -385,6 +386,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET /admin/data-check?area=cau-giay` | Chỗ trong dữ liệu quán cần xem lại (`area` trống là mọi khu) |
 | `POST /admin/places/near` | Quán ăn và cafe trong 200 m quanh người đang nhập liệu |
 | `GET`, `PUT /admin/reports`, `GET /admin/actions` | Hàng chờ báo cáo và nhật ký thao tác quản trị |
+| `GET /admin/suggestions`, `PUT /admin/suggestions/{id}` | Duyệt quán người dùng thêm: duyệt thành quán mới, hoặc `same_as` để đưa đánh giá vào quán đã có; từ chối thì xoá ảnh |
 | `PUT /admin/reviews/team` | Đánh dấu tài khoản đội khảo sát (`email`, `team`); đánh giá của họ có nhãn riêng |
 
 Nhờ người đã đến đánh giá: nút trong mục đánh giá của quán chép link `/?quan=<id>&viet=1`. Mở link,

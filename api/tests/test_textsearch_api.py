@@ -41,3 +41,18 @@ def test_street(client):
         body = found.json()
         assert body["center"] and abs(body["center"]["lat"] - LAT) < 0.001
         assert {p["name"] for p in body["places"]} >= {f"Quán Phố Thử {n}" for n in range(1, 4)}
+
+
+def test_name_search_can_span_the_city(client):
+    """Chưa chọn vùng thì tìm tên lấy cả thành phố; chọn vùng rồi mới khoanh bán kính."""
+    far = fake(95, LAT + 0.12, amenity="cafe", name="Chuỗi Thử Xa Lắm")
+    near = fake(96, LAT + 0.0001, amenity="cafe", name="Chuỗi Thử Xa Lắm Gần")
+    client.portal.call(save, [far, near])
+    area = {"lat": LAT, "lng": LNG, "radius_m": 1000}
+    narrow = client.post("/search", json={"area": area, "q": "Chuỗi Thử Xa Lắm"}).json()
+    assert [p["name"] for p in narrow["places"]] == ["Chuỗi Thử Xa Lắm Gần"]
+    wide = client.post(
+        "/search", json={"area": area, "q": "Chuỗi Thử Xa Lắm", "city_wide": True}
+    ).json()
+    # Quán xa hơn 13 km vẫn có, gần đứng trước.
+    assert [p["name"] for p in wide["places"]] == ["Chuỗi Thử Xa Lắm Gần", "Chuỗi Thử Xa Lắm"]

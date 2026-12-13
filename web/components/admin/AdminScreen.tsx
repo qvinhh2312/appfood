@@ -25,6 +25,7 @@ import { MetricsPanel } from "./MetricsPanel";
 import { PlaceEditor } from "./PlaceEditor";
 import { ReportQueue } from "./ReportQueue";
 import { ReviewQueue } from "./ReviewQueue";
+import { SuggestionQueue } from "./SuggestionQueue";
 
 const AREA_NAMES: Record<string, string> = {
   "cau-giay": "Cầu Giấy",
@@ -70,7 +71,7 @@ function Workspace({
     offset: 0,
   });
   const [selection, setSelection] = useState<Selection>(null);
-  const [view, setView] = useState<"places" | "links" | "reviews" | "reports" | "metrics">("places");
+  const [view, setView] = useState<"places" | "links" | "reviews" | "suggestions" | "reports" | "metrics">("places");
   const [version, setVersion] = useState(0);
   const dirty = useRef(false);
   const q = useDebounced(filter.q, 300);
@@ -134,6 +135,7 @@ function Workspace({
               ["places", "Quán"],
               ["links", "Link"],
               ["reviews", "Đánh giá"],
+              ["suggestions", "Quán mới"],
               ["reports", "Báo cáo"],
               ["metrics", "Số đo"],
             ] as const
@@ -199,6 +201,8 @@ function Workspace({
         <LinkQueue token={token} />
       ) : view === "reviews" ? (
         <ReviewQueue token={token} />
+      ) : view === "suggestions" ? (
+        <SuggestionQueue token={token} />
       ) : view === "metrics" ? (
         <MetricsPanel token={token} onFind={find} />
       ) : view === "reports" ? (

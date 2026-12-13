@@ -334,6 +334,9 @@ class TextSearchRequest(BaseModel):
     personal: bool = True
     # Lượt gõ dở ngay trước: bỏ khỏi số đo nếu người dùng chưa chạm gì vào nó.
     replaces: uuid.UUID | None = None
+    # Tìm theo tên mà người dùng chưa chọn vùng: lấy mọi quán khớp trong thành phố, gần trước.
+    # Họ khoanh bán kính sau khi đã thấy danh sách.
+    city_wide: bool = False
 
 
 class Center(BaseModel):

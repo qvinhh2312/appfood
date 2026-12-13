@@ -1,0 +1,438 @@
+"use client";
+
+import { Camera, LocateFixed, LogIn, MapPin, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccount } from "@/lib/account";
+import type { TagCatalog } from "@/lib/api";
+import type { LatLng } from "@/lib/distance";
+import { isPriceGroup, MAX_PHOTOS, photoUrl, sendReview, shrink } from "@/lib/reviews";
+import { findSame, hoursLabel, KIND_LABEL, sendNewPlace, type HoursChoice, type NewKind, type SamePlace } from "@/lib/suggest";
+import { formatRating, HalfStar } from "./Stars";
+
+const FIELD = "w-full rounded-lg border border-input bg-card px-3 text-base";
+const WORDS = ["", "Tệ", "Chưa ổn", "Tạm được", "Ngon, đáng đi", "Mê luôn"];
+const HOURS: { key: HoursChoice; label: string }[] = [
+  { key: "unknown", label: "Chưa rõ" },
+  { key: "range", label: "Giờ cố định" },
+  { key: "all", label: "Mở cả ngày" },
+];
+
+type Step = "form" | "same" | "confirm" | "done";
+
+type Props = {
+  /** Chỗ quán đứng, do người dùng chạm trên bản đồ hoặc lấy từ vị trí của họ. */
+  at: LatLng | null;
+  onAt: (at: LatLng) => void;
+  /** Đang chọn trên bản đồ: hộp ẩn đi để thấy bản đồ, các điều đã nhập vẫn giữ. */
+  picking: boolean;
+  onPick: () => void;
+  onLocate: () => Promise<LatLng>;
+  catalog: TagCatalog | undefined;
+  onClose: () => void;
+  onSignIn: () => void;
+  onOpenPlace: (id: string) => void;
+};
+
+const coords = (at: LatLng) => `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`;
+
+/** Thêm quán mà bản đồ chưa có. Gửi xong thì chờ duyệt; trùng quán đang có thì đánh giá quán đó. */
+export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose, onSignIn, onOpenPlace }: Props) {
+  const account = useAccount();
+  const [step, setStep] = useState<Step>("form");
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<NewKind | null>(null);
+  const [address, setAddress] = useState("");
+  const [hours, setHours] = useState<HoursChoice>("unknown");
+  const [open, setOpen] = useState("07:00");
+  const [close, setClose] = useState("22:00");
+  const [rating, setRating] = useState(0);
+  const [text, setText] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
+  const [paid, setPaid] = useState("");
+  const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
+  const [same, setSame] = useState<SamePlace[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+
+  const groups = (kind && catalog?.[kind]) || [];
+  const price = groups.find((g) => isPriceGroup(g.label));
+  const purpose = groups.find((g) => g !== price);
+  const room = MAX_PHOTOS - photos.length;
+  const label = (key: string) => groups.flatMap((g) => g.tags).find((t) => t.key === key)?.label ?? key;
+  const draft = { name, kind, at, address, hours, open, close, rating, text, tags: paid ? [...tags, paid] : tags };
+
+  useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickKind = (next: NewKind) => {
+    if (next === kind) return;
+    setKind(next);
+    setTags([]);
+    setPaid("");
+  };
+
+  const add = async (files: FileList | null) => {
+    const picked = Array.from(files ?? []);
+    if (!picked.length) return;
+    setError(picked.length > room ? `Tối đa ${MAX_PHOTOS} ảnh.` : null);
+    const next = await Promise.all(
+      picked.slice(0, Math.max(0, room)).map(async (file) => {
+        const blob = await shrink(file);
+        return { blob, url: URL.createObjectURL(blob) };
+      }),
+    );
+    setPhotos((list) => [...list, ...next].slice(0, MAX_PHOTOS));
+  };
+
+  const here = async () => {
+    setLocating(true);
+    setError(null);
+    try {
+      onAt(await onLocate());
+    } catch (failed) {
+      setError(`${(failed as Error).message} Bạn chọn trên bản đồ nhé.`);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const fail = (failed: unknown) => {
+    const text = (failed as Error).message;
+    setError(text === "Failed to fetch" ? "Không kết nối được máy chủ." : text);
+  };
+
+  const next = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (name.trim().length < 2) return setError("Bạn ghi tên quán nhé.");
+    if (!kind) return setError("Quán này là cafe hay quán ăn?");
+    if (!at) return setError("Bạn chọn chỗ quán đứng trên bản đồ nhé.");
+    if (hours === "range" && (!open || !close)) return setError("Bạn nhập giờ mở và giờ đóng nhé.");
+    if (!rating) return setError("Bạn chấm mấy sao đã nhé.");
+    setBusy(true);
+    setError(null);
+    try {
+      const found = await findSame(name.trim(), at);
+      setSame(found);
+      setStep(found.length ? "same" : "confirm");
+    } catch (failed) {
+      fail(failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Đúng quán đã có: bài của bạn đi vào quán đó, không tạo quán mới. */
+  const rateExisting = async (place: SamePlace) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const allowed = new Set((catalog?.[place.category as NewKind] ?? []).flatMap((g) => g.tags.map((t) => t.key)));
+      await sendReview(place.id, { rating, text, author: "", tags: draft.tags.filter((t) => allowed.has(t)), photos: photos.map((p) => p.blob), at: null });
+      setMessage(`Đã gửi đánh giá cho ${place.name}. Bài hiện sau khi mình duyệt.`);
+      setStep("done");
+    } catch (failed) {
+      fail(failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendNew = async () => {
+    if (!kind || !at) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await sendNewPlace({ ...draft, kind, at, photos: photos.map((p) => p.blob) });
+      setMessage("Cảm ơn bạn! Mình sẽ kiểm tra rồi đưa quán lên bản đồ, kèm bài đánh giá của bạn.");
+      setStep("done");
+    } catch (failed) {
+      fail(failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!account) {
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent showCloseButton={false} className="gap-3 rounded-3xl sm:max-w-md">
+          <DialogTitle className="font-heading text-2xl leading-tight font-bold">Thêm quán mình biết</DialogTitle>
+          <DialogDescription className="text-base text-pretty">
+            Bạn đăng nhập để thêm quán và đánh giá. Mỗi quán mới mình sẽ kiểm tra trước khi đưa lên bản đồ.
+          </DialogDescription>
+          <Button className="h-12 text-base font-semibold" onClick={onSignIn}>
+            <LogIn aria-hidden className="size-5" /> Đăng nhập hoặc tạo tài khoản
+          </Button>
+          <Button variant="ghost" className="h-11" onClick={onClose}>
+            Để sau
+          </Button>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  const head = (title: string, hint: string) => (
+    <div className="flex items-start justify-between gap-2">
+      <div>
+        <DialogTitle className="font-heading text-2xl leading-tight font-bold">{title}</DialogTitle>
+        <DialogDescription>{hint}</DialogDescription>
+      </div>
+      <DialogClose asChild>
+        <Button variant="ghost" className="-mt-1 -mr-1 size-11" aria-label="Đóng" disabled={busy}>
+          <X className="size-5" />
+        </Button>
+      </DialogClose>
+    </div>
+  );
+  const problem = error && (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  );
+
+  return (
+    <Dialog open={!picking} onOpenChange={(o) => !o && !busy && onClose()}>
+      <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-3 overflow-y-auto rounded-3xl sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+        {step === "form" && (
+          <>
+            {head("Thêm quán mình biết", "Quán bạn thấy ngon mà bản đồ chưa có. Mình kiểm tra rồi mới đưa lên.")}
+            <form onSubmit={next} className="space-y-4">
+              <label className="block space-y-1 text-sm font-semibold">
+                Tên quán
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Ví dụ: Cafe Hẻm Nhỏ" className={`${FIELD} h-11 font-normal`} />
+              </label>
+
+              <fieldset>
+                <legend className="text-sm font-semibold">Quán này là</legend>
+                <div className="mt-1 flex gap-2">
+                  {(Object.keys(KIND_LABEL) as NewKind[]).map((k) => (
+                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => pickKind(k)} className="min-h-11 flex-1 rounded-xl border border-input px-3 text-base font-semibold aria-pressed:border-transparent aria-pressed:bg-sign aria-pressed:text-sign-foreground">
+                      {KIND_LABEL[k]}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold">Quán nằm ở đâu?</legend>
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  {at ? `Đã chọn vị trí: ${coords(at)}` : "Chưa chọn vị trí."}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" className="h-11 flex-1" onClick={onPick}>
+                    <MapPin aria-hidden className="size-5" /> Chọn trên bản đồ
+                  </Button>
+                  <Button type="button" variant="outline" className="h-11 flex-1" onClick={here} disabled={locating}>
+                    <LocateFixed aria-hidden className="size-5" /> {locating ? "Đang định vị…" : "Tôi đang ở quán"}
+                  </Button>
+                </div>
+                <label className="block space-y-1 text-sm font-semibold">
+                  Địa chỉ (không bắt buộc)
+                  <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="Số nhà, ngõ, đường…" className={`${FIELD} h-11 font-normal`} />
+                </label>
+              </fieldset>
+
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold">Giờ mở cửa</legend>
+                <div className="flex gap-2">
+                  {HOURS.map((h) => (
+                    <button key={h.key} type="button" aria-pressed={hours === h.key} onClick={() => setHours(h.key)} className="min-h-11 flex-1 rounded-xl border border-input px-2 text-sm font-semibold aria-pressed:border-transparent aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                      {h.label}
+                    </button>
+                  ))}
+                </div>
+                {hours === "range" && (
+                  <div className="flex items-center gap-2">
+                    <label className="flex-1 text-sm">
+                      Mở lúc
+                      <input type="time" value={open} onChange={(e) => setOpen(e.target.value)} className={`${FIELD} h-11`} />
+                    </label>
+                    <label className="flex-1 text-sm">
+                      Đóng lúc
+                      <input type="time" value={close} onChange={(e) => setClose(e.target.value)} className={`${FIELD} h-11`} />
+                    </label>
+                  </div>
+                )}
+                {hours === "range" && <p className="text-sm text-muted-foreground">Mình ghi giờ này cho mọi ngày trong tuần.</p>}
+              </fieldset>
+
+              <fieldset>
+                <legend className="text-sm font-semibold">Bạn chấm mấy sao?</legend>
+                <div className="flex flex-wrap items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button key={n} type="button" aria-label={rating === n ? `${n} sao, chạm lại để còn ${formatRating(n - 0.5)} sao` : `${n} sao`} aria-pressed={Math.ceil(rating) === n} onClick={() => setRating(rating === n ? n - 0.5 : n)} className="flex size-11 shrink-0 items-center justify-center rounded-lg">
+                      <HalfStar fill={rating - n + 1} className="size-9" />
+                    </button>
+                  ))}
+                  <span className="ml-1 text-sm font-medium" aria-live="polite">
+                    {rating > 0 && `${formatRating(rating)} sao, ${WORDS[Math.max(1, Math.floor(rating))].toLowerCase()}`}
+                  </span>
+                </div>
+              </fieldset>
+
+              {purpose && (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-semibold">Hợp để làm gì, đi với ai? ({purpose.label.toLowerCase()})</p>
+                  <ToggleGroup type="multiple" value={tags} onValueChange={(v) => setTags(v.slice(0, 8))} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
+                    {purpose.tags.map((t) => (
+                      <ToggleGroupItem key={t.key} value={t.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
+                        {t.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+              )}
+
+              {price && (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-semibold">Bạn trả khoảng bao nhiêu? ({price.label.replace("Ngân sách / ", "mỗi ")})</p>
+                  <ToggleGroup type="single" value={paid} onValueChange={setPaid} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
+                    {price.tags.map((t) => (
+                      <ToggleGroupItem key={t.key} value={t.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
+                        {t.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+              )}
+
+              <label className="block space-y-1 text-sm font-semibold">
+                Bạn thấy sao? (không bắt buộc)
+                <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} placeholder="Món ngon, chỗ ngồi, giá cả…" className={`${FIELD} py-2 font-normal`} />
+              </label>
+
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">Ảnh tại quán (tối đa {MAX_PHOTOS})</p>
+                <div className="flex flex-wrap gap-2">
+                  {photos.map((p, i) => (
+                    <div key={p.url} className="relative">
+                      <img src={p.url} alt={`Ảnh đã chọn ${i + 1}`} className="size-20 rounded-xl object-cover" />
+                      <button
+                        type="button"
+                        aria-label={`Bỏ ảnh ${i + 1}`}
+                        onClick={() => {
+                          URL.revokeObjectURL(p.url);
+                          setPhotos((list) => list.filter((x) => x !== p));
+                        }}
+                        className="absolute top-0 right-0 flex size-11 items-start justify-end p-1"
+                      >
+                        <span className="flex size-6 items-center justify-center rounded-full bg-foreground text-background">
+                          <X aria-hidden className="size-4" />
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                  {room > 0 && (
+                    <label className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-muted-foreground text-sm focus-within:outline-2 focus-within:outline-ring">
+                      <Camera aria-hidden className="size-6" /> Thêm
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        className="sr-only"
+                        aria-label="Thêm ảnh"
+                        onChange={(e) => {
+                          add(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+
+              <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 space-y-2 border-t border-border bg-popover px-4 py-3">
+                {problem}
+                <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={busy}>
+                  {busy ? "Đang kiểm tra…" : "Tiếp tục"}
+                </Button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {step === "same" && (
+          <>
+            {head("Có phải quán này không?", "Gần chỗ bạn chọn đã có quán trùng tên. Nếu đúng, mình ghi đánh giá của bạn vào quán đó.")}
+            <ul className="space-y-3">
+              {same.map((p) => (
+                <li key={p.id} className="space-y-2 rounded-2xl border border-border p-3">
+                  <div className="flex gap-3">
+                    {p.photo ? <img src={photoUrl(p.photo)} alt={`Ảnh quán ${p.name}`} className="size-20 shrink-0 rounded-xl object-cover" /> : <span className="flex size-20 shrink-0 items-center justify-center rounded-xl bg-muted text-center text-sm text-muted-foreground">Chưa có ảnh</span>}
+                    <div className="min-w-0">
+                      <p className="font-heading text-lg leading-snug font-semibold break-words">{p.name}</p>
+                      <p className="text-sm break-words text-muted-foreground">{p.address ?? "Chưa có địa chỉ"}</p>
+                      <p className="text-sm text-muted-foreground">Cách chỗ bạn chọn khoảng {p.meters} m</p>
+                    </div>
+                  </div>
+                  <Button className="h-11 w-full font-semibold" onClick={() => rateExisting(p)} disabled={busy}>
+                    {busy ? "Đang gửi…" : "Đúng, đây là quán đó"}
+                  </Button>
+                  <button type="button" onClick={() => onOpenPlace(p.id)} className="flex h-11 items-center text-sm font-semibold text-link underline">
+                    Xem quán này trên bản đồ
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {problem}
+            <Button variant="outline" className="h-12 text-base font-semibold" onClick={() => setStep("confirm")} disabled={busy}>
+              Không phải, đây là quán mới
+            </Button>
+            <Button variant="ghost" className="h-11" onClick={() => setStep("form")} disabled={busy}>
+              Quay lại sửa
+            </Button>
+          </>
+        )}
+
+        {step === "confirm" && kind && at && (
+          <>
+            {head("Kiểm lại thông tin", "Mình chưa thấy quán nào trùng. Bạn xem lại rồi gửi để mình duyệt nhé.")}
+            <dl className="space-y-2 text-base">
+              {[
+                ["Tên quán", name.trim()],
+                ["Loại", KIND_LABEL[kind]],
+                ["Vị trí", `${coords(at)}${address.trim() ? `, ${address.trim()}` : ""}`],
+                ["Giờ mở cửa", hoursLabel(draft)],
+                ["Bạn chấm", `${formatRating(rating)} sao`],
+                ["Hợp với", draft.tags.length ? draft.tags.map(label).join(", ") : "Chưa chọn"],
+                ["Ảnh", photos.length ? `${photos.length} ảnh` : "Chưa có ảnh"],
+              ].map(([k, v]) => (
+                <div key={k} className="flex gap-3 border-b border-border pb-2 last:border-0">
+                  <dt className="w-24 shrink-0 text-sm text-muted-foreground">{k}</dt>
+                  <dd className="min-w-0 break-words">{v}</dd>
+                </div>
+              ))}
+              {text.trim() && (
+                <div className="flex gap-3">
+                  <dt className="w-24 shrink-0 text-sm text-muted-foreground">Bạn viết</dt>
+                  <dd className="min-w-0 break-words">{text.trim()}</dd>
+                </div>
+              )}
+            </dl>
+            <p className="text-sm text-pretty text-muted-foreground">Quán chỉ hiện trên bản đồ sau khi mình duyệt, cùng bài đánh giá của bạn. Mình đọc ảnh và chữ bạn gửi để duyệt.</p>
+            {problem}
+            <Button className="h-12 text-base font-semibold" onClick={sendNew} disabled={busy}>
+              {busy ? "Đang gửi…" : "Xác nhận và gửi duyệt"}
+            </Button>
+            <Button variant="ghost" className="h-11" onClick={() => setStep("form")} disabled={busy}>
+              Sửa lại
+            </Button>
+          </>
+        )}
+
+        {step === "done" && (
+          <>
+            {head("Đã gửi", message)}
+            <Button className="h-12 text-base font-semibold" onClick={onClose}>
+              Xong
+            </Button>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -253,3 +253,50 @@ export type DataReport = {
   checks: { key: string; label: string; count: number; places: { id: string; name: string; address: string | null; detail: string | null }[] }[];
 };
 export const getDataCheck = (token: string, area: string) => call<DataReport>(token, `/data-check?area=${encodeURIComponent(area)}`);
+
+export type SameSpot = {
+  id: string;
+  name: string;
+  address: string | null;
+  category: string;
+  meters: number;
+  photo: string | null;
+};
+export type AdminSuggestion = {
+  id: string;
+  name: string;
+  category: "restaurant" | "cafe";
+  lat: number;
+  lng: number;
+  address: string | null;
+  opening_hours: string | null;
+  tags: string[];
+  rating: number;
+  text: string | null;
+  photos: string[];
+  author_name: string | null;
+  status: LinkStatus;
+  created_at: string;
+  signals: string[];
+  /** Quán đã có trên bản đồ, cùng tên, trong vòng 150 m. */
+  similar: SameSpot[];
+};
+
+export const listSuggestions = (token: string, status: LinkStatus) =>
+  call<AdminSuggestion[]>(token, `/suggestions?status=${status}&limit=100`);
+
+/** same_as: quán này đã có trên bản đồ, bài đánh giá đi vào quán đó. */
+export const decideSuggestion = (
+  token: string,
+  id: string,
+  status: "approved" | "rejected",
+  sameAs?: string,
+) => call<unknown>(token, `/suggestions/${id}`, "PUT", { status, same_as: sameAs ?? null });
+
+export async function getSuggestionPhoto(token: string, name: string) {
+  const response = await fetch(`${API}/admin/suggestions/photos/${name}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new ApiError(response.status, "Không tải được ảnh");
+  return response.blob();
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readIntent } from "./intent.ts";
+import { readIntent, wantsNewPlace } from "./intent.ts";
 import { backedFirst, splitByOpening, takesEmergencies } from "./services.ts";
 
 const service = (kind: string, urgent = false) => ({ type: "service", kind, urgent });
@@ -53,4 +53,22 @@ test("nơi có từ hai nguồn đứng trước; bệnh viện vẫn theo độ
   assert.deepEqual(backedFirst([near, far, reviewed]).map((p) => p.name), [far.name, reviewed.name, near.name]);
   const hospitals = [near, far].map((p) => ({ ...p, category: "hospital" }));
   assert.deepEqual(backedFirst(hospitals).map((p) => p.name), [near.name, far.name]);
+});
+
+test("muốn đánh giá hoặc thêm quán mà bản đồ chưa có thì mở form thêm quán", () => {
+  for (const said of [
+    "tôi muốn đánh giá quán mới",
+    "Mình muốn thêm quán",
+    "thêm một quán vào bản đồ",
+    "quán này chưa có trên bản đồ",
+    "review quán mới giúp mình",
+    "toi muon danh gia quan moi",
+    "them quan",
+  ])
+    assert.equal(wantsNewPlace(said), true, said);
+});
+
+test("tìm quán, hỏi quán mới mở thì không phải thêm quán", () => {
+  for (const said of ["tìm quán cafe yên tĩnh", "quán mới mở gần đây", "đánh giá quán ở Cầu Giấy thế nào", "hôm nay ăn gì", ""])
+    assert.equal(wantsNewPlace(said), false, said);
 });

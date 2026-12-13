@@ -50,6 +50,26 @@ const DINING = rule(["quán", "cafe", "cà phê", "coffee", "ăn", "uống", "l�
 const DIRECTIONS =
   /^(?:(?:cho|chỉ|dẫn) (?:mình|tôi|tớ|em)? ?)?(?:chỉ |dẫn |chi |dan )?(?:đường|duong)(?: đi| di)? (?:tới|đến|ra|toi|den) (?:quán |quan )?(.{2,60}?)(?: (?:nhé|nha|với|đi|giúp mình|giúp tôi|được không|nhe|voi))?\s*[?.!]*$/u;
 
+/**
+ * Người dùng muốn đánh giá hoặc thêm một quán mà bản đồ chưa có ("tôi muốn đánh giá quán mới",
+ * "thêm quán", "quán này chưa có trên map"). Chỉ nhận câu ngắn, rõ ý.
+ */
+const NEW_PLACE = [
+  /(?<!\p{L})(?:đánh giá|review|chấm|thêm|đóng góp|báo|đề xuất|nhập|đăng)(?: một| 1)? (?:quán|nơi|chỗ|địa điểm|cafe|cà phê) (?:mới|chưa có|ngoài)/u,
+  /(?<!\p{L})(?:thêm|đóng góp|đề xuất|nhập) (?:một |1 )?(?:quán|nơi|chỗ|địa điểm)(?!\p{L})/u,
+  /(?<!\p{L})(?:quán|nơi|chỗ|địa điểm) (?:này )?(?:mới )?chưa (?:có|thấy) (?:trên|ở|trong) (?:bản đồ|map|app|ứng dụng)/u,
+  /(?<!\p{L})(?:đánh giá|review|chấm) (?:quán|nơi|chỗ) (?:mà |nào )?(?:bản đồ|map|app) chưa có/u,
+];
+
+export function wantsNewPlace(message: string): boolean {
+  const text = message.normalize("NFC").toLowerCase().trim().replace(/\s+/g, " ");
+  if (!text || text.length > SHORT) return false;
+  // Gõ không dấu thì thử lại với bản có dấu tương ứng không thể, nên so từng cụm không dấu.
+  if (NEW_PLACE.some((r) => r.test(text))) return true;
+  if (bare(text) !== text) return false;
+  return /(?<![a-z])(?:danh gia|review|cham|them|dong gop|de xuat|nhap)(?: mot| 1)? (?:quan|noi|cho|dia diem|cafe) (?:moi|chua co)(?![a-z])|(?<![a-z])them (?:mot |1 )?(?:quan|noi|cho|dia diem)(?![a-z])|chua co tren (?:ban do|map|app)/.test(text);
+}
+
 export function readIntent(message: string): Intent | null {
   const text = message.normalize("NFC").toLowerCase().trim().replace(/\s+/g, " ");
   if (!text || text.length > SHORT) return null;

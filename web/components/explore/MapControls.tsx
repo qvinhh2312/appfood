@@ -7,7 +7,7 @@ import { Logo } from "./Logo";
 
 /** onMap: nút nằm trơ trên bản đồ thì to hơn và đảo màu (mực trên nền sáng, trắng trên nền tối). */
 export function RoundButton({ label, onClick, pressed, onMap, children }: { label: string; onClick: () => void; pressed?: boolean; onMap?: boolean; children: React.ReactNode }) {
-  const size = onMap ? "size-12 ring-2 ring-card shadow-[0_4px_14px_rgb(10_12_24/0.4)] [&_svg]:size-6" : "size-10 puff";
+  const size = onMap ? "size-11 md:size-12 ring-2 ring-card shadow-[0_4px_14px_rgb(10_12_24/0.4)] [&_svg]:size-[22px] md:[&_svg]:size-6" : "size-10 puff";
   const colour = pressed ? "bg-pink text-pink-foreground" : onMap ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground";
   return (
     <button
@@ -36,11 +36,13 @@ type Props = {
   onMine: () => void;
   onOpenOnly: () => void;
   onLocate: () => void;
+  /** Điện thoại: nút đặt ở góc phải của hàng thay cho nút "Quanh tôi". */
+  corner?: React.ReactNode;
   className?: string;
 };
 
 /** Hàng lọc nổi ngay trên thanh biểu tượng: xem của ai, đang mở, quanh tôi. */
-export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFollowing, onMine, onOpenOnly, onLocate, className = "" }: Props) {
+export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFollowing, onMine, onOpenOnly, onLocate, corner, className = "" }: Props) {
   const whose = tab === "people" ? "Theo dõi" : tab === "gu" ? "Của bạn" : tab === "list" ? "Danh sách" : "Mọi người";
   const choices = [
     { label: "Mọi người", on: tab === "explore" || tab === "top", pick: onEveryone },
@@ -68,6 +70,9 @@ export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFol
       <button type="button" aria-pressed={openOnly} onClick={onOpenOnly} className={`${PILL} ${openOnly ? "bg-primary text-primary-foreground" : "bg-card text-card-foreground"}`}>
         <Clock aria-hidden className="size-4" strokeWidth={2.5} /> Đang mở
       </button>
+      {corner ? (
+        <span className="ml-auto flex">{corner}</span>
+      ) : (
       <button
         type="button"
         aria-label={locating ? "Đang định vị" : "Quanh tôi"}
@@ -75,10 +80,11 @@ export function FilterPills({ tab, openOnly, nearMe, locating, onEveryone, onFol
         aria-pressed={nearMe}
         onClick={onLocate}
         disabled={locating}
-        className={`tap pointer-events-auto ml-auto flex size-12 shrink-0 items-center justify-center rounded-full shadow-[0_4px_14px_rgb(10_12_24/0.4)] ring-2 ring-card transition-[scale] active:scale-95 ${nearMe ? "bg-pink text-pink-foreground" : "bg-primary text-primary-foreground"}`}
+        className={`tap pointer-events-auto ml-auto flex size-11 shrink-0 md:size-12 items-center justify-center rounded-full shadow-[0_4px_14px_rgb(10_12_24/0.4)] ring-2 ring-card transition-[scale] active:scale-95 ${nearMe ? "bg-pink text-pink-foreground" : "bg-primary text-primary-foreground"}`}
       >
         {locating ? <LoaderCircle aria-hidden className="size-6 animate-spin" /> : <Navigation aria-hidden className="size-[22px] fill-current" />}
       </button>
+      )}
     </div>
   );
 }

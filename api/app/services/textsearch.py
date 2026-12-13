@@ -19,6 +19,8 @@ from app.tags import label_of
 
 NEAR_RADIUS_M = 1500  # "gần X": quanh X
 STREET_RADIUS_M = 5000  # "trên đường X": đủ dài cho cả con đường
+# Tìm tên chưa chọn vùng: cả thành phố (Hà Nội nội thành rộng chưa tới 30 km), gần trước.
+CITY_WIDE_M = 40_000
 SIMILAR = 0.5  # độ giống tối thiểu khi gõ sai chính tả
 MIN_FUZZY = 4
 KIND_LABELS = {"restaurant": "Quán ăn", "cafe": "Cafe"}
@@ -104,6 +106,8 @@ async def search(
     if parsed.tags or parsed.price:
         found = await _by_criteria(session, body, parsed, area, taste)
     else:
+        if body.city_wide and not spot:
+            area = area.model_copy(update={"radius_m": CITY_WIDE_M})
         found = await _by_name(session, body, parsed, area)
     return TextSearchResult(understood=understood, category=parsed.category, center=center, **found)
 

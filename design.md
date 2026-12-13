@@ -857,3 +857,26 @@ trang Google Maps.
 - Không trộn điểm sao của Google vào đánh giá trong app.
 - Trước khi công khai: điều khoản không cho bày nội dung Places API trên bản đồ không phải của Google
   (app dùng MapLibre, OpenFreeMap), nên mọi thứ lấy từ đây phải gỡ hoặc đổi cách làm.
+
+## 47. Thêm quán chưa có trên bản đồ, tìm tên trước rồi mới khoanh vùng (13/12/2026)
+
+Người dùng biết một quán mà bản đồ chưa có thì bấm "Thêm quán" (dưới thanh tìm kiếm ở điện
+thoại; cạnh "Xếp hạng" ở máy tính) hoặc nói với trợ lý "tôi muốn đánh giá quán mới". Cần đăng nhập.
+
+- Form: tên, cafe hay quán ăn, chỗ quán đứng (chạm bản đồ hoặc "Tôi đang ở quán"), sao, lời đánh giá,
+  hợp với ai (tag lấy từ `GET /tags`), giờ mở, địa chỉ, tối đa 4 ảnh.
+- Bấm lưu thì máy chủ tìm quán **cùng tên trong 50 m** (`POST /suggestions/same`; người dùng đề 5 m,
+  nhưng GPS điện thoại và chạm tay trên bản đồ lệch hơn thế nên 5 m gần như không bao giờ khớp).
+  Có thì hiện tên, địa chỉ, ảnh quán đó để đối chiếu: đúng thì đánh giá đi vào quán có sẵn
+  (đường đánh giá bình thường, vẫn chờ duyệt), không phải thì gửi thành quán mới. Không có quán
+  trùng thì cho xem lại thông tin rồi mới gửi.
+- Quán mới nằm ở bảng `place_suggestions` (migration 0022), trạng thái `pending`, chờ người quản trị
+  ở `/admin`, tab "Quán mới": duyệt thành quán (`source = user`, nguồn ghi "Người dùng đề xuất", kèm
+  đánh giá đã duyệt của người gửi), chọn "Là quán này" cho quán cùng tên trong 150 m, hoặc từ chối
+  (xoá ảnh). Chưa duyệt thì không hiện trên bản đồ. Giới hạn 5 quán mỗi người mỗi ngày, 200 mỗi ngày
+  cả hệ thống, tối đa 10 quán chờ duyệt mỗi người, toạ độ phải nằm trong vùng Hà Nội.
+- Tìm theo tên khi chưa chọn vùng: lấy mọi quán khớp trong thành phố (`city_wide`, 40 km), gần
+  trước; người dùng chọn vùng hoặc bán kính sau thì mới khoanh lại.
+- Thanh biểu tượng đáy trên điện thoại bỏ khung, biểu tượng nhỏ hơn, bỏ bệnh viện (cần gấp vẫn tìm
+  được qua trợ lý và ô tìm); nút đổi giao diện sáng tối ở góc hàng lọc, nút định vị ở cột công cụ.
+

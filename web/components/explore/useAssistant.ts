@@ -9,7 +9,7 @@ import type { Criteria } from "@/lib/criteria";
 import type { LatLng } from "@/lib/distance";
 import type { Area as Circle } from "@/lib/geo";
 import { followUp } from "@/lib/followup";
-import { readIntent, type Intent } from "@/lib/intent";
+import { readIntent, wantsNewPlace, type Intent } from "@/lib/intent";
 import type { Question } from "@/lib/questions";
 import { splitByOpening, startRadius } from "@/lib/services";
 import { addResult } from "@/lib/suggestions";
@@ -68,10 +68,12 @@ type Options = {
   onPin: (place: { label: string; lat: number; lng: number; radius_m: number }, need: string) => void;
   /** Kết quả của lượt đang chạy; nhiều phần tử khi kế hoạch có nhiều chặng. */
   onResults: (results: RankedResult[]) => void;
+  /** Người dùng muốn đánh giá quán mới: mở form thêm quán. */
+  onAddPlace?: () => void;
 };
 
 /** Cuộc trò chuyện với trợ lý thật (POST /chat, trả từng sự kiện). */
-export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }: Options) {
+export function useAssistant({ me, circle, criteria, pinned, onPin, onResults, onAddPlace }: Options) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   /** Đã có gợi ý rồi, các câu đang hỏi chỉ để lọc thêm, bỏ qua được. */
@@ -106,6 +108,14 @@ export function useAssistant({ me, circle, criteria, pinned, onPin, onResults }:
       setQuestions([]);
       setRanking(null);
       setMessages((list) => [...list, { from: "me", text: message }, { from: "bot", text: "", card, asked: message }]);
+      return;
+    }
+    // "Tôi muốn đánh giá quán mới": mở form thêm quán, không cần AI.
+    if (!direct && !answer && onAddPlace && wantsNewPlace(message)) {
+      setQuestions([]);
+      setRanking(null);
+      setMessages((list) => [...list, { from: "me", text: message }, { from: "bot", text: "Được nè, mình mở form để bạn thêm quán. Bạn điền tên, chọn chỗ quán đứng trên bản đồ, chấm sao rồi gửi nhé." }]);
+      onAddPlace();
       return;
     }
     // Hết xăng, ốm, xin đường: làm ngay trên máy, không chờ và không tốn lượt AI.

@@ -28,6 +28,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Email, mật khẩu đã băm (hoặc mã tài khoản Google), tên, năm sinh, và những gì bạn tự khai thêm: giới tính, sở thích, nhu cầu.",
       "Quán thích, không thích, ghi chú, danh sách bạn đặt tên, đánh giá bạn bấm hữu ích, người bạn theo dõi và người bạn đã chặn.",
       "Đánh giá và ảnh bạn gửi. Ảnh được ghi lại không còn thông tin vị trí chụp.",
+      "Quán bạn thêm vì bản đồ chưa có: tên, chỗ quán đứng bạn chọn trên bản đồ (hoặc từ vị trí của bạn lúc bấm), địa chỉ, giờ mở, điều quán hợp với ai, sao, lời đánh giá và ảnh. Chúng chờ người quản trị duyệt; chưa duyệt thì chỉ bạn và người quản trị thấy. Bạn thêm tối đa 5 quán mỗi ngày.",
       "Lịch sử hỏi trợ lý, giữ khoảng 180 ngày, xoá từng cuộc được. Vùng đã tìm trong lịch sử được làm tròn khoảng 100 m.",
       "Chỉ nhận người từ 16 tuổi.",
     ],
@@ -40,7 +41,8 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Danh sách mặc định riêng tư. Bạn tạo link chia sẻ thì ai có link đều xem được tên bạn, tên danh sách và các quán trong đó, không cần đăng nhập, dù hồ sơ của bạn kín. Ghi chú không đi kèm. Tắt link thì link cũ không mở được nữa.",
       "Bấm hữu ích ở một đánh giá thì người khác chỉ thấy tổng số lượt, không thấy ai bấm.",
       "Mức hợp gu giữa bạn và một hồ sơ công khai được tính từ đánh giá đã duyệt của hai bên ở cùng quán; chỉ người đang xem thấy con số giữa họ và hồ sơ đó. Bật công khai thì người khác cũng thấy được họ hợp gu với bạn bao nhiêu.",
-      "Người quản trị đọc đánh giá và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá, chuyển hồ sơ của bạn về kín và tắt các link danh sách.",
+      "Quán bạn thêm được duyệt thì thành quán trên bản đồ, kèm đánh giá của bạn (tên hiển thị và ảnh), ai cũng thấy. Bị từ chối thì ảnh bị xoá hẳn. Khi bạn bấm lưu, máy chủ đối chiếu tên và chỗ bạn chọn với quán đã có trong vòng 50 m; bạn xác nhận cùng quán thì đánh giá của bạn đi vào quán đó.",
+      "Người quản trị đọc đánh giá, quán bạn thêm và ảnh để duyệt. Khi xử lý báo cáo, họ có thể gỡ đánh giá, chuyển hồ sơ của bạn về kín và tắt các link danh sách.",
     ],
   },
   {
@@ -89,7 +91,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
   {
     title: "Xoá",
     items: [
-      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán thích và không thích, ghi chú, trò chuyện, đánh giá, ảnh, lượt bấm hữu ích, báo cáo bạn đã gửi và danh sách chặn bị xoá theo.",
+      "Xoá tài khoản ở mục Mật khẩu và bảo mật: quán thích và không thích, ghi chú, trò chuyện, đánh giá, quán bạn thêm còn chờ duyệt, ảnh, lượt bấm hữu ích, báo cáo bạn đã gửi và danh sách chặn bị xoá theo.",
       "Bản sao lưu để phòng hỏng máy chủ còn giữ dữ liệu cũ cho tới khi bị bản mới đẩy ra (giữ 14 bản gần nhất).",
     ],
   },
@@ -106,7 +108,7 @@ export default function Page() {
         <header className="space-y-2">
           <h1 className="font-heading text-2xl leading-snug font-bold">Quyền riêng tư</h1>
           <p className="text-base text-pretty">Ngõ Ngon đang chạy thử. Trang này nói thật app lưu gì, gửi gì ra ngoài, ai thấy và bạn xoá thế nào.</p>
-          <p className="text-sm text-muted-foreground">Cập nhật ngày 11/12/2026.</p>
+          <p className="text-sm text-muted-foreground">Cập nhật ngày 13/12/2026.</p>
         </header>
         {SECTIONS.map((section) => (
           <section key={section.title} className="space-y-2">

@@ -26,6 +26,7 @@ from app.routers import (
     route,
     search,
     social,
+    suggestions,
     top,
 )
 from app.routers.chat import get_redis
@@ -106,6 +107,8 @@ app.include_router(reports.router)
 app.include_router(reports.admin)
 app.include_router(lists.router)
 app.include_router(criteria.router)
+app.include_router(suggestions.router)
+app.include_router(suggestions.admin)
 
 
 @app.get("/tags")

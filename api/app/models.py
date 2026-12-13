@@ -361,6 +361,32 @@ class Review(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PlaceSuggestion(Base):
+    """Quán người dùng biết mà bản đồ chưa có; duyệt xong mới thành quán thật."""
+
+    __tablename__ = "place_suggestions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(16))  # restaurant | cafe
+    geom = mapped_column(Geography("POINT", srid=4326, spatial_index=False), nullable=False)
+    address: Mapped[str | None] = mapped_column(Text)
+    opening_hours: Mapped[str | None] = mapped_column(Text)  # chuỗi kiểu OSM: "Mo-Su 07:00-22:00"
+    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    rating: Mapped[float] = mapped_column(Numeric(2, 1, asdecimal=False))
+    body: Mapped[str | None] = mapped_column("text", Text)
+    photos: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    author_name: Mapped[str | None] = mapped_column(Text)
+    author_hash: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), server_default="pending")
+    place_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class ReviewHelpful(Base):
     """Người đăng nhập thấy đánh giá này hữu ích. Dùng để xếp đánh giá và ảnh."""
 

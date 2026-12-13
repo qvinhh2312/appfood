@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { SavedSearch } from "@/lib/account";
 import type { TopAsk } from "@/lib/chatApi";
-import { readIntent } from "@/lib/intent";
+import { readIntent, wantsNewPlace } from "@/lib/intent";
 import { composeAnswers, shownAnswers, toggle, type Question } from "@/lib/questions";
 import { BranchCard, InfoCard, ServiceCard, type CardActions } from "./Cards";
 import { ChatHistory } from "./ChatHistory";
@@ -104,7 +104,7 @@ function Panel({ open, side, width, tall, onTall, actions, enabled, assistant, f
 
   const asking = !busy && questions.length > 0;
 
-  const usable = !busy && (enabled || !!readIntent(text));
+  const usable = !busy && (enabled || !!readIntent(text) || wantsNewPlace(text));
 
   return (
     <section
