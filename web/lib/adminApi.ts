@@ -275,6 +275,8 @@ export type AdminSuggestion = {
   text: string | null;
   photos: string[];
   author_name: string | null;
+  /** Cách liên lạc người gửi để lại. */
+  contact: string | null;
   status: LinkStatus;
   created_at: string;
   signals: string[];

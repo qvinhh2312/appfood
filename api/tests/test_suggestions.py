@@ -155,3 +155,35 @@ def test_daily_limit_on_new_places(site, people, around, monkeypatch):
     mine = signed(people())
     assert send(site, mine, name="Quán Một").status_code == 202
     assert send(site, mine, name="Quán Hai").status_code == 429
+
+
+@needs_db
+def test_owner_sees_and_edits_a_pending_place_and_leaves_contact(site, people, around):
+    mine, other = signed(people()), signed(people())
+    sent = send(site, mine, text="Bản đầu", contact="Zalo 0900000000")
+    assert sent.status_code == 202, sent.text
+    item = site.get("/suggestions/mine", headers=mine).json()[0]
+    assert item["contact"] == "Zalo 0900000000" and item["lat"] == NEW["lat"] and item["photos"]
+    old = item["photos"][0]
+    assert site.get(f"/suggestions/mine/photos/{old}", headers=mine).status_code == 200
+    assert site.get(f"/suggestions/mine/photos/{old}", headers=other).status_code == 404
+    assert site.get(f"/photos/{old}").status_code == 404  # chưa duyệt thì người lạ không thấy
+
+    url = f"/suggestions/{item['id']}"
+    data = {**NEW, "name": "Quán Hẻm Nhỏ Sửa", "text": "Bản sửa", "contact": "a@b.vn"}
+    assert site.put(url, headers=other, data=data).status_code == 404
+    done = site.put(url, headers=mine, data={**data, "keep": old})
+    assert done.status_code == 200, done.text
+    assert done.json()["name"] == "Quán Hẻm Nhỏ Sửa" and done.json()["photos"] == [old]
+    # Bỏ ảnh cũ, thêm ảnh mới.
+    files = [("photos", ("b.jpg", jpeg(), "image/jpeg"))]
+    again = site.put(url, headers=mine, data=data, files=files).json()
+    assert again["photos"] != [old] and len(again["photos"]) == 1 and again["contact"] == "a@b.vn"
+    assert site.get(f"/suggestions/mine/photos/{old}", headers=mine).status_code == 404
+    queue = site.get("/admin/suggestions", headers=ADMIN).json()
+    shown = next(s for s in queue if s["id"] == item["id"])
+    assert shown["text"] == "Bản sửa" and shown["contact"] == "a@b.vn"
+
+    site.put(f"/admin/suggestions/{item['id']}", headers=ADMIN, json={"status": "rejected"})
+    assert site.put(url, headers=mine, data=data).status_code == 409  # đã xử lý thì không sửa
+    assert site.put(url, headers=mine, data={**data, "category": "gara"}).status_code in (409, 422)

@@ -877,6 +877,12 @@ thoại; cạnh "Xếp hạng" ở máy tính) hoặc nói với trợ lý "tôi
   cả hệ thống, tối đa 10 quán chờ duyệt mỗi người, toạ độ phải nằm trong vùng Hà Nội.
 - Tìm theo tên khi chưa chọn vùng: lấy mọi quán khớp trong thành phố (`city_wide`, 40 km), gần
   trước; người dùng chọn vùng hoặc bán kính sau thì mới khoanh lại.
+- Form có ô nhập tay toạ độ ("Tôi có toạ độ", dán "21.0367, 105.7826" từ Google Maps cũng được) và ô
+  "Cách liên lạc với bạn" (không bắt buộc, chỉ admin thấy, cột `contact`, migration 0023).
+- Phiếu đã gửi nằm ở hồ sơ, mục Đánh giá: thấy trạng thái từng quán; còn chờ duyệt thì sửa được
+  (`PUT /suggestions/{id}`), duyệt xong thì khoá.
+- Thanh biểu tượng đáy trên điện thoại bỏ khung và bỏ cả lớp nền mờ dần; hàng loại nơi xếp theo vòm
+  cung (mục giữa nhô cao nhất), lướt thì trượt chậm theo vòm.
 - Thanh biểu tượng đáy trên điện thoại bỏ khung, biểu tượng nhỏ hơn, bỏ bệnh viện (cần gấp vẫn tìm
   được qua trợ lý và ô tìm); nút đổi giao diện sáng tối ở góc hàng lọc, nút định vị ở cột công cụ.
 

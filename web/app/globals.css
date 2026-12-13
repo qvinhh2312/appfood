@@ -281,9 +281,19 @@ body {
   }
 }
 
-/* Màn đầu: thanh biểu tượng nổi trên một lớp nền mờ dần, để chữ đọc được mà bản đồ vẫn liền. */
-@utility dock-veil {
-  background: linear-gradient(to top, var(--card) 58%, color-mix(in srgb, var(--card) 82%, transparent) 80%, transparent);
+/* Nhãn thanh biểu tượng nằm thẳng trên bản đồ (điện thoại không còn lớp nền): quầng cùng màu thẻ để đọc được. */
+.dock-label {
+  text-shadow:
+    0 0 3px var(--card),
+    0 0 3px var(--card),
+    0 0 6px var(--card),
+    1px 1px 1px var(--card),
+    -1px -1px 1px var(--card);
+}
+@media (min-width: 768px) {
+  .dock-label {
+    text-shadow: none;
+  }
 }
 
 /* Chữ đặt thẳng trên bản đồ: quầng cùng màu nền để đọc được trên đường và nhà. */

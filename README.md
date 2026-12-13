@@ -371,7 +371,7 @@ Chất lượng ô tìm kiếm đo bằng bộ 50 truy vấn, cách chạy và s
 | `GET /tags` | Danh sách tiêu chí theo loại quán |
 | `GET /review-criteria?category=restaurant\|cafe` | Bộ tiêu chí đánh giá đang dùng ([docs/taxonomy-v1.md](docs/taxonomy-v1.md)) |
 | `GET`, `POST /places/{id}/reviews`, `GET /photos/{tên}` | Đánh giá kèm ảnh. Gửi lại là sửa bản cũ và chờ duyệt lại; `criteria` dạng `mã:good` hoặc `mã:bad`, `drop` là ảnh cũ muốn bỏ |
-| `POST /suggestions/same`, `POST /suggestions`, `GET /suggestions/mine` | Thêm quán mà bản đồ chưa có (cần đăng nhập): tìm quán cùng tên trong 50 m để người dùng đối chiếu; gửi quán mới (tên, loại, toạ độ, sao, lời, giờ, ảnh) và chờ duyệt, tối đa 5 quán mỗi ngày |
+| `POST /suggestions/same`, `POST /suggestions`, `GET /suggestions/mine`, `PUT /suggestions/{id}` | Thêm quán mà bản đồ chưa có (cần đăng nhập): tìm quán cùng tên trong 50 m để người dùng đối chiếu; gửi quán mới (tên, loại, toạ độ, sao, lời, giờ, ảnh) và chờ duyệt, tối đa 5 quán mỗi ngày; `contact` là cách liên lạc người gửi để lại (chỉ admin thấy); `PUT` sửa quán còn chờ duyệt (`keep` là ảnh cũ giữ lại) |
 | `GET /places/{id}/reviews/mine`, `GET /places/{id}/profile` | Đánh giá của chính mình để sửa; khen chê theo tiêu chí và mức đã trả của quán |
 | `POST /me/events`, `/me/note`, `/me/profile`, `/me/suggest`, `/me/forget` | Gu ẩn danh: ghi nhớ, xem, gợi ý, xoá |
 | `GET /top`, `GET /top/best`, `POST /places/{id}/hit` | Bảng xếp hạng, quán được vinh danh; đếm lượt xem, hỏi đường ẩn danh |

@@ -6,7 +6,7 @@ import { KINDS } from "./kinds";
 import { ScrollRow } from "./ScrollRow";
 
 /** Chiều cao thanh biểu tượng trên điện thoại (px), chưa tính safe area. */
-export const DOCK_HEIGHT = 72;
+export const DOCK_HEIGHT = 84;
 
 export type Tab = "explore" | "top" | "gu" | "people" | "list";
 
@@ -43,7 +43,7 @@ function DockButton({ item, className }: { item: Item; className: string }) {
       <span className={`flex size-11 md:size-12 items-center justify-center rounded-full transition-colors duration-200 ${item.on ? "bg-pink" : item.ring ? "ring-2 ring-pink" : "group-hover:bg-muted"}`}>
         <img src={icon3d(item.icon)} alt="" width={36} height={36} draggable={false} className={FLOAT} />
       </span>
-      <span className={`text-[12px] leading-[1.35] whitespace-nowrap ${item.on || item.ring ? "font-bold" : "font-medium group-hover:font-bold"}`}>{item.short}</span>
+      <span className={`dock-label text-[12px] leading-[1.35] whitespace-nowrap ${item.on || item.ring ? "font-bold" : "font-medium group-hover:font-bold"}`}>{item.short}</span>
     </button>
   );
 }
@@ -67,9 +67,9 @@ export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
         <DockButton item={{ key: "gu", icon: "heart", label: "Gu", short: "Gu", on: tab === "gu", onClick: onGu }} className="w-full" />
       </div>
       <div className={`${BOX} pointer-events-auto min-w-0`}>
-        <ScrollRow label="Loại nơi muốn tìm" className="!gap-0.5 px-1 pt-2 pb-1 md:px-1.5 md:pt-2.5">
+        <ScrollRow label="Loại nơi muốn tìm" arch={16} className="!gap-0.5 px-1 pt-6 pb-1 md:px-1.5 md:pt-2.5">
           {places.map((item) => (
-            <DockButton key={item.key} item={item} className="min-w-[56px] shrink-0 snap-start md:min-w-[60px]" />
+            <DockButton key={item.key} item={item} className="min-w-[56px] shrink-0 snap-center transition-[translate,scale] duration-500 ease-out motion-reduce:transition-none md:min-w-[60px] md:snap-start" />
           ))}
         </ScrollRow>
       </div>

@@ -26,6 +26,7 @@ import {
 } from "@/lib/account";
 import { dropGuestDevice, forgetHistory, guestDevice, useDevice } from "@/lib/me";
 import { photoUrl } from "@/lib/reviews";
+import { KIND_LABEL, listMine, type Mine } from "@/lib/suggest";
 import { Chips, FIELD, GenderField, LABEL, PersonalField, TasteFields, useOptions } from "./AboutFields";
 import { GoogleButton } from "./GoogleButton";
 import { useProfile } from "./Preference";
@@ -46,10 +47,16 @@ const MEMBER: [Section, string][] = [
   ["security", "Bảo mật"],
 ];
 
-type Props = { section: Section | null; onSection: (section: Section | null) => void; onPlace: (id: string) => void };
+type Props = {
+  section: Section | null;
+  onSection: (section: Section | null) => void;
+  onPlace: (id: string) => void;
+  /** Mở form sửa một quán đã gửi còn chờ duyệt. */
+  onEditSuggestion?: (item: Mine) => void;
+};
 
 /** Hồ sơ cá nhân: đăng nhập, thông tin, sở thích, đánh giá đã gửi và bảo mật. */
-export function AccountDialog({ section, onSection, onPlace }: Props) {
+export function AccountDialog({ section, onSection, onPlace, onEditSuggestion }: Props) {
   const account = useAccount();
   const tabs = account ? MEMBER : GUEST;
   // Đăng nhập hay đăng xuất ngay trong hộp: chuyển sang phần tương ứng của bên kia.
@@ -83,6 +90,10 @@ export function AccountDialog({ section, onSection, onPlace }: Props) {
                   onSection(null);
                   onPlace(id);
                 }}
+                onEdit={onEditSuggestion && ((item) => {
+                  onSection(null);
+                  onEditSuggestion(item);
+                })}
               />
             ) : current === "security" ? (
               <Security account={account} />
@@ -666,8 +677,45 @@ function DeleteForm({ google }: { google: boolean }) {
 
 const STATUS = { pending: "Đang chờ duyệt", approved: "Đã hiện", rejected: "Không được duyệt" };
 
-function MyReviews({ email, onPlace }: { email: string; onPlace: (id: string) => void }) {
+const SENT = { pending: "Đang chờ duyệt", approved: "Đã lên bản đồ", rejected: "Không được duyệt" };
+
+/** Quán bạn đã gửi vì bản đồ chưa có. Còn chờ duyệt thì sửa được. */
+function SentPlaces({ email, onEdit }: { email: string; onEdit?: (item: Mine) => void }) {
+  const sent = useQuery({ queryKey: ["my-suggestions", email], queryFn: listMine, retry: false });
+  if (!sent.data?.length) return null;
+  return (
+    <section aria-labelledby="sent-title" className="mt-4 border-t border-border pt-4">
+      <h3 id="sent-title" className="font-heading text-lg font-bold">
+        Phiếu đã gửi
+      </h3>
+      <p className="text-sm text-muted-foreground">Quán bạn thêm vì bản đồ chưa có. Còn chờ duyệt thì bạn sửa được.</p>
+      <ul>
+        {sent.data.map((item) => (
+          <li key={item.id} className="space-y-1 border-t border-border py-3 first:border-t-0">
+            <p className="font-heading text-lg leading-snug font-semibold break-words">{item.name}</p>
+            <p className="flex flex-wrap items-center gap-x-3 text-sm">
+              <Stars value={item.rating} />
+              <span className="text-muted-foreground">
+                {KIND_LABEL[item.category]} · {new Date(item.created_at).toLocaleDateString("vi-VN")}
+              </span>
+              <span className="font-medium">{SENT[item.status]}</span>
+            </p>
+            {item.text && <p className="text-sm break-words whitespace-pre-line">{item.text}</p>}
+            {item.status === "pending" && onEdit && (
+              <Button variant="outline" className="h-11" onClick={() => onEdit(item)}>
+                Sửa phiếu này
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function MyReviews({ email, onPlace, onEdit }: { email: string; onPlace: (id: string) => void; onEdit?: (item: Mine) => void }) {
   const reviews = useQuery({ queryKey: ["my-reviews", email], queryFn: myReviews });
+  const sent = <SentPlaces email={email} onEdit={onEdit} />;
   if (reviews.isPending) return <p className="text-sm text-muted-foreground">Đang tải đánh giá…</p>;
   if (reviews.isError)
     return (
@@ -679,8 +727,14 @@ function MyReviews({ email, onPlace }: { email: string; onPlace: (id: string) =>
       </div>
     );
   if (!reviews.data.length)
-    return <p className="py-4 text-center text-sm text-pretty text-muted-foreground">Chưa có đánh giá nào gửi từ tài khoản này. Mở một quán rồi bấm &quot;Viết đánh giá&quot; nhé.</p>;
+    return (
+      <>
+        <p className="py-4 text-center text-sm text-pretty text-muted-foreground">Chưa có đánh giá nào gửi từ tài khoản này. Mở một quán rồi bấm &quot;Viết đánh giá&quot; nhé.</p>
+        {sent}
+      </>
+    );
   return (
+    <>
     <ul>
       {reviews.data.map((review) => (
         <li key={review.id} className="space-y-1 border-t border-border py-3 first:border-t-0 first:pt-0">
@@ -704,5 +758,7 @@ function MyReviews({ email, onPlace }: { email: string; onPlace: (id: string) =>
         </li>
       ))}
     </ul>
+    {sent}
+    </>
   );
 }

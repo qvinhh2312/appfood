@@ -36,6 +36,7 @@ import { KINDS } from "./kinds";
 import { ListPanel } from "./Lists";
 import { PinGuide } from "./PinGuide";
 import { AddPlace } from "./AddPlace";
+import type { Mine } from "@/lib/suggest";
 import { AskPill, FilterPills, RoundButton } from "./MapControls";
 import { PeoplePanel, useProfileOf } from "./PeoplePanel";
 import { PlaceActions, PlaceDetailView, PlaceRows } from "./Places";
@@ -107,6 +108,8 @@ export function ExploreScreen() {
   const [adding, setAdding] = useState(false);
   const [addAt, setAddAt] = useState<LatLng | null>(null);
   const [addPick, setAddPick] = useState(false);
+  /** Phiếu đã gửi, còn chờ duyệt, đang được sửa. */
+  const [editing, setEditing] = useState<Mine | null>(null);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { me, request } = useLocation();
@@ -1133,7 +1136,7 @@ export function ExploreScreen() {
             covered={wide ? { left: home || guide ? 0 : LIST_WIDTH, right: chatSide ? CHAT_WIDTH + 24 : detailOpen ? DETAIL_WIDTH + 24 : 0 } : undefined}
             fitKey={fitKey}
             me={me}
-            pending={areaOpen ? (point?.at ?? null) : adding ? addAt : null}
+            pending={areaOpen ? (point?.at ?? null) : adding || editing ? addAt : null}
             fitRows={topping ? rankRows.length > 0 : gu ? savedRows.length > 0 : social ? friends.length > 0 : inList ? listRows.length > 0 : exploring && (picks !== null || typed !== "" || area.type === "district")}
             onSelect={select}
             onDrop={(at) => (addPick ? (setAddAt(at), setAddPick(false)) : choosePoint({ from: "pin", label: "Quanh điểm bạn ghim", at }))}
@@ -1236,8 +1239,10 @@ export function ExploreScreen() {
         </div>
       )}
 
-      {adding && (
+      {(adding || editing) && (
         <AddPlace
+          key={editing?.id ?? "new"}
+          edit={editing}
           at={addAt}
           onAt={setAddAt}
           picking={addPick}
@@ -1246,6 +1251,8 @@ export function ExploreScreen() {
           catalog={tags.data}
           onClose={() => {
             setAdding(false);
+            setEditing(null);
+            queries.invalidateQueries({ queryKey: ["my-suggestions"] });
             setAddAt(null);
             setAddPick(false);
           }}
@@ -1359,7 +1366,7 @@ export function ExploreScreen() {
                   {askPill}
                   {pills}
                 </div>
-                <nav aria-label="Điều hướng chính" className="dock-veil pointer-events-auto !mt-0 pt-2 pb-[calc(env(safe-area-inset-bottom)+4px)]" style={{ minHeight: DOCK_HEIGHT }}>
+                <nav aria-label="Điều hướng chính" className="pointer-events-auto !mt-0 pt-2 pb-[calc(env(safe-area-inset-bottom)+4px)]" style={{ minHeight: DOCK_HEIGHT }}>
                   {dock}
                 </nav>
               </div>
@@ -1435,7 +1442,15 @@ export function ExploreScreen() {
           if (picks && !wide) setSnap("half");
         }}
       />
-      <AccountDialog section={section} onSection={setSection} onPlace={(id) => void openPlace(id)} />
+      <AccountDialog
+        section={section}
+        onSection={setSection}
+        onPlace={(id) => void openPlace(id)}
+        onEditSuggestion={(item) => {
+          setAddAt({ lat: item.lat, lng: item.lng });
+          setEditing(item);
+        }}
+      />
     </main>
   );
 }

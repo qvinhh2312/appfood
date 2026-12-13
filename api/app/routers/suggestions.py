@@ -55,6 +55,8 @@ ADMIN_SAME_M = 150
 MAX_PENDING = 10
 MAX_TAGS = 8
 MAX_PHOTOS = 4
+EDIT_DAILY = 30
+EDIT_DAILY_TOTAL = 1000
 # Khung bao Hà Nội; ngoài đây thì chắc chắn chọn nhầm chỗ.
 BOX = (20.55, 105.30, 21.45, 106.10)  # nam, tây, bắc, đông
 
@@ -82,6 +84,18 @@ class MySuggestion(BaseModel):
     created_at: datetime
 
 
+class MineSuggestion(MySuggestion):
+    lat: float
+    lng: float
+    address: str | None
+    hours: str | None
+    tags: list[str]
+    rating: float
+    text: str | None
+    photos: list[str]
+    contact: str | None
+
+
 class AdminSuggestion(BaseModel):
     id: uuid.UUID
     name: str
@@ -95,6 +109,7 @@ class AdminSuggestion(BaseModel):
     text: str | None
     photos: list[str]
     author_name: str | None
+    contact: str | None
     status: str
     created_at: datetime
     signals: list[str]
@@ -163,6 +178,38 @@ async def same(
     return await near_same(session, body.name, body.lat, body.lng, SAME_M)
 
 
+def _check(
+    name: str, category: str, lat: float, lng: float, tags: list[str], hours: str, files: int
+) -> tuple[str, set[str], str | None]:
+    """Kiểm thông tin người dùng gửi, trả về tên gọn, tập tag và giờ mở đã làm sạch."""
+    name = " ".join(name.split())
+    if len(name) < 2:
+        raise HTTPException(422, "Bạn ghi tên quán nhé.")
+    if category not in CATEGORIES:
+        raise HTTPException(422, "Chọn quán là cafe hay quán ăn nhé.")
+    south, west, north, east = BOX
+    if not (south <= lat <= north and west <= lng <= east):
+        raise HTTPException(422, "Vị trí này nằm ngoài Hà Nội, bạn chọn lại nhé.")
+    chosen = set(tags)
+    if len(chosen) > MAX_TAGS or chosen - allowed_tags(category):
+        raise HTTPException(422, "Đặc điểm đã chọn không dùng cho loại quán này.")
+    if len(chosen & budget_tags(category)) > 1:
+        raise HTTPException(422, "Chỉ chọn một khoảng giá.")
+    raw_hours = hours.strip() or None
+    if raw_hours and parse_opening_hours(raw_hours) is None:
+        raise HTTPException(422, "Chưa đọc được giờ mở cửa. Ví dụ: 07:00-22:00 hoặc 24/7.")
+    if files > MAX_PHOTOS:
+        raise HTTPException(422, f"Tối đa {MAX_PHOTOS} ảnh.")
+    return name, chosen, raw_hours
+
+
+async def _read(files: list[UploadFile]) -> list[bytes]:
+    try:
+        return [photos.clean(await f.read(photos.MAX_BYTES + 1)) for f in files]
+    except photos.PhotoError as error:
+        raise HTTPException(422, str(error)) from error
+
+
 @router.post("", status_code=202)
 async def submit(
     request: Request,
@@ -174,6 +221,7 @@ async def submit(
     text: str = Form("", max_length=1000),
     address: str = Form("", max_length=200),
     hours: str = Form("", max_length=120),
+    contact: str = Form("", max_length=120),
     tags: list[str] = Form(default=[]),
     author_name: str = Form("", max_length=40),
     files: list[UploadFile] = File(default=[], alias="photos"),
@@ -181,24 +229,7 @@ async def submit(
     redis: Redis = Depends(get_redis),
     user: User = Depends(current_user),
 ):
-    name = " ".join(name.split())
-    if len(name) < 2:
-        raise HTTPException(422, "Bạn ghi tên quán nhé.")
-    if category not in CATEGORIES:
-        raise HTTPException(422, "Chọn quán là cafe hay quán ăn nhé.")
-    south, west, north, east = BOX
-    if not (south <= lat <= north and west <= lng <= east):
-        raise HTTPException(422, "Vị trí này nằm ngoài Hà Nội, bạn chọn lại trên bản đồ nhé.")
-    chosen = set(tags)
-    if len(chosen) > MAX_TAGS or chosen - allowed_tags(category):
-        raise HTTPException(422, "Đặc điểm đã chọn không dùng cho loại quán này.")
-    if len(chosen & budget_tags(category)) > 1:
-        raise HTTPException(422, "Chỉ chọn một khoảng giá.")
-    raw_hours = hours.strip() or None
-    if raw_hours and parse_opening_hours(raw_hours) is None:
-        raise HTTPException(422, "Chưa đọc được giờ mở cửa. Ví dụ: 07:00-22:00 hoặc 24/7.")
-    if len(files) > MAX_PHOTOS:
-        raise HTTPException(422, f"Tối đa {MAX_PHOTOS} ảnh.")
+    name, chosen, raw_hours = _check(name, category, lat, lng, tags, hours, len(files))
 
     waiting = await session.scalar(
         select(func.count())
@@ -237,11 +268,7 @@ async def submit(
     if over:
         raise HTTPException(429, "Hôm nay bạn đã gửi đủ quán mới, mai gửi tiếp nhé.")
 
-    try:
-        images = [photos.clean(await f.read(photos.MAX_BYTES + 1)) for f in files]
-    except photos.PhotoError as error:
-        raise HTTPException(422, str(error)) from error
-    saved = [photos.save(image) for image in images]
+    saved = [photos.save(image) for image in await _read(files)]
     suggestion = PlaceSuggestion(
         user_id=user.id,
         name=name,
@@ -254,6 +281,7 @@ async def submit(
         body=text.strip() or None,
         photos=saved,
         author_name=author_name.strip() or user.name,
+        contact=" ".join(contact.split()) or None,
         author_hash=limits.who(ip),
     )
     session.add(suggestion)
@@ -265,20 +293,109 @@ async def submit(
     return {"ok": True, "id": str(suggestion.id)}
 
 
-@router.get("/mine", response_model=list[MySuggestion])
-async def mine(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
-    rows = await session.scalars(
-        select(PlaceSuggestion)
-        .where(PlaceSuggestion.user_id == user.id)
-        .order_by(PlaceSuggestion.created_at.desc())
-        .limit(30)
+def _mine(s: PlaceSuggestion, lat: float, lng: float) -> MineSuggestion:
+    return MineSuggestion(
+        id=s.id,
+        name=s.name,
+        category=s.category,
+        status=s.status,
+        created_at=s.created_at,
+        lat=lat,
+        lng=lng,
+        address=s.address,
+        hours=s.opening_hours,
+        tags=s.tags,
+        rating=s.rating,
+        text=s.body,
+        photos=s.photos,
+        contact=s.contact,
     )
-    return [
-        MySuggestion(
-            id=s.id, name=s.name, category=s.category, status=s.status, created_at=s.created_at
+
+
+@router.get("/mine", response_model=list[MineSuggestion])
+async def mine(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    """Các quán bạn đã gửi, kèm trạng thái; quán đang chờ duyệt thì sửa được."""
+    rows = list(
+        await session.scalars(
+            select(PlaceSuggestion)
+            .where(PlaceSuggestion.user_id == user.id)
+            .order_by(PlaceSuggestion.created_at.desc())
+            .limit(30)
         )
-        for s in rows
-    ]
+    )
+    spots = await _lat_lng(session, [s.id for s in rows])
+    return [_mine(s, *spots[s.id]) for s in rows]
+
+
+@router.get("/mine/photos/{name}")
+async def my_photo(
+    name: str, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
+):
+    """Ảnh của quán bạn đã gửi, chưa duyệt cũng xem được, chỉ người gửi."""
+    owned = await session.scalar(
+        select(PlaceSuggestion.id).where(
+            PlaceSuggestion.user_id == user.id, PlaceSuggestion.photos.contains([name])
+        )
+    )
+    if owned is None:
+        raise HTTPException(404, "Không tìm thấy ảnh")
+    return _photo(name)
+
+
+@router.put("/{suggestion_id}", response_model=MineSuggestion)
+async def edit(
+    suggestion_id: uuid.UUID,
+    request: Request,
+    name: str = Form(min_length=2, max_length=80),
+    category: str = Form(),
+    lat: float = Form(ge=-90, le=90),
+    lng: float = Form(ge=-180, le=180),
+    rating: float = Form(ge=0.5, le=5, multiple_of=0.5),
+    text: str = Form("", max_length=1000),
+    address: str = Form("", max_length=200),
+    hours: str = Form("", max_length=120),
+    contact: str = Form("", max_length=120),
+    tags: list[str] = Form(default=[]),
+    keep: list[str] = Form(default=[]),
+    files: list[UploadFile] = File(default=[], alias="photos"),
+    session: AsyncSession = Depends(get_session),
+    redis: Redis = Depends(get_redis),
+    user: User = Depends(current_user),
+):
+    """Sửa quán đang chờ duyệt. `keep`: ảnh cũ muốn giữ, ảnh cũ khác bị bỏ."""
+    s = await session.get(PlaceSuggestion, suggestion_id, with_for_update=True)
+    if s is None or s.user_id != user.id:
+        raise HTTPException(404, "Không tìm thấy quán đã gửi")
+    if s.status != "pending":
+        raise HTTPException(409, "Quán này đã được xử lý, không sửa được nữa.")
+    kept = [p for p in s.photos if p in set(keep)]
+    name, chosen, raw_hours = _check(name, category, lat, lng, tags, hours, len(kept) + len(files))
+    ip = identity.client_ip(request)
+    try:
+        over = await limits.take(redis, "suggest_edit", ip, EDIT_DAILY, EDIT_DAILY_TOTAL)
+    except RedisError as error:
+        log.error("Redis lỗi: %s", type(error).__name__)
+        raise HTTPException(503, "Tạm thời chưa sửa được.") from error
+    if over:
+        raise HTTPException(429, "Hôm nay bạn sửa nhiều lần rồi, mai sửa tiếp nhé.")
+    saved = [photos.save(image) for image in await _read(files)]
+    dropped = [p for p in s.photos if p not in kept]
+    s.name, s.category = name, category
+    s.geom = f"SRID=4326;POINT({lng} {lat})"
+    s.address = " ".join(address.split()) or None
+    s.opening_hours, s.tags, s.rating = raw_hours, sorted(chosen), rating
+    s.body = text.strip() or None
+    s.contact = " ".join(contact.split()) or None
+    s.photos = [*kept, *saved]
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        photos.remove(saved)
+        raise HTTPException(409, "Chưa lưu được, bạn thử lại nhé.") from error
+    photos.remove(dropped)
+    await session.refresh(s)
+    return _mine(s, lat, lng)
 
 
 async def _lat_lng(session: AsyncSession, ids: list[uuid.UUID]) -> dict:
@@ -328,6 +445,7 @@ async def queue(
                 text=s.body,
                 photos=s.photos,
                 author_name=s.author_name,
+                contact=s.contact,
                 status=s.status,
                 created_at=s.created_at,
                 signals=signals,

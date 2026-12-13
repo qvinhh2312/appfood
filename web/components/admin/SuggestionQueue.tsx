@@ -92,6 +92,7 @@ export function SuggestionQueue({ token }: { token: string }) {
               {item.address && ` · ${item.address}`}
             </p>
             {item.opening_hours && <p className="text-sm">Giờ mở: {item.opening_hours}</p>}
+            {item.contact && <p className="text-sm break-words">Liên lạc người gửi: {item.contact}</p>}
             {item.signals.length > 0 && (
               <ul aria-label="Cần để ý" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 {item.signals.map((s) => (

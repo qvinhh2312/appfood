@@ -1,6 +1,7 @@
 "use client";
 
-import { Camera, LocateFixed, LogIn, MapPin, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Camera, Crosshair, LocateFixed, LogIn, MapPin, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -9,7 +10,7 @@ import { useAccount } from "@/lib/account";
 import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import { isPriceGroup, MAX_PHOTOS, photoUrl, sendReview, shrink } from "@/lib/reviews";
-import { findSame, hoursLabel, KIND_LABEL, sendNewPlace, type HoursChoice, type NewKind, type SamePlace } from "@/lib/suggest";
+import { findSame, getMyPhoto, hoursFrom, hoursLabel, KIND_LABEL, parseCoords, sendNewPlace, updateNewPlace, type HoursChoice, type Mine, type NewKind, type SamePlace } from "@/lib/suggest";
 import { formatRating, HalfStar } from "./Stars";
 
 const FIELD = "w-full rounded-lg border border-input bg-card px-3 text-base";
@@ -34,24 +35,47 @@ type Props = {
   onClose: () => void;
   onSignIn: () => void;
   onOpenPlace: (id: string) => void;
+  /** Sửa quán đang chờ duyệt: điền sẵn thông tin đã gửi. */
+  edit?: Mine | null;
 };
+
+/** Ảnh đã gửi nhưng chưa duyệt: chỉ chủ quán xem được, nên tải kèm thông tin đăng nhập. */
+function SentPhoto({ name }: { name: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const image = useQuery({ queryKey: ["my-suggestion-photo", name], queryFn: () => getMyPhoto(name), retry: false, staleTime: Infinity });
+  useEffect(() => {
+    if (!image.data) return;
+    const next = URL.createObjectURL(image.data);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [image.data]);
+  if (!url) return <div className="size-20 animate-pulse rounded-xl bg-muted" />;
+  return <img src={url} alt="Ảnh đã gửi" className="size-20 rounded-xl object-cover" />;
+}
 
 const coords = (at: LatLng) => `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`;
 
 /** Thêm quán mà bản đồ chưa có. Gửi xong thì chờ duyệt; trùng quán đang có thì đánh giá quán đó. */
-export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose, onSignIn, onOpenPlace }: Props) {
+export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose, onSignIn, onOpenPlace, edit }: Props) {
   const account = useAccount();
   const [step, setStep] = useState<Step>("form");
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<NewKind | null>(null);
-  const [address, setAddress] = useState("");
-  const [hours, setHours] = useState<HoursChoice>("unknown");
-  const [open, setOpen] = useState("07:00");
-  const [close, setClose] = useState("22:00");
-  const [rating, setRating] = useState(0);
-  const [text, setText] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [paid, setPaid] = useState("");
+  const saved = edit ? hoursFrom(edit.hours) : null;
+  const priceKeys = new Set((edit ? (catalog?.[edit.category] ?? []) : []).filter((g) => isPriceGroup(g.label)).flatMap((g) => g.tags.map((t) => t.key)));
+  const [name, setName] = useState(edit?.name ?? "");
+  const [kind, setKind] = useState<NewKind | null>(edit?.category ?? null);
+  const [address, setAddress] = useState(edit?.address ?? "");
+  const [hours, setHours] = useState<HoursChoice>(saved?.hours ?? "unknown");
+  const [open, setOpen] = useState(saved?.open ?? "07:00");
+  const [close, setClose] = useState(saved?.close ?? "22:00");
+  const [rating, setRating] = useState(edit?.rating ?? 0);
+  const [text, setText] = useState(edit?.text ?? "");
+  const [tags, setTags] = useState<string[]>(edit?.tags.filter((t) => !priceKeys.has(t)) ?? []);
+  const [paid, setPaid] = useState(edit?.tags.find((t) => priceKeys.has(t)) ?? "");
+  const [contact, setContact] = useState(edit?.contact ?? "");
+  /** Ảnh đã gửi lần trước mà người dùng vẫn muốn giữ. */
+  const [kept, setKept] = useState<string[]>(edit?.photos ?? []);
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState("");
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [same, setSame] = useState<SamePlace[]>([]);
   const [busy, setBusy] = useState(false);
@@ -62,9 +86,9 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const groups = (kind && catalog?.[kind]) || [];
   const price = groups.find((g) => isPriceGroup(g.label));
   const purpose = groups.find((g) => g !== price);
-  const room = MAX_PHOTOS - photos.length;
+  const room = MAX_PHOTOS - photos.length - kept.length;
   const label = (key: string) => groups.flatMap((g) => g.tags).find((t) => t.key === key)?.label ?? key;
-  const draft = { name, kind, at, address, hours, open, close, rating, text, tags: paid ? [...tags, paid] : tags };
+  const draft = { name, kind, at, address, hours, open, close, rating, text, contact, keep: kept, tags: paid ? [...tags, paid] : tags };
 
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -100,6 +124,15 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
     }
   };
 
+  const typeCoords = (value: string) => {
+    setTyped(value);
+    const found = parseCoords(value);
+    if (found) {
+      setError(null);
+      onAt(found);
+    }
+  };
+
   const fail = (failed: unknown) => {
     const text = (failed as Error).message;
     setError(text === "Failed to fetch" ? "Không kết nối được máy chủ." : text);
@@ -114,6 +147,11 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
     if (!rating) return setError("Bạn chấm mấy sao đã nhé.");
     setBusy(true);
     setError(null);
+    if (edit) {
+      // Sửa quán đã gửi: quán này đã qua bước đối chiếu, đi thẳng tới bước xem lại.
+      setBusy(false);
+      return setStep("confirm");
+    }
     try {
       const found = await findSame(name.trim(), at);
       setSame(found);
@@ -146,8 +184,10 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
     setBusy(true);
     setError(null);
     try {
-      await sendNewPlace({ ...draft, kind, at, photos: photos.map((p) => p.blob) });
-      setMessage("Cảm ơn bạn! Mình sẽ kiểm tra rồi đưa quán lên bản đồ, kèm bài đánh giá của bạn.");
+      const sending = { ...draft, kind, at, photos: photos.map((p) => p.blob) };
+      if (edit) await updateNewPlace(edit.id, sending);
+      else await sendNewPlace(sending);
+      setMessage(edit ? "Đã lưu thay đổi. Quán vẫn đang chờ mình duyệt." : "Cảm ơn bạn! Mình sẽ kiểm tra rồi đưa quán lên bản đồ, kèm bài đánh giá của bạn.");
       setStep("done");
     } catch (failed) {
       fail(failed);
@@ -199,7 +239,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
       <DialogContent showCloseButton={false} className="max-h-[92dvh] gap-3 overflow-y-auto rounded-3xl sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         {step === "form" && (
           <>
-            {head("Thêm quán mình biết", "Quán bạn thấy ngon mà bản đồ chưa có. Mình kiểm tra rồi mới đưa lên.")}
+            {edit ? head("Sửa quán đã gửi", "Quán đang chờ duyệt nên bạn sửa được. Duyệt xong thì không sửa nữa.") : head("Thêm quán mình biết", "Quán bạn thấy ngon mà bản đồ chưa có. Mình kiểm tra rồi mới đưa lên.")}
             <form onSubmit={next} className="space-y-4">
               <label className="block space-y-1 text-sm font-semibold">
                 Tên quán
@@ -210,7 +250,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                 <legend className="text-sm font-semibold">Quán này là</legend>
                 <div className="mt-1 flex gap-2">
                   {(Object.keys(KIND_LABEL) as NewKind[]).map((k) => (
-                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => pickKind(k)} className="min-h-11 flex-1 rounded-xl border border-input px-3 text-base font-semibold aria-pressed:border-transparent aria-pressed:bg-sign aria-pressed:text-sign-foreground">
+                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => pickKind(k)} className="tap h-9 flex-1 rounded-xl border border-input px-3 text-sm font-semibold aria-pressed:border-transparent aria-pressed:bg-sign aria-pressed:text-sign-foreground">
                       {KIND_LABEL[k]}
                     </button>
                   ))}
@@ -223,13 +263,31 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                   {at ? `Đã chọn vị trí: ${coords(at)}` : "Chưa chọn vị trí."}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" className="h-11 flex-1" onClick={onPick}>
-                    <MapPin aria-hidden className="size-5" /> Chọn trên bản đồ
+                  <Button type="button" variant="outline" className="tap h-9 flex-1 px-2 text-sm" onClick={onPick}>
+                    <MapPin aria-hidden className="size-4" /> Chọn trên bản đồ
                   </Button>
-                  <Button type="button" variant="outline" className="h-11 flex-1" onClick={here} disabled={locating}>
-                    <LocateFixed aria-hidden className="size-5" /> {locating ? "Đang định vị…" : "Tôi đang ở quán"}
+                  <Button type="button" variant="outline" className="tap h-9 flex-1 px-2 text-sm" onClick={here} disabled={locating}>
+                    <LocateFixed aria-hidden className="size-4" /> {locating ? "Đang định vị…" : "Tôi đang ở quán"}
+                  </Button>
+                  <Button type="button" variant="outline" aria-expanded={typing} className="tap h-9 w-full px-2 text-sm" onClick={() => setTyping((on) => !on)}>
+                    <Crosshair aria-hidden className="size-4" /> Tôi có toạ độ, nhập tay
                   </Button>
                 </div>
+                {typing && (
+                  <label className="block space-y-1 text-sm font-semibold">
+                    Toạ độ (vĩ độ, kinh độ)
+                    <input
+                      value={typed}
+                      onChange={(e) => typeCoords(e.target.value)}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="21.0367, 105.7826"
+                      aria-invalid={!!typed && !parseCoords(typed)}
+                      className={`${FIELD} h-11 font-normal`}
+                    />
+                    <span className="block text-sm font-normal text-muted-foreground">{typed && !parseCoords(typed) ? "Chưa đọc được. Dán hai số, ví dụ 21.0367, 105.7826." : "Dán từ Google Maps hay máy khác đều được."}</span>
+                  </label>
+                )}
                 <label className="block space-y-1 text-sm font-semibold">
                   Địa chỉ (không bắt buộc)
                   <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="Số nhà, ngõ, đường…" className={`${FIELD} h-11 font-normal`} />
@@ -308,6 +366,16 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
               <div className="space-y-2">
                 <p className="text-sm font-semibold">Ảnh tại quán (tối đa {MAX_PHOTOS})</p>
                 <div className="flex flex-wrap gap-2">
+                  {kept.map((name, i) => (
+                    <div key={name} className="relative">
+                      <SentPhoto name={name} />
+                      <button type="button" aria-label={`Bỏ ảnh đã gửi ${i + 1}`} onClick={() => setKept((list) => list.filter((x) => x !== name))} className="absolute top-0 right-0 flex size-11 items-start justify-end p-1">
+                        <span className="flex size-6 items-center justify-center rounded-full bg-foreground text-background">
+                          <X aria-hidden className="size-4" />
+                        </span>
+                      </button>
+                    </div>
+                  ))}
                   {photos.map((p, i) => (
                     <div key={p.url} className="relative">
                       <img src={p.url} alt={`Ảnh đã chọn ${i + 1}`} className="size-20 rounded-xl object-cover" />
@@ -344,6 +412,12 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                   )}
                 </div>
               </div>
+
+              <label className="block space-y-1 text-sm font-semibold">
+                Cách liên lạc với bạn (không bắt buộc)
+                <input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={120} autoComplete="off" placeholder="Email, Zalo hoặc số điện thoại" className={`${FIELD} h-11 font-normal`} />
+                <span className="block text-sm font-normal text-muted-foreground">Chỉ người duyệt quán thấy, để hỏi lại khi cần. Không hiện trên bản đồ.</span>
+              </label>
 
               <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 space-y-2 border-t border-border bg-popover px-4 py-3">
                 {problem}
@@ -390,7 +464,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
 
         {step === "confirm" && kind && at && (
           <>
-            {head("Kiểm lại thông tin", "Mình chưa thấy quán nào trùng. Bạn xem lại rồi gửi để mình duyệt nhé.")}
+            {head("Kiểm lại thông tin", edit ? "Bạn xem lại rồi lưu nhé. Quán vẫn chờ mình duyệt." : "Mình chưa thấy quán nào trùng. Bạn xem lại rồi gửi để mình duyệt nhé.")}
             <dl className="space-y-2 text-base">
               {[
                 ["Tên quán", name.trim()],
@@ -399,7 +473,8 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                 ["Giờ mở cửa", hoursLabel(draft)],
                 ["Bạn chấm", `${formatRating(rating)} sao`],
                 ["Hợp với", draft.tags.length ? draft.tags.map(label).join(", ") : "Chưa chọn"],
-                ["Ảnh", photos.length ? `${photos.length} ảnh` : "Chưa có ảnh"],
+                ["Ảnh", kept.length + photos.length ? `${kept.length + photos.length} ảnh` : "Chưa có ảnh"],
+                ["Liên lạc", contact.trim() || "Chưa để lại"],
               ].map(([k, v]) => (
                 <div key={k} className="flex gap-3 border-b border-border pb-2 last:border-0">
                   <dt className="w-24 shrink-0 text-sm text-muted-foreground">{k}</dt>
@@ -413,10 +488,10 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                 </div>
               )}
             </dl>
-            <p className="text-sm text-pretty text-muted-foreground">Quán chỉ hiện trên bản đồ sau khi mình duyệt, cùng bài đánh giá của bạn. Mình đọc ảnh và chữ bạn gửi để duyệt.</p>
+            <p className="text-sm text-pretty text-muted-foreground">Quán chỉ hiện trên bản đồ sau khi mình duyệt, cùng bài đánh giá của bạn. Mình đọc ảnh, chữ và cách liên lạc bạn để lại để duyệt.</p>
             {problem}
             <Button className="h-12 text-base font-semibold" onClick={sendNew} disabled={busy}>
-              {busy ? "Đang gửi…" : "Xác nhận và gửi duyệt"}
+              {busy ? "Đang gửi…" : edit ? "Lưu thay đổi" : "Xác nhận và gửi duyệt"}
             </Button>
             <Button variant="ghost" className="h-11" onClick={() => setStep("form")} disabled={busy}>
               Sửa lại
@@ -426,7 +501,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
 
         {step === "done" && (
           <>
-            {head("Đã gửi", message)}
+            {head(edit ? "Đã lưu" : "Đã gửi", message)}
             <Button className="h-12 text-base font-semibold" onClick={onClose}>
               Xong
             </Button>
