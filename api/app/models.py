@@ -384,6 +384,10 @@ class PlaceSuggestion(Base):
     contact: Mapped[str | None] = mapped_column(Text)
     # loại "other" do người dùng tự ghi (tạp hóa, trạm xăng...)
     kind_note: Mapped[str | None] = mapped_column(Text)
+    # Tick Tốt / Không tốt theo bộ tiêu chí của loại quán: {mã: true | false}
+    criteria: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    # Loại "other": điều quán hợp với ai, người dùng tự ghi
+    purpose_note: Mapped[str | None] = mapped_column(Text)
     author_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), server_default="pending")
     place_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))

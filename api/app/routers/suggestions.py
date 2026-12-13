@@ -35,9 +35,9 @@ from app.jobs.import_overture import same_name, words
 from app.models import Place, PlaceSuggestion, Review, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_redis
-from app.routers.reviews import _photo
+from app.routers.reviews import _photo, _ticks
 from app.schemas import Category
-from app.services import audit, identity, limits, photos
+from app.services import audit, criteria, identity, limits, photos
 from app.services.accounts import current_user
 from app.services.opening_hours import parse_opening_hours, to_multirange
 from app.tags import allowed_tags, budget_tags
@@ -96,6 +96,8 @@ class MineSuggestion(MySuggestion):
     photos: list[str]
     contact: str | None
     kind_note: str | None
+    criteria: dict[str, bool] | None
+    purpose_note: str | None
 
 
 class AdminSuggestion(BaseModel):
@@ -113,6 +115,8 @@ class AdminSuggestion(BaseModel):
     author_name: str | None
     contact: str | None
     kind_note: str | None
+    criteria: dict[str, bool] | None
+    purpose_note: str | None
     status: str
     created_at: datetime
     signals: list[str]
@@ -236,6 +240,8 @@ async def submit(
     hours: str = Form("", max_length=120),
     contact: str = Form("", max_length=120),
     kind_note: str = Form("", max_length=40),
+    purpose_note: str = Form("", max_length=120),
+    ticked: list[str] = Form(default=[], alias="criteria"),
     tags: list[str] = Form(default=[]),
     author_name: str = Form("", max_length=40),
     files: list[UploadFile] = File(default=[], alias="photos"),
@@ -244,6 +250,7 @@ async def submit(
     user: User = Depends(current_user),
 ):
     name, chosen, raw_hours = _check(name, category, lat, lng, tags, hours, len(files), kind_note)
+    ticks, _, _ = await _ticks(session, category, ticked)
 
     waiting = await session.scalar(
         select(func.count())
@@ -297,6 +304,8 @@ async def submit(
         author_name=author_name.strip() or user.name,
         contact=" ".join(contact.split()) or None,
         kind_note=(" ".join(kind_note.split()) or None) if category == "other" else None,
+        purpose_note=(" ".join(purpose_note.split()) or None) if category == "other" else None,
+        criteria=ticks,
         author_hash=limits.who(ip),
     )
     session.add(suggestion)
@@ -325,6 +334,8 @@ def _mine(s: PlaceSuggestion, lat: float, lng: float) -> MineSuggestion:
         photos=s.photos,
         contact=s.contact,
         kind_note=s.kind_note,
+        criteria=s.criteria,
+        purpose_note=s.purpose_note,
     )
 
 
@@ -372,6 +383,8 @@ async def edit(
     hours: str = Form("", max_length=120),
     contact: str = Form("", max_length=120),
     kind_note: str = Form("", max_length=40),
+    purpose_note: str = Form("", max_length=120),
+    ticked: list[str] = Form(default=[], alias="criteria"),
     tags: list[str] = Form(default=[]),
     keep: list[str] = Form(default=[]),
     files: list[UploadFile] = File(default=[], alias="photos"),
@@ -389,6 +402,7 @@ async def edit(
     name, chosen, raw_hours = _check(
         name, category, lat, lng, tags, hours, len(kept) + len(files), kind_note
     )
+    ticks, _, _ = await _ticks(session, category, ticked)
     ip = identity.client_ip(request)
     try:
         over = await limits.take(redis, "suggest_edit", ip, EDIT_DAILY, EDIT_DAILY_TOTAL)
@@ -406,6 +420,8 @@ async def edit(
     s.body = text.strip() or None
     s.contact = " ".join(contact.split()) or None
     s.kind_note = (" ".join(kind_note.split()) or None) if category == "other" else None
+    s.purpose_note = (" ".join(purpose_note.split()) or None) if category == "other" else None
+    s.criteria = ticks
     s.photos = [*kept, *saved]
     try:
         await session.commit()
@@ -467,6 +483,8 @@ async def queue(
                 author_name=s.author_name,
                 contact=s.contact,
                 kind_note=s.kind_note,
+                criteria=s.criteria,
+                purpose_note=s.purpose_note,
                 status=s.status,
                 created_at=s.created_at,
                 signals=signals,
@@ -528,6 +546,13 @@ async def decide(
         )
         session.add(place)
         await session.flush()
+    # Tiêu chí người dùng tick theo loại cafe hoặc quán ăn; quán duyệt thành loại khác thì bỏ.
+    known = {c.code: c for c in await criteria.current(session, place.category)}
+    ticks = {code: good for code, good in (s.criteria or {}).items() if code in known}
+    tags = set(s.tags)
+    for code, good in ticks.items():
+        if known[code].tag:
+            (tags.add if good else tags.discard)(known[code].tag)
     session.add(
         Review(
             place_id=place.id,
@@ -535,7 +560,9 @@ async def decide(
             rating=s.rating,
             body=s.body,
             author_name=s.author_name,
-            tags=s.tags,
+            tags=sorted(tags),
+            criteria=ticks or None,
+            criteria_version=next(iter(known.values())).version if ticks else None,
             photos=s.photos,
             author_hash=s.author_hash,
             status="approved",

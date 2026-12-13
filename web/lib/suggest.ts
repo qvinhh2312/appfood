@@ -3,6 +3,7 @@ import { authHeaders, signedOutHere } from "./account";
 import { API } from "./api";
 import type { LatLng } from "./distance";
 import { failure } from "./reviews";
+import { ticksToForm } from "./reviewRules";
 export { hoursFrom, parseCoords } from "./suggestParse";
 
 /** "other": loại khác (tạp hóa, trạm xăng...) do người dùng tự ghi; người duyệt chọn loại thật. */
@@ -33,6 +34,10 @@ export type NewPlace = {
   tags: string[];
   /** Loại nơi người dùng tự ghi khi chọn "Khác". */
   kindNote: string;
+  /** Loại "Khác": điều nơi này hợp với ai, người dùng tự ghi. */
+  purposeNote: string;
+  /** Tick Tốt (true) hoặc Không tốt (false) theo tiêu chí của cafe, quán ăn. */
+  ticks: Record<string, boolean>;
   /** Cách liên lạc người dùng để lại (không bắt buộc); chỉ người duyệt thấy. */
   contact: string;
   photos: Blob[];
@@ -88,6 +93,8 @@ export type Mine = {
   photos: string[];
   contact: string | null;
   kind_note: string | null;
+  criteria: Record<string, boolean> | null;
+  purpose_note: string | null;
 };
 
 export async function listMine(): Promise<Mine[]> {
@@ -116,6 +123,8 @@ function body(p: NewPlace): FormData {
   form.set("hours", hoursText(p));
   form.set("contact", p.contact.trim());
   form.set("kind_note", p.kind === "other" ? p.kindNote.trim() : "");
+  form.set("purpose_note", p.kind === "other" ? p.purposeNote.trim() : "");
+  ticksToForm(p.kind === "other" ? {} : p.ticks).forEach((item) => form.append("criteria", item));
   p.tags.forEach((tag) => form.append("tags", tag));
   p.keep?.forEach((name) => form.append("keep", name));
   p.photos.forEach((photo, i) => form.append("photos", photo, `anh-${i + 1}.jpg`));

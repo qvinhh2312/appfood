@@ -97,6 +97,12 @@ export function SuggestionQueue({ token }: { token: string }) {
             </p>
             {item.opening_hours && <p className="text-sm">Giờ mở: {item.opening_hours}</p>}
             {item.contact && <p className="text-sm break-words">Liên lạc người gửi: {item.contact}</p>}
+            {item.purpose_note && <p className="text-sm break-words">Hợp với (người gửi ghi): {item.purpose_note}</p>}
+            {item.criteria && Object.keys(item.criteria).length > 0 && (
+              <p className="text-sm">
+                Khen: {Object.entries(item.criteria).filter(([, good]) => good).length} tiêu chí · Chê: {Object.entries(item.criteria).filter(([, good]) => !good).length} tiêu chí
+              </p>
+            )}
             {item.signals.length > 0 && (
               <ul aria-label="Cần để ý" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 {item.signals.map((s) => (

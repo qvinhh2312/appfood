@@ -8,13 +8,34 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccount } from "@/lib/account";
 import { addressLocation, reverseGeocode, searchAddress, type Suggestion, type TagCatalog } from "@/lib/api";
+import { getCriteria } from "@/lib/reviews";
 import type { LatLng } from "@/lib/distance";
 import { isPriceGroup, MAX_PHOTOS, photoUrl, sendReview, shrink } from "@/lib/reviews";
 import { findSame, getMyPhoto, hoursFrom, hoursLabel, KIND_LABEL, kindName, parseCoords, sendNewPlace, updateNewPlace, type HoursChoice, type Mine, type NewKind, type SamePlace } from "@/lib/suggest";
 import { formatRating, HalfStar } from "./Stars";
 
 const FIELD = "w-full rounded-lg border border-input bg-card px-3 text-base";
-const WORDS = ["", "Tệ", "Chưa ổn", "Tạm được", "Ngon, đáng đi", "Mê luôn"];
+/** Thang đánh giá theo từng nửa sao; chỉ hiện chữ, không hiện số. */
+const LEVEL: Record<string, string> = {
+  "0.5": "Rất tệ",
+  "1": "Tệ",
+  "1.5": "Khá tệ",
+  "2": "Chưa ổn",
+  "2.5": "Tạm được",
+  "3": "Ổn",
+  "3.5": "Khá ngon",
+  "4": "Ngon, đáng đi",
+  "4.5": "Rất ngon",
+  "5": "Mê luôn",
+};
+/** Gợi ý để người dùng ghi đúng điều người sau cần biết, theo loại nơi. */
+const IDEAS: Record<NewKind, string> = {
+  cafe: "Ví dụ: ngồi lâu có thoải mái không, wifi và ổ điện, đồ uống nên thử, giờ nào đông…",
+  restaurant: "Ví dụ: món nên gọi, giá có hợp lý không, phục vụ, chỗ để xe, giờ nào đông…",
+  other: "Ví dụ: có đủ đồ không, mở tới mấy giờ, chủ quán thế nào, đỗ xe ở đâu…",
+};
+/** Số tiêu chí hiện sẵn, còn lại bấm mới mở. */
+const FIRST = 4;
 const HOURS: { key: HoursChoice; label: string }[] = [
   { key: "unknown", label: "Chưa rõ" },
   { key: "range", label: "Giờ cố định" },
@@ -77,7 +98,9 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const [rating, setRating] = useState(edit?.rating ?? 0);
   const [text, setText] = useState(edit?.text ?? "");
   const [tags, setTags] = useState<string[]>(edit?.tags.filter((t) => !priceKeys.has(t)) ?? []);
-  const [paid, setPaid] = useState(edit?.tags.find((t) => priceKeys.has(t)) ?? "");
+  const [ticks, setTicks] = useState<Record<string, boolean>>(edit?.criteria ?? {});
+  const [purposeNote, setPurposeNote] = useState(edit?.purpose_note ?? "");
+  const [more, setMore] = useState(false);
   const [contact, setContact] = useState(edit?.contact ?? "");
   const [kindNote, setKindNote] = useState(edit?.kind_note ?? "");
   /** Ảnh đã gửi lần trước mà người dùng vẫn muốn giữ. */
@@ -98,11 +121,16 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const [message, setMessage] = useState("");
 
   const groups = tagsOf(catalog, kind);
-  const price = groups.find((g) => isPriceGroup(g.label));
-  const purpose = groups.find((g) => g !== price);
+  // Không hỏi mức giá: chỉ lấy nhóm điều quán hợp với ai.
+  const purpose = groups.find((g) => !isPriceGroup(g.label));
+  const criteria = useQuery({ queryKey: ["criteria", kind], queryFn: () => getCriteria(kind!), enabled: kind === "cafe" || kind === "restaurant", staleTime: Infinity }).data;
+  const asked = criteria?.criteria ?? [];
+  const opened = more || asked.slice(FIRST).some((c) => c.code in ticks);
+  /** Chạm lại lựa chọn đang bật là về "không để ý". */
+  const tick = (code: string, good: boolean) => setTicks(({ [code]: now, ...rest }) => (now === good ? rest : { ...rest, [code]: good }));
   const room = MAX_PHOTOS - photos.length - kept.length;
   const label = (key: string) => groups.flatMap((g) => g.tags).find((t) => t.key === key)?.label ?? key;
-  const draft = { name, kind, at, address, hours, open, close, rating, text, contact, kindNote, keep: kept, tags: paid ? [...tags, paid] : tags };
+  const draft = { name, kind, at, address, hours, open, close, rating, text, contact, kindNote, purposeNote, ticks, keep: kept, tags };
 
   const key = keyOf(at);
   const asking = !!at && key !== confirmed;
@@ -155,7 +183,8 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
     if (next === kind) return;
     setKind(next);
     setTags([]);
-    setPaid("");
+    setTicks({});
+    setMore(false);
   };
 
   const add = async (files: FileList | null) => {
@@ -462,48 +491,69 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
 
               <fieldset>
                 <legend className="text-sm font-semibold">Bạn chấm mấy sao?</legend>
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex items-center gap-1">
                   {[1, 2, 3, 4, 5].map((n) => (
                     <button key={n} type="button" aria-label={rating === n ? `${n} sao, chạm lại để còn ${formatRating(n - 0.5)} sao` : `${n} sao`} aria-pressed={Math.ceil(rating) === n} onClick={() => setRating(rating === n ? n - 0.5 : n)} className="flex size-11 shrink-0 items-center justify-center rounded-lg">
                       <HalfStar fill={rating - n + 1} className="size-9" />
                     </button>
                   ))}
-                  <span className="ml-1 text-sm font-medium" aria-live="polite">
-                    {rating > 0 && `${formatRating(rating)} sao, ${WORDS[Math.max(1, Math.floor(rating))].toLowerCase()}`}
-                  </span>
                 </div>
+                <p className="mt-0.5 min-h-6 text-base font-semibold" aria-live="polite">
+                  {rating > 0 ? LEVEL[String(rating)] : <span className="text-sm font-normal text-muted-foreground">Chạm sao để chấm, chạm lại để bớt nửa sao.</span>}
+                </p>
               </fieldset>
 
-              {purpose && (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-semibold">Hợp để làm gì, đi với ai? ({purpose.label.toLowerCase()})</p>
-                  <ToggleGroup type="multiple" value={tags} onValueChange={(v) => setTags(v.slice(0, 8))} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
-                    {purpose.tags.map((t) => (
-                      <ToggleGroupItem key={t.key} value={t.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
-                        {t.label}
-                      </ToggleGroupItem>
-                    ))}
-                  </ToggleGroup>
-                </div>
+              {kind === "other" ? (
+                <label className="block space-y-1 text-sm font-semibold">
+                  Hợp để làm gì, đi với ai? (không bắt buộc)
+                  <input value={purposeNote} onChange={(e) => setPurposeNote(e.target.value)} maxLength={120} placeholder="Ví dụ: mua đồ nhanh ban đêm, tiện cho sinh viên" className={`${FIELD} h-11 font-normal`} />
+                </label>
+              ) : (
+                purpose && (
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-semibold">Hợp để làm gì, đi với ai? ({purpose.label.toLowerCase()})</p>
+                    <ToggleGroup type="multiple" value={tags} onValueChange={(v) => setTags(v.slice(0, 8))} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
+                      {purpose.tags.map((t) => (
+                        <ToggleGroupItem key={t.key} value={t.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
+                          {t.label}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </div>
+                )
               )}
 
-              {price && (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-semibold">Bạn trả khoảng bao nhiêu? ({price.label.replace("Ngân sách / ", "mỗi ")})</p>
-                  <ToggleGroup type="single" value={paid} onValueChange={setPaid} className="flex w-full flex-wrap justify-start gap-2" spacing={2}>
-                    {price.tags.map((t) => (
-                      <ToggleGroupItem key={t.key} value={t.key} variant="outline" className="h-11 px-3 data-[state=on]:bg-sign data-[state=on]:text-sign-foreground">
-                        {t.label}
-                      </ToggleGroupItem>
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">Bạn thấy sao? (không bắt buộc)</p>
+                {asked.length > 0 && (
+                  <fieldset className="space-y-1">
+                    <legend className="text-sm text-muted-foreground">Chạm Tốt hay Không tốt cho những điều bạn để ý. Không để ý thì bỏ trống.</legend>
+                    {(opened ? asked : asked.slice(0, FIRST)).map((c) => (
+                      <div key={c.code} role="group" aria-label={c.label} className="flex items-center gap-1.5 border-b border-border py-1.5 last:border-0">
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold">{c.label}</span>
+                          <span className="block text-sm leading-snug text-muted-foreground">{c.hint}</span>
+                        </span>
+                        <button type="button" aria-pressed={ticks[c.code] === true} onClick={() => tick(c.code, true)} className="min-h-11 shrink-0 rounded-xl border border-input px-2.5 text-sm font-medium aria-pressed:border-transparent aria-pressed:bg-open aria-pressed:text-white">
+                          Tốt
+                        </button>
+                        <button type="button" aria-pressed={ticks[c.code] === false} onClick={() => tick(c.code, false)} className="min-h-11 shrink-0 rounded-xl border border-input px-2.5 text-sm font-medium aria-pressed:border-transparent aria-pressed:bg-foreground aria-pressed:text-background">
+                          Không tốt
+                        </button>
+                      </div>
                     ))}
-                  </ToggleGroup>
-                </div>
-              )}
-
-              <label className="block space-y-1 text-sm font-semibold">
-                Bạn thấy sao? (không bắt buộc)
-                <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} placeholder="Món ngon, chỗ ngồi, giá cả…" className={`${FIELD} py-2 font-normal`} />
-              </label>
+                    {!opened && asked.length > FIRST && (
+                      <button type="button" onClick={() => setMore(true)} className="flex h-11 items-center text-sm font-semibold text-link underline">
+                        Chấm thêm {asked.length - FIRST} thứ nữa
+                      </button>
+                    )}
+                  </fieldset>
+                )}
+                <label className="block space-y-1 text-sm">
+                  <span className="text-muted-foreground">{kind ? IDEAS[kind] : "Chọn loại nơi để mình gợi ý điều nên kể."}</span>
+                  <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={3} aria-label="Điều bạn muốn kể thêm" placeholder="Bạn kể thêm bằng lời của mình…" className={`${FIELD} py-2 font-normal`} />
+                </label>
+              </div>
 
               <div className="space-y-2">
                 <p className="text-sm font-semibold">Ảnh tại quán (tối đa {MAX_PHOTOS})</p>
@@ -614,7 +664,8 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                 ["Vị trí", `${coords(at)}${address.trim() ? `, ${address.trim()}` : ""}`],
                 ["Giờ mở cửa", hoursLabel(draft)],
                 ["Bạn chấm", `${formatRating(rating)} sao`],
-                ["Hợp với", draft.tags.length ? draft.tags.map(label).join(", ") : "Chưa chọn"],
+                ["Hợp với", kind === "other" ? purposeNote.trim() || "Chưa ghi" : draft.tags.length ? draft.tags.map(label).join(", ") : "Chưa chọn"],
+                ["Chấm nhanh", Object.keys(ticks).length ? `${Object.keys(ticks).length} tiêu chí` : "Không"],
                 ["Ảnh", kept.length + photos.length ? `${kept.length + photos.length} ảnh` : "Chưa có ảnh"],
                 ["Liên lạc", contact.trim() || "Chưa để lại"],
               ].map(([k, v]) => (

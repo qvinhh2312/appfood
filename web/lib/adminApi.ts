@@ -268,6 +268,10 @@ export type AdminSuggestion = {
   category: "restaurant" | "cafe" | "other";
   /** Loại do người dùng tự ghi khi chọn "Khác". */
   kind_note: string | null;
+  /** Tick Tốt (true) / Không tốt (false) theo mã tiêu chí. */
+  criteria: Record<string, boolean> | null;
+  /** Loại khác: điều nơi này hợp với ai, người dùng tự ghi. */
+  purpose_note: string | null;
   lat: number;
   lng: number;
   address: string | null;

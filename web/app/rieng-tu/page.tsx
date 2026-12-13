@@ -28,7 +28,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Email, mật khẩu đã băm (hoặc mã tài khoản Google), tên, năm sinh, và những gì bạn tự khai thêm: giới tính, sở thích, nhu cầu.",
       "Quán thích, không thích, ghi chú, danh sách bạn đặt tên, đánh giá bạn bấm hữu ích, người bạn theo dõi và người bạn đã chặn.",
       "Đánh giá và ảnh bạn gửi. Ảnh được ghi lại không còn thông tin vị trí chụp.",
-      "Quán bạn thêm vì bản đồ chưa có: tên, chỗ quán đứng bạn chọn trên bản đồ, nhập tay hoặc lấy từ vị trí của bạn lúc bấm, địa chỉ, giờ mở, loại nơi (nếu bạn tự ghi loại khác), điều quán hợp với ai, sao, lời đánh giá, ảnh và cách liên lạc nếu bạn để lại (không bắt buộc; chỉ người quản trị thấy, để hỏi lại khi cần, không hiện trên bản đồ). Chúng chờ người quản trị duyệt; chưa duyệt thì chỉ bạn và người quản trị thấy, và bạn sửa được ở mục Đánh giá, phần Phiếu đã gửi. Bạn thêm tối đa 5 quán mỗi ngày.",
+      "Quán bạn thêm vì bản đồ chưa có: tên, chỗ quán đứng bạn chọn trên bản đồ, nhập tay hoặc lấy từ vị trí của bạn lúc bấm, địa chỉ, giờ mở, loại nơi (nếu bạn tự ghi loại khác), điều quán hợp với ai (tự ghi nếu loại khác), các tiêu chí bạn tick Tốt hay Không tốt, sao, lời đánh giá, ảnh và cách liên lạc nếu bạn để lại (không bắt buộc; chỉ người quản trị thấy, để hỏi lại khi cần, không hiện trên bản đồ). Chúng chờ người quản trị duyệt; chưa duyệt thì chỉ bạn và người quản trị thấy, và bạn sửa được ở mục Đánh giá, phần Phiếu đã gửi. Bạn thêm tối đa 5 quán mỗi ngày.",
       "Lịch sử hỏi trợ lý, giữ khoảng 180 ngày, xoá từng cuộc được. Vùng đã tìm trong lịch sử được làm tròn khoảng 100 m.",
       "Chỉ nhận người từ 16 tuổi.",
     ],

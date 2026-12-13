@@ -211,3 +211,28 @@ def test_other_kind_is_typed_by_the_user_and_admin_picks_the_real_one(site, peop
     place = next(p for p in near.json()["places"] if p["name"] == "Tạp Hóa Bà Tám")
     assert place["category"] == "convenience"
     cleanup(site, "Tạp Hóa Bà Tám")
+
+
+@needs_db
+def test_ticks_travel_with_the_place_into_the_review(site, people, around):
+    mine = signed(people())
+    codes = [c["code"] for c in site.get("/review-criteria?category=cafe").json()["criteria"]]
+    assert codes
+    assert send(site, mine, criteria="khong-co-ma:good").status_code == 422
+    assert (
+        send(
+            site, mine, category="other", kind_note="tạp hóa", criteria=f"{codes[0]}:good"
+        ).status_code
+        == 422
+    )
+    sent = send(site, mine, name="Quán Tick Thử", criteria=[f"{codes[0]}:good", f"{codes[1]}:bad"])
+    assert sent.status_code == 202, sent.text
+    item = site.get("/suggestions/mine", headers=mine).json()[0]
+    assert item["criteria"] == {codes[0]: True, codes[1]: False}
+    done = site.put(f"/admin/suggestions/{item['id']}", headers=ADMIN, json={"status": "approved"})
+    assert done.status_code == 200, done.text
+    near = site.get("/places/search", params={"lat": NEW["lat"], "lng": LNG, "radius_m": 500})
+    place = next(p for p in near.json()["places"] if p["name"] == "Quán Tick Thử")
+    shown = site.get(f"/places/{place['id']}/reviews").json()
+    assert shown[0]["criteria"] == {codes[0]: True, codes[1]: False}
+    cleanup(site, "Quán Tick Thử")

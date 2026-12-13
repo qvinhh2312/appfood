@@ -883,6 +883,9 @@ thoại; cạnh "Xếp hạng" ở máy tính) hoặc nói với trợ lý "tôi
 - "Nơi này nằm ở đâu?" và địa chỉ gộp một mục. Gõ địa chỉ: gợi ý (Goong) để chọn, chọn là có toạ độ.
   Chọn trên bản đồ, vị trí của tôi hoặc nhập toạ độ: bản đồ đọc địa chỉ (đợi 0,7 giây cho vị trí đứng
   yên) rồi hỏi "Vị trí của bạn có phải …?"; sai thì chỉnh vị trí. Chưa xác nhận thì chưa đi tiếp.
+- Bỏ hỏi mức giá. Sao hiện chữ theo thang nửa sao, không hiện số. "Bạn thấy sao?" có tick Tốt / Không tốt
+  theo bộ tiêu chí của loại (cột `criteria`, migration 0025), duyệt xong đi cùng bài đánh giá; loại khác
+  thì "hợp để làm gì" tự ghi (`purpose_note`) và không có tick.
 - Form có ô nhập tay toạ độ ("Tôi có toạ độ", dán "21.0367, 105.7826" từ Google Maps cũng được) và ô
   "Cách liên lạc với bạn" (không bắt buộc, chỉ admin thấy, cột `contact`, migration 0023).
 - Phiếu đã gửi nằm ở hồ sơ, mục Đánh giá: thấy trạng thái từng quán; còn chờ duyệt thì sửa được
