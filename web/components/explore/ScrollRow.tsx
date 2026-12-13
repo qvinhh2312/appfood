@@ -9,6 +9,8 @@ type Props = {
   children: React.ReactNode;
   /** Mục ở giữa hàng nhô cao và rõ nhất, hai bên thấp, nhỏ và mờ dần theo một vòm cung mềm (px nhô lên). */
   arch?: number;
+  /** Với `arch`: mục thứ mấy được đưa ra giữa hàng (lần đầu ngay, các lần sau trượt mượt). */
+  center?: number;
 };
 
 /** Đặt từng mục theo vòm cung: càng xa giữa hàng càng thấp và nhỏ. Dùng `translate` và `scale`
@@ -21,7 +23,7 @@ function bend(node: HTMLElement, lift: number) {
     // Nửa chu kỳ cosin: đỉnh tròn ở giữa, thoải dần ra hai bên, không có góc gãy.
     const arc = (1 + Math.cos(Math.PI * t)) / 2;
     child.style.translate = `0 ${(-lift * arc).toFixed(1)}px`;
-    child.style.scale = (0.78 + 0.34 * arc).toFixed(3);
+    child.style.scale = (0.72 + 0.42 * arc).toFixed(3);
     child.style.opacity = (0.6 + 0.4 * arc).toFixed(2);
   }
 }
@@ -36,7 +38,7 @@ function flatten(node: HTMLElement) {
 
 /** Hàng cuộn ngang cho danh sách còn dài thêm. Điện thoại vuốt; chuột thì nút lùi, tiến nhỏ hiện
     ra khi rê vào hàng hoặc đi tới bằng bàn phím. Máy không rê được thì nút luôn hiện. */
-export function ScrollRow({ label, className = "", children, arch }: Props) {
+export function ScrollRow({ label, className = "", children, arch, center }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: true });
 
@@ -57,6 +59,20 @@ export function ScrollRow({ label, className = "", children, arch }: Props) {
     },
     [measure],
   );
+
+  const placed = useRef(false);
+  // Đưa mục được chọn ra giữa hàng; hai bên chừa trống nên mục nào cũng ra giữa được.
+  useEffect(() => {
+    const node = track.current;
+    const child = center === undefined ? undefined : (node?.children[center] as HTMLElement | undefined);
+    if (!node || !child || !arch) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const here = child.getBoundingClientRect();
+    const box = node.getBoundingClientRect();
+    const left = here.left + here.width / 2 - (box.left + box.width / 2);
+    node.scrollBy({ left, behavior: placed.current && !calm ? "smooth" : "instant" });
+    placed.current = true;
+  }, [center, arch]);
 
   useEffect(() => {
     const node = track.current;

@@ -6,7 +6,7 @@ import { KINDS } from "./kinds";
 import { ScrollRow } from "./ScrollRow";
 
 /** Chiều cao thanh biểu tượng trên điện thoại (px), chưa tính safe area. */
-export const DOCK_HEIGHT = 92;
+export const DOCK_HEIGHT = 104;
 
 export type Tab = "explore" | "top" | "gu" | "people" | "list";
 
@@ -50,9 +50,13 @@ function DockButton({ item, className }: { item: Item; className: string }) {
 
 /** Đáy màn hình: "Gu" bên trái, hộp các loại nơi ở giữa (cũng là chú thích của ghim), trợ lý bên
     phải. */
+/** Thứ tự các loại trên vòm cung: nơi hay đi nhất ở lõi (cafe giữa, quán ăn, photobooth, tiện lợi
+    sát bên), xăng và thuốc ra hai đầu. */
+const ORDER: Kind[] = ["fuel", "pharmacy", "photobooth", "cafe", "restaurant", "convenience"];
+
 export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
   // Bệnh viện không có ô ở đáy: chỉ tìm qua "Cần gấp" và trợ lý.
-  const places: Item[] = (Object.keys(KINDS) as Kind[]).filter((k) => k !== "hospital").map((k) => ({
+  const places: Item[] = ORDER.map((k) => ({
     key: k,
     icon: k,
     label: KINDS[k].label,
@@ -60,14 +64,16 @@ export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
     on: tab === "explore" && kinds.includes(k),
     onClick: () => onKind(k),
   }));
+  // Loại đang chọn ra giữa; chưa chọn thì cafe ở giữa.
+  const centred = Math.max(0, places.findIndex((p) => p.on) >= 0 ? places.findIndex((p) => p.on) : places.findIndex((p) => p.key === "cafe"));
   const side = `${BOX} pointer-events-auto flex h-[68px] w-[56px] shrink-0 items-center justify-center md:h-[76px] md:w-[62px]`;
   return (
     <div className="flex items-end justify-center gap-1.5 px-1.5">
       <div className={side}>
         <DockButton item={{ key: "gu", icon: "heart", label: "Gu", short: "Gu", on: tab === "gu", onClick: onGu }} className="w-full" />
       </div>
-      <div className={`${BOX} pointer-events-auto min-w-0`}>
-        <ScrollRow label="Loại nơi muốn tìm" arch={22} className="!gap-0.5 px-1 pt-8 pb-1 md:px-1.5">
+      <div className={`${BOX} pointer-events-auto min-w-0 flex-1 md:w-[440px] md:flex-none`}>
+        <ScrollRow label="Loại nơi muốn tìm" arch={30} center={centred} className="!gap-0.5 snap-mandatory px-[calc(50%-28px)] pt-11 pb-1 md:px-[calc(50%-38px)]">
           {places.map((item) => (
             <DockButton key={item.key} item={item} className="min-w-[56px] shrink-0 snap-center transition-[translate,scale,opacity] duration-500 ease-out motion-reduce:transition-none md:min-w-[76px]" />
           ))}
