@@ -265,7 +265,9 @@ export type SameSpot = {
 export type AdminSuggestion = {
   id: string;
   name: string;
-  category: "restaurant" | "cafe";
+  category: "restaurant" | "cafe" | "other";
+  /** Loại do người dùng tự ghi khi chọn "Khác". */
+  kind_note: string | null;
   lat: number;
   lng: number;
   address: string | null;
@@ -293,7 +295,8 @@ export const decideSuggestion = (
   id: string,
   status: "approved" | "rejected",
   sameAs?: string,
-) => call<unknown>(token, `/suggestions/${id}`, "PUT", { status, same_as: sameAs ?? null });
+  category?: string,
+) => call<unknown>(token, `/suggestions/${id}`, "PUT", { status, same_as: sameAs ?? null, category: category ?? null });
 
 export async function getSuggestionPhoto(token: string, name: string) {
   const response = await fetch(`${API}/admin/suggestions/photos/${name}`, {

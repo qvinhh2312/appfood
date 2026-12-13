@@ -187,3 +187,27 @@ def test_owner_sees_and_edits_a_pending_place_and_leaves_contact(site, people, a
     site.put(f"/admin/suggestions/{item['id']}", headers=ADMIN, json={"status": "rejected"})
     assert site.put(url, headers=mine, data=data).status_code == 409  # đã xử lý thì không sửa
     assert site.put(url, headers=mine, data={**data, "category": "gara"}).status_code in (409, 422)
+
+
+@needs_db
+def test_other_kind_is_typed_by_the_user_and_admin_picks_the_real_one(site, people, around):
+    mine = signed(people())
+    assert send(site, mine, category="other").status_code == 422  # chưa ghi loại gì
+    assert (
+        send(site, mine, category="other", kind_note="tạp hóa", tags="yen_tinh").status_code == 422
+    )
+    sent = send(site, mine, name="Tạp Hóa Bà Tám", category="other", kind_note="tạp hóa")
+    assert sent.status_code == 202, sent.text
+    item = site.get("/suggestions/mine", headers=mine).json()[0]
+    assert item["category"] == "other" and item["kind_note"] == "tạp hóa"
+    queue = site.get("/admin/suggestions", headers=ADMIN).json()
+    shown = next(s for s in queue if s["id"] == item["id"])
+    assert shown["kind_note"] == "tạp hóa"
+    url = f"/admin/suggestions/{item['id']}"
+    assert site.put(url, headers=ADMIN, json={"status": "approved"}).status_code == 422
+    done = site.put(url, headers=ADMIN, json={"status": "approved", "category": "convenience"})
+    assert done.status_code == 200, done.text
+    near = site.get("/places/search", params={"lat": NEW["lat"], "lng": LNG, "radius_m": 500})
+    place = next(p for p in near.json()["places"] if p["name"] == "Tạp Hóa Bà Tám")
+    assert place["category"] == "convenience"
+    cleanup(site, "Tạp Hóa Bà Tám")

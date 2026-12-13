@@ -6,7 +6,9 @@ import { decideSuggestion, getSuggestionPhoto, listSuggestions, type AdminSugges
 import { useTags } from "@/lib/useTags";
 
 const STATUS: Record<LinkStatus, string> = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Đã từ chối" };
-const KIND = { cafe: "Cafe", restaurant: "Quán ăn" };
+const KIND = { cafe: "Cafe", restaurant: "Quán ăn", other: "Loại khác" };
+/** Loại thật khi duyệt một nơi người dùng tự ghi loại. */
+const REAL: Record<string, string> = { convenience: "Tiện lợi / tạp hóa", fuel: "Trạm xăng", pharmacy: "Hiệu thuốc", restaurant: "Quán ăn", cafe: "Cafe", photobooth: "Photobooth", hospital: "Bệnh viện" };
 
 const message = (error: unknown) => (error instanceof TypeError ? "Không kết nối được máy chủ." : (error as Error).message);
 
@@ -36,14 +38,16 @@ export function SuggestionQueue({ token }: { token: string }) {
   const [status, setStatus] = useState<LinkStatus>("pending");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [real, setReal] = useState<Record<string, string>>({});
   const list = useQuery({ queryKey: ["admin", "suggestions", status], queryFn: () => listSuggestions(token, status), retry: false });
 
   const decide = async (item: AdminSuggestion, next: "approved" | "rejected", sameAs?: string) => {
+    if (next === "approved" && !sameAs && item.category === "other" && !real[item.id]) return setError("Chọn loại thật cho nơi này trước khi duyệt.");
     if (next === "rejected" && item.photos.length && !confirm("Từ chối sẽ xoá hẳn ảnh người dùng gửi. Tiếp tục?")) return;
     setBusy(item.id);
     setError(null);
     try {
-      await decideSuggestion(token, item.id, next, sameAs);
+      await decideSuggestion(token, item.id, next, sameAs, item.category === "other" ? real[item.id] : undefined);
     } catch (cause) {
       setError(message(cause));
     } finally {
@@ -82,7 +86,7 @@ export function SuggestionQueue({ token }: { token: string }) {
           <article key={item.id} className="space-y-2 rounded-lg border border-neutral-200 p-3">
             <h2 className="font-semibold">{item.name}</h2>
             <p className="text-sm text-neutral-600">
-              {KIND[item.category]} · {item.rating}/5 sao · {item.author_name ?? "Ẩn danh"} · {new Date(item.created_at).toLocaleString("vi-VN")}
+              {KIND[item.category]}{item.kind_note ? ` (${item.kind_note})` : ""} · {item.rating}/5 sao · {item.author_name ?? "Ẩn danh"} · {new Date(item.created_at).toLocaleString("vi-VN")}
             </p>
             <p className="text-sm text-neutral-600">
               Toạ độ{" "}
@@ -127,6 +131,19 @@ export function SuggestionQueue({ token }: { token: string }) {
                   <Photo key={name} token={token} name={name} />
                 ))}
               </div>
+            )}
+            {status === "pending" && item.category === "other" && (
+              <label className="flex flex-wrap items-center gap-2 text-sm">
+                Loại thật:
+                <select value={real[item.id] ?? ""} onChange={(e) => setReal((r) => ({ ...r, [item.id]: e.target.value }))} className="h-11 rounded-lg border border-neutral-300 px-3 text-sm">
+                  <option value="">Chọn loại…</option>
+                  {Object.entries(REAL).map(([key, text]) => (
+                    <option key={key} value={key}>
+                      {text}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
             {status === "pending" && (
               <div className="flex gap-2">

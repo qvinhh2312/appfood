@@ -6,7 +6,7 @@ import { KINDS } from "./kinds";
 import { ScrollRow } from "./ScrollRow";
 
 /** Chiều cao thanh biểu tượng trên điện thoại (px), chưa tính safe area. */
-export const DOCK_HEIGHT = 84;
+export const DOCK_HEIGHT = 92;
 
 export type Tab = "explore" | "top" | "gu" | "people" | "list";
 
@@ -21,7 +21,7 @@ type Props = {
   onGu: () => void;
 };
 
-/** Điện thoại: không hộp, biểu tượng nằm thẳng trên nền mờ dần. Máy tính giữ hộp nổi. */
+/** Điện thoại: không hộp, biểu tượng nằm thẳng trên bản đồ. Máy tính giữ hộp nổi. */
 const BOX = "md:rounded-[22px] md:border md:border-border md:bg-card/95 md:text-card-foreground md:shadow-[0_3px_14px_rgb(20_20_30/0.16)]";
 
 /** Rê chuột hay đi bằng bàn phím tới đâu thì biểu tượng ở đó nổi lên; lướt qua lại thì ô trước
@@ -67,9 +67,9 @@ export function Dock({ tab, kinds, chatting, onKind, onChat, onGu }: Props) {
         <DockButton item={{ key: "gu", icon: "heart", label: "Gu", short: "Gu", on: tab === "gu", onClick: onGu }} className="w-full" />
       </div>
       <div className={`${BOX} pointer-events-auto min-w-0`}>
-        <ScrollRow label="Loại nơi muốn tìm" arch={16} className="!gap-0.5 px-1 pt-6 pb-1 md:px-1.5 md:pt-2.5">
+        <ScrollRow label="Loại nơi muốn tìm" arch={22} className="!gap-0.5 px-1 pt-8 pb-1 md:px-1.5">
           {places.map((item) => (
-            <DockButton key={item.key} item={item} className="min-w-[56px] shrink-0 snap-center transition-[translate,scale] duration-500 ease-out motion-reduce:transition-none md:min-w-[60px] md:snap-start" />
+            <DockButton key={item.key} item={item} className="min-w-[56px] shrink-0 snap-center transition-[translate,scale,opacity] duration-500 ease-out motion-reduce:transition-none md:min-w-[76px]" />
           ))}
         </ScrollRow>
       </div>

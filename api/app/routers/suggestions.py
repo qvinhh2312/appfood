@@ -36,6 +36,7 @@ from app.models import Place, PlaceSuggestion, Review, User
 from app.routers.admin import require_admin
 from app.routers.chat import get_redis
 from app.routers.reviews import _photo
+from app.schemas import Category
 from app.services import audit, identity, limits, photos
 from app.services.accounts import current_user
 from app.services.opening_hours import parse_opening_hours, to_multirange
@@ -47,7 +48,7 @@ admin = APIRouter(
     prefix="/admin/suggestions", tags=["admin"], dependencies=[Depends(require_admin)]
 )
 
-CATEGORIES = ("restaurant", "cafe")
+CATEGORIES = ("restaurant", "cafe", "other")
 # Toạ độ người dùng chọn lệch vài chục mét so với toạ độ nguồn dữ liệu, nên 5 m sẽ bỏ sót gần hết
 # quán trùng. 50 m vẫn đủ hẹp để hai quán khác nhau hiếm khi trùng cả tên.
 SAME_M = 50
@@ -94,6 +95,7 @@ class MineSuggestion(MySuggestion):
     text: str | None
     photos: list[str]
     contact: str | None
+    kind_note: str | None
 
 
 class AdminSuggestion(BaseModel):
@@ -110,6 +112,7 @@ class AdminSuggestion(BaseModel):
     photos: list[str]
     author_name: str | None
     contact: str | None
+    kind_note: str | None
     status: str
     created_at: datetime
     signals: list[str]
@@ -120,6 +123,8 @@ class Decision(BaseModel):
     status: Literal["approved", "rejected"]
     # Thấy quán này đã có trên bản đồ thì chọn quán đó: bài đánh giá đi vào quán có sẵn.
     same_as: uuid.UUID | None = None
+    # Quán loại "khác" do người dùng tự ghi: admin chọn loại thật khi duyệt thành quán mới.
+    category: Category | None = None
 
 
 async def near_same(
@@ -132,7 +137,6 @@ async def near_same(
         select(Place.id, Place.name, Place.address, Place.category, away)
         .where(
             Place.status == "open",
-            Place.category.in_(("restaurant", "cafe", "photobooth")),
             func.ST_DWithin(Place.geom, here, radius),
         )
         .order_by(away)
@@ -179,14 +183,23 @@ async def same(
 
 
 def _check(
-    name: str, category: str, lat: float, lng: float, tags: list[str], hours: str, files: int
+    name: str,
+    category: str,
+    lat: float,
+    lng: float,
+    tags: list[str],
+    hours: str,
+    files: int,
+    kind_note: str = "",
 ) -> tuple[str, set[str], str | None]:
     """Kiểm thông tin người dùng gửi, trả về tên gọn, tập tag và giờ mở đã làm sạch."""
     name = " ".join(name.split())
     if len(name) < 2:
         raise HTTPException(422, "Bạn ghi tên quán nhé.")
     if category not in CATEGORIES:
-        raise HTTPException(422, "Chọn quán là cafe hay quán ăn nhé.")
+        raise HTTPException(422, "Chọn loại nơi nhé.")
+    if category == "other" and len(" ".join(kind_note.split())) < 2:
+        raise HTTPException(422, "Bạn ghi nơi này thuộc loại gì nhé (ví dụ: tạp hóa).")
     south, west, north, east = BOX
     if not (south <= lat <= north and west <= lng <= east):
         raise HTTPException(422, "Vị trí này nằm ngoài Hà Nội, bạn chọn lại nhé.")
@@ -222,6 +235,7 @@ async def submit(
     address: str = Form("", max_length=200),
     hours: str = Form("", max_length=120),
     contact: str = Form("", max_length=120),
+    kind_note: str = Form("", max_length=40),
     tags: list[str] = Form(default=[]),
     author_name: str = Form("", max_length=40),
     files: list[UploadFile] = File(default=[], alias="photos"),
@@ -229,7 +243,7 @@ async def submit(
     redis: Redis = Depends(get_redis),
     user: User = Depends(current_user),
 ):
-    name, chosen, raw_hours = _check(name, category, lat, lng, tags, hours, len(files))
+    name, chosen, raw_hours = _check(name, category, lat, lng, tags, hours, len(files), kind_note)
 
     waiting = await session.scalar(
         select(func.count())
@@ -282,6 +296,7 @@ async def submit(
         photos=saved,
         author_name=author_name.strip() or user.name,
         contact=" ".join(contact.split()) or None,
+        kind_note=(" ".join(kind_note.split()) or None) if category == "other" else None,
         author_hash=limits.who(ip),
     )
     session.add(suggestion)
@@ -309,6 +324,7 @@ def _mine(s: PlaceSuggestion, lat: float, lng: float) -> MineSuggestion:
         text=s.body,
         photos=s.photos,
         contact=s.contact,
+        kind_note=s.kind_note,
     )
 
 
@@ -355,6 +371,7 @@ async def edit(
     address: str = Form("", max_length=200),
     hours: str = Form("", max_length=120),
     contact: str = Form("", max_length=120),
+    kind_note: str = Form("", max_length=40),
     tags: list[str] = Form(default=[]),
     keep: list[str] = Form(default=[]),
     files: list[UploadFile] = File(default=[], alias="photos"),
@@ -369,7 +386,9 @@ async def edit(
     if s.status != "pending":
         raise HTTPException(409, "Quán này đã được xử lý, không sửa được nữa.")
     kept = [p for p in s.photos if p in set(keep)]
-    name, chosen, raw_hours = _check(name, category, lat, lng, tags, hours, len(kept) + len(files))
+    name, chosen, raw_hours = _check(
+        name, category, lat, lng, tags, hours, len(kept) + len(files), kind_note
+    )
     ip = identity.client_ip(request)
     try:
         over = await limits.take(redis, "suggest_edit", ip, EDIT_DAILY, EDIT_DAILY_TOTAL)
@@ -386,6 +405,7 @@ async def edit(
     s.opening_hours, s.tags, s.rating = raw_hours, sorted(chosen), rating
     s.body = text.strip() or None
     s.contact = " ".join(contact.split()) or None
+    s.kind_note = (" ".join(kind_note.split()) or None) if category == "other" else None
     s.photos = [*kept, *saved]
     try:
         await session.commit()
@@ -446,6 +466,7 @@ async def queue(
                 photos=s.photos,
                 author_name=s.author_name,
                 contact=s.contact,
+                kind_note=s.kind_note,
                 status=s.status,
                 created_at=s.created_at,
                 signals=signals,
@@ -485,6 +506,10 @@ async def decide(
         if place is None:
             raise HTTPException(404, "Không tìm thấy quán đã chọn")
     else:
+        if s.category == "other" and body.category is None:
+            raise HTTPException(
+                422, f"Chọn loại cho nơi này (người gửi ghi: {s.kind_note or 'không rõ'})."
+            )
         raw = s.opening_hours
         intervals = parse_opening_hours(raw)
         place = Place(
@@ -492,7 +517,7 @@ async def decide(
             source="user",
             source_id=s.id.hex,
             name=s.name,
-            category=s.category,
+            category=body.category.value if s.category == "other" else s.category,
             geom=s.geom,
             address=s.address,
             opening_hours={"raw": raw} if raw else None,

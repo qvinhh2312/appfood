@@ -10,7 +10,7 @@ import { useAccount } from "@/lib/account";
 import type { TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import { isPriceGroup, MAX_PHOTOS, photoUrl, sendReview, shrink } from "@/lib/reviews";
-import { findSame, getMyPhoto, hoursFrom, hoursLabel, KIND_LABEL, parseCoords, sendNewPlace, updateNewPlace, type HoursChoice, type Mine, type NewKind, type SamePlace } from "@/lib/suggest";
+import { findSame, getMyPhoto, hoursFrom, hoursLabel, KIND_LABEL, kindName, parseCoords, sendNewPlace, updateNewPlace, type HoursChoice, type Mine, type NewKind, type SamePlace } from "@/lib/suggest";
 import { formatRating, HalfStar } from "./Stars";
 
 const FIELD = "w-full rounded-lg border border-input bg-card px-3 text-base";
@@ -53,6 +53,9 @@ function SentPhoto({ name }: { name: string }) {
   return <img src={url} alt="Ảnh đã gửi" className="size-20 rounded-xl object-cover" />;
 }
 
+/** Nhóm tag của loại nơi; loại khác (tự ghi) chưa có tag riêng. */
+const tagsOf = (catalog: TagCatalog | undefined, kind: NewKind | null) => (kind && kind !== "other" ? catalog?.[kind] : undefined) ?? [];
+
 const coords = (at: LatLng) => `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`;
 
 /** Thêm quán mà bản đồ chưa có. Gửi xong thì chờ duyệt; trùng quán đang có thì đánh giá quán đó. */
@@ -60,7 +63,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const account = useAccount();
   const [step, setStep] = useState<Step>("form");
   const saved = edit ? hoursFrom(edit.hours) : null;
-  const priceKeys = new Set((edit ? (catalog?.[edit.category] ?? []) : []).filter((g) => isPriceGroup(g.label)).flatMap((g) => g.tags.map((t) => t.key)));
+  const priceKeys = new Set(tagsOf(catalog, edit?.category ?? null).filter((g) => isPriceGroup(g.label)).flatMap((g) => g.tags.map((t) => t.key)));
   const [name, setName] = useState(edit?.name ?? "");
   const [kind, setKind] = useState<NewKind | null>(edit?.category ?? null);
   const [address, setAddress] = useState(edit?.address ?? "");
@@ -72,6 +75,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const [tags, setTags] = useState<string[]>(edit?.tags.filter((t) => !priceKeys.has(t)) ?? []);
   const [paid, setPaid] = useState(edit?.tags.find((t) => priceKeys.has(t)) ?? "");
   const [contact, setContact] = useState(edit?.contact ?? "");
+  const [kindNote, setKindNote] = useState(edit?.kind_note ?? "");
   /** Ảnh đã gửi lần trước mà người dùng vẫn muốn giữ. */
   const [kept, setKept] = useState<string[]>(edit?.photos ?? []);
   const [typing, setTyping] = useState(false);
@@ -83,12 +87,12 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState("");
 
-  const groups = (kind && catalog?.[kind]) || [];
+  const groups = tagsOf(catalog, kind);
   const price = groups.find((g) => isPriceGroup(g.label));
   const purpose = groups.find((g) => g !== price);
   const room = MAX_PHOTOS - photos.length - kept.length;
   const label = (key: string) => groups.flatMap((g) => g.tags).find((t) => t.key === key)?.label ?? key;
-  const draft = { name, kind, at, address, hours, open, close, rating, text, contact, keep: kept, tags: paid ? [...tags, paid] : tags };
+  const draft = { name, kind, at, address, hours, open, close, rating, text, contact, kindNote, keep: kept, tags: paid ? [...tags, paid] : tags };
 
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -141,7 +145,8 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const next = async (event: React.FormEvent) => {
     event.preventDefault();
     if (name.trim().length < 2) return setError("Bạn ghi tên quán nhé.");
-    if (!kind) return setError("Quán này là cafe hay quán ăn?");
+    if (!kind) return setError("Chọn loại nơi: cafe, quán ăn hay loại khác.");
+    if (kind === "other" && kindNote.trim().length < 2) return setError("Bạn ghi nơi này thuộc loại gì nhé (ví dụ: tạp hóa).");
     if (!at) return setError("Bạn chọn chỗ quán đứng trên bản đồ nhé.");
     if (hours === "range" && (!open || !close)) return setError("Bạn nhập giờ mở và giờ đóng nhé.");
     if (!rating) return setError("Bạn chấm mấy sao đã nhé.");
@@ -168,7 +173,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
     setBusy(true);
     setError(null);
     try {
-      const allowed = new Set((catalog?.[place.category as NewKind] ?? []).flatMap((g) => g.tags.map((t) => t.key)));
+      const allowed = new Set(tagsOf(catalog, place.category as NewKind).flatMap((g) => g.tags.map((t) => t.key)));
       await sendReview(place.id, { rating, text, author: "", tags: draft.tags.filter((t) => allowed.has(t)), photos: photos.map((p) => p.blob), at: null });
       setMessage(`Đã gửi đánh giá cho ${place.name}. Bài hiện sau khi mình duyệt.`);
       setStep("done");
@@ -247,7 +252,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
               </label>
 
               <fieldset>
-                <legend className="text-sm font-semibold">Quán này là</legend>
+                <legend className="text-sm font-semibold">Nơi này là</legend>
                 <div className="mt-1 flex gap-2">
                   {(Object.keys(KIND_LABEL) as NewKind[]).map((k) => (
                     <button key={k} type="button" aria-pressed={kind === k} onClick={() => pickKind(k)} className="tap h-9 flex-1 rounded-xl border border-input px-3 text-sm font-semibold aria-pressed:border-transparent aria-pressed:bg-sign aria-pressed:text-sign-foreground">
@@ -255,10 +260,16 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                     </button>
                   ))}
                 </div>
+                {kind === "other" && (
+                  <label className="mt-2 block space-y-1 text-sm font-semibold">
+                    Loại nơi bạn muốn thêm
+                    <input value={kindNote} onChange={(e) => setKindNote(e.target.value)} maxLength={40} placeholder="Ví dụ: tạp hóa, trạm xăng, tiệm bánh" className={`${FIELD} h-11 font-normal`} />
+                  </label>
+                )}
               </fieldset>
 
               <fieldset className="space-y-2">
-                <legend className="text-sm font-semibold">Quán nằm ở đâu?</legend>
+                <legend className="text-sm font-semibold">Nơi này nằm ở đâu?</legend>
                 <p className="text-sm text-muted-foreground" aria-live="polite">
                   {at ? `Đã chọn vị trí: ${coords(at)}` : "Chưa chọn vị trí."}
                 </p>
@@ -468,7 +479,7 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
             <dl className="space-y-2 text-base">
               {[
                 ["Tên quán", name.trim()],
-                ["Loại", KIND_LABEL[kind]],
+                ["Loại", kindName(kind, kindNote)],
                 ["Vị trí", `${coords(at)}${address.trim() ? `, ${address.trim()}` : ""}`],
                 ["Giờ mở cửa", hoursLabel(draft)],
                 ["Bạn chấm", `${formatRating(rating)} sao`],

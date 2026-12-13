@@ -7,7 +7,7 @@ type Props = {
   label: string;
   className?: string;
   children: React.ReactNode;
-  /** Điện thoại: mục ở giữa hàng nhô cao nhất, hai bên thấp dần như một vòm cung (px nhô lên). */
+  /** Mục ở giữa hàng nhô cao và rõ nhất, hai bên thấp, nhỏ và mờ dần theo một vòm cung mềm (px nhô lên). */
   arch?: number;
 };
 
@@ -18,9 +18,11 @@ function bend(node: HTMLElement, lift: number) {
   for (const child of Array.from(node.children) as HTMLElement[]) {
     const box = child.getBoundingClientRect();
     const t = Math.min(1, Math.abs(box.left + box.width / 2 - mid) / (node.clientWidth / 2));
-    const arc = 1 - t * t;
+    // Nửa chu kỳ cosin: đỉnh tròn ở giữa, thoải dần ra hai bên, không có góc gãy.
+    const arc = (1 + Math.cos(Math.PI * t)) / 2;
     child.style.translate = `0 ${(-lift * arc).toFixed(1)}px`;
-    child.style.scale = (0.9 + 0.1 * arc).toFixed(3);
+    child.style.scale = (0.78 + 0.34 * arc).toFixed(3);
+    child.style.opacity = (0.6 + 0.4 * arc).toFixed(2);
   }
 }
 
@@ -28,6 +30,7 @@ function flatten(node: HTMLElement) {
   for (const child of Array.from(node.children) as HTMLElement[]) {
     child.style.translate = "";
     child.style.scale = "";
+    child.style.opacity = "";
   }
 }
 
@@ -58,12 +61,11 @@ export function ScrollRow({ label, className = "", children, arch }: Props) {
   useEffect(() => {
     const node = track.current;
     if (!node || !arch) return;
-    const phone = window.matchMedia("(max-width: 767px)");
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     const apply = () => {
       frame = 0;
-      if (phone.matches && !calm.matches) bend(node, arch);
+      if (!calm.matches) bend(node, arch);
       else flatten(node);
     };
     const queue = () => {
@@ -73,13 +75,11 @@ export function ScrollRow({ label, className = "", children, arch }: Props) {
     node.addEventListener("scroll", queue, { passive: true });
     const observer = new ResizeObserver(queue);
     observer.observe(node);
-    phone.addEventListener("change", queue);
     calm.addEventListener("change", queue);
     return () => {
       if (frame) cancelAnimationFrame(frame);
       node.removeEventListener("scroll", queue);
       observer.disconnect();
-      phone.removeEventListener("change", queue);
       calm.removeEventListener("change", queue);
     };
   }, [arch]);

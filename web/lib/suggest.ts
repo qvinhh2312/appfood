@@ -5,7 +5,8 @@ import type { LatLng } from "./distance";
 import { failure } from "./reviews";
 export { hoursFrom, parseCoords } from "./suggestParse";
 
-export type NewKind = "cafe" | "restaurant";
+/** "other": loại khác (tạp hóa, trạm xăng...) do người dùng tự ghi; người duyệt chọn loại thật. */
+export type NewKind = "cafe" | "restaurant" | "other";
 
 export type SamePlace = {
   id: string;
@@ -30,6 +31,8 @@ export type NewPlace = {
   rating: number;
   text: string;
   tags: string[];
+  /** Loại nơi người dùng tự ghi khi chọn "Khác". */
+  kindNote: string;
   /** Cách liên lạc người dùng để lại (không bắt buộc); chỉ người duyệt thấy. */
   contact: string;
   photos: Blob[];
@@ -51,7 +54,10 @@ export function hoursLabel(p: Pick<NewPlace, "hours" | "open" | "close">): strin
   return "Chưa rõ giờ mở cửa";
 }
 
-export const KIND_LABEL: Record<NewKind, string> = { cafe: "Cafe", restaurant: "Quán ăn" };
+export const KIND_LABEL: Record<NewKind, string> = { cafe: "Cafe", restaurant: "Quán ăn", other: "Khác" };
+
+/** Tên loại để đọc: loại khác thì dùng chữ người dùng ghi. */
+export const kindName = (kind: NewKind, note: string | null) => (kind === "other" ? note?.trim() || "Loại khác" : KIND_LABEL[kind]);
 
 /** Tên và toạ độ bạn đưa có trùng quán nào đang có ở sát đó không. */
 export async function findSame(name: string, at: LatLng): Promise<SamePlace[]> {
@@ -81,6 +87,7 @@ export type Mine = {
   text: string | null;
   photos: string[];
   contact: string | null;
+  kind_note: string | null;
 };
 
 export async function listMine(): Promise<Mine[]> {
@@ -108,6 +115,7 @@ function body(p: NewPlace): FormData {
   form.set("address", p.address);
   form.set("hours", hoursText(p));
   form.set("contact", p.contact.trim());
+  form.set("kind_note", p.kind === "other" ? p.kindNote.trim() : "");
   p.tags.forEach((tag) => form.append("tags", tag));
   p.keep?.forEach((name) => form.append("keep", name));
   p.photos.forEach((photo, i) => form.append("photos", photo, `anh-${i + 1}.jpg`));

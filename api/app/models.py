@@ -380,9 +380,10 @@ class PlaceSuggestion(Base):
     body: Mapped[str | None] = mapped_column("text", Text)
     photos: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
     author_name: Mapped[str | None] = mapped_column(Text)
-    contact: Mapped[str | None] = mapped_column(
-        Text
-    )  # người gửi để lại: email, Zalo, số điện thoại
+    # người gửi để lại: email, Zalo, số điện thoại
+    contact: Mapped[str | None] = mapped_column(Text)
+    # loại "other" do người dùng tự ghi (tạp hóa, trạm xăng...)
+    kind_note: Mapped[str | None] = mapped_column(Text)
     author_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), server_default="pending")
     place_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"))

@@ -26,7 +26,7 @@ import {
 } from "@/lib/account";
 import { dropGuestDevice, forgetHistory, guestDevice, useDevice } from "@/lib/me";
 import { photoUrl } from "@/lib/reviews";
-import { KIND_LABEL, listMine, type Mine } from "@/lib/suggest";
+import { kindName, listMine, type Mine } from "@/lib/suggest";
 import { Chips, FIELD, GenderField, LABEL, PersonalField, TasteFields, useOptions } from "./AboutFields";
 import { GoogleButton } from "./GoogleButton";
 import { useProfile } from "./Preference";
@@ -696,7 +696,7 @@ function SentPlaces({ email, onEdit }: { email: string; onEdit?: (item: Mine) =>
             <p className="flex flex-wrap items-center gap-x-3 text-sm">
               <Stars value={item.rating} />
               <span className="text-muted-foreground">
-                {KIND_LABEL[item.category]} · {new Date(item.created_at).toLocaleDateString("vi-VN")}
+                {kindName(item.category, item.kind_note)} · {new Date(item.created_at).toLocaleDateString("vi-VN")}
               </span>
               <span className="font-medium">{SENT[item.status]}</span>
             </p>

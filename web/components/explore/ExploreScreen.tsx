@@ -108,6 +108,8 @@ export function ExploreScreen() {
   const [adding, setAdding] = useState(false);
   const [addAt, setAddAt] = useState<LatLng | null>(null);
   const [addPick, setAddPick] = useState(false);
+  /** Đang xem quán trùng tên trên bản đồ: hộp thêm quán ẩn đi nhưng giữ nguyên những gì đã điền. */
+  const [addView, setAddView] = useState(false);
   /** Phiếu đã gửi, còn chờ duyệt, đang được sửa. */
   const [editing, setEditing] = useState<Mine | null>(null);
   const [locating, setLocating] = useState(false);
@@ -1239,13 +1241,29 @@ export function ExploreScreen() {
         </div>
       )}
 
+      {addView && (
+        <div role="status" className="fixed top-36 right-3 left-3 z-50 mx-auto flex max-w-sm items-center justify-between gap-2 rounded-lg bg-sign py-1 pr-1 pl-3 text-sm font-semibold text-sign-foreground shadow-lg">
+          Đang xem quán trùng tên
+          <Button
+            variant="ghost"
+            className="h-11 px-3"
+            onClick={() => {
+              setAddView(false);
+              setSelectedId(null);
+            }}
+          >
+            Quay lại phiếu
+          </Button>
+        </div>
+      )}
+
       {(adding || editing) && (
         <AddPlace
           key={editing?.id ?? "new"}
           edit={editing}
           at={addAt}
           onAt={setAddAt}
-          picking={addPick}
+          picking={addPick || addView}
           onPick={() => setAddPick(true)}
           onLocate={request}
           catalog={tags.data}
@@ -1255,9 +1273,13 @@ export function ExploreScreen() {
             queries.invalidateQueries({ queryKey: ["my-suggestions"] });
             setAddAt(null);
             setAddPick(false);
+            setAddView(false);
           }}
           onSignIn={() => setSection("login")}
-          onOpenPlace={(id) => void openPlace(id)}
+          onOpenPlace={(id) => {
+            setAddView(true);
+            void openPlace(id);
+          }}
         />
       )}
 
