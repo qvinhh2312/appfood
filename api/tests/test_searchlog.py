@@ -107,3 +107,19 @@ def test_ticked_searches_are_logged_and_metrics_count_them(site):  # noqa: F811
     count = lambda m: int(m["detail"].split(" trên ")[1].split()[0])  # noqa: E731
     assert count(after["empty"]) == count(before["empty"]) + 2
     assert after["p95"]["value"] is not None and after["p95"]["at_most"]
+    assert after["places"]["target"] == 60
+
+
+@needs_db
+def test_metrics_skip_searches_before_the_pilot_starts(site, monkeypatch):  # noqa: F811
+    box(site, "khong-co-quan-nao-ten-nhu-the-nay")
+    total = lambda: int(  # noqa: E731
+        next(
+            m for m in site.get("/admin/metrics?days=1", headers=AUTH).json() if m["key"] == "empty"
+        )["detail"]
+        .split(" trên ")[1]
+        .split()[0]
+    )
+    assert total() >= 1
+    monkeypatch.setattr(settings, "pilot_starts_on", "2999-01-01")
+    assert total() == 0

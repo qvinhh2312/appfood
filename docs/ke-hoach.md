@@ -109,8 +109,12 @@ người ngoài. Với 100 người đánh giá là mỗi người 10 bài, và 
 Hiện database có 0 đánh giá. Nếu giữ nguyên ngưỡng, khả năng cao pilot trượt chỉ tiêu này dù code
 xong đúng hạn.
 
-**Cần quyết trước 14/12:** giữ nguyên, hay hạ ngưỡng (ví dụ 60 quán, mỗi quán 5 đánh giá = 300 bài),
-hay kéo dài pilot.
+**Đã xử lý ngày 13/12/2026:** hạ ngưỡng xuống **60 quán, mỗi quán 5 đánh giá (300 bài)**, giữ nguyên
+ngày pilot. Số nằm ở `TARGET_PLACES` trong [metrics.py](../api/app/services/metrics.py) (trước là 200);
+muốn đổi lại thì sửa một chỗ đó. Chỉ tiêu "đủ 5 đánh giá" vẫn tính theo khung Cầu Giấy.
+
+Số đo chỉ tính lượt tìm và đánh giá từ ngày đặt ở `PILOT_STARTS_ON` (`deploy/.env`), để lượt thử lúc
+làm app không lẫn vào. Điền ngày mời người đầu tiên, và đánh dấu tài khoản của bạn là "đội khảo sát".
 
 ## Trước khi mở cho người ngoài
 

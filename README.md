@@ -291,8 +291,9 @@ chí. Ô nào chưa có số liệu thì ghi là chưa có; không chấm quán 
   "Đã đi", chia sẻ, "Không hợp" được gắn vào lượt tìm đã bày quán đó.
 - Xem ở `/admin`, tab "Số đo" (7, 28 hoặc 180 ngày), định nghĩa nằm trong
   [api/app/services/metrics.py](api/app/services/metrics.py). Tài khoản đội khảo sát không được tính,
-  nhưng khách chưa đăng nhập của đội thì không nhận ra được. Số đo trên máy mình có lẫn lượt thử, chỉ
-  số trên máy chủ thật mới dùng để kết luận.
+  nhưng khách chưa đăng nhập của đội thì không nhận ra được. Đặt `PILOT_STARTS_ON=YYYY-MM-DD` thì số
+  đo chỉ tính lượt tìm và đánh giá từ ngày đó. Số đo trên máy mình có lẫn lượt thử, chỉ số trên máy chủ
+  thật mới dùng để kết luận.
 
 ## Nhập liệu tay (`/admin`)
 

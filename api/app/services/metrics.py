@@ -8,11 +8,13 @@ from sqlalchemy import cast, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.areas import AREAS
+from app.config import settings
 from app.models import Follow, Place, PlaceList, Review, SearchEvent, SearchSession, User
 from app.schemas import Metric
 
 PILOT_AREA = "cau-giay"
 ENOUGH_REVIEWS = 5
+TARGET_PLACES = 60  # hạ từ 200 (13/12/2026), xem docs/ke-hoach.md
 LOOKED = ("open", "directions", "save")  # Search Success: xem chi tiết, lưu hoặc chỉ đường
 WEEK_FOUR = (timedelta(days=21), timedelta(days=28))
 
@@ -23,9 +25,11 @@ def _percent(part: int, whole: int) -> float | None:
 
 async def pilot(session: AsyncSession, days: int) -> list[Metric]:
     now = datetime.now(UTC)
+    begun = settings.pilot_start  # lượt thử trước ngày này không tính
+    since = max(now - timedelta(days=days), begun) if begun else now - timedelta(days=days)
     team = select(User.device_hash).where(User.team)
     outsider = SearchSession.actor.is_(None) | SearchSession.actor.not_in(team)
-    recent = [SearchSession.created_at >= now - timedelta(days=days), outsider]
+    recent = [SearchSession.created_at >= since, outsider]
     looked = exists().where(
         SearchEvent.session_id == SearchSession.id, SearchEvent.kind.in_(LOOKED)
     )
@@ -56,7 +60,12 @@ async def pilot(session: AsyncSession, days: int) -> list[Metric]:
         .select_from(Review)
         .join(Place, Place.id == Review.place_id)
         .join(User, User.id == Review.user_id)
-        .where(Review.status == "approved", ~User.team, inside)
+        .where(
+            Review.status == "approved",
+            ~User.team,
+            inside,
+            *([Review.created_at >= begun] if begun else []),
+        )
         .group_by(Review.place_id)
         .subquery()
     )
@@ -72,7 +81,11 @@ async def pilot(session: AsyncSession, days: int) -> list[Metric]:
 
     first = (
         select(SearchSession.actor, func.min(SearchSession.created_at).label("at"))
-        .where(SearchSession.actor.is_not(None), outsider)
+        .where(
+            SearchSession.actor.is_not(None),
+            outsider,
+            *([SearchSession.created_at >= begun] if begun else []),
+        )
         .group_by(SearchSession.actor)
         .subquery()
     )
@@ -97,14 +110,14 @@ async def pilot(session: AsyncSession, days: int) -> list[Metric]:
         )
     ).one()
 
-    window = f"{days} ngày qua"
+    window = f"{days} ngày qua" if not begun else f"từ {begun:%d/%m/%Y}, tối đa {days} ngày qua"
     return [
         Metric(
             key="places",
             label=f"Quán ở Cầu Giấy có ít nhất {ENOUGH_REVIEWS} đánh giá thật đã duyệt",
             value=full,
             unit="quán",
-            target=200,
+            target=TARGET_PLACES,
             required=True,
             detail=f"{reviews} đánh giá trải trên {reviewed} quán, không tính đội khảo sát",
         ),

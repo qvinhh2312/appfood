@@ -1,12 +1,15 @@
 import ipaddress
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 API_DIR = Path(__file__).resolve().parents[1]
 MIN_SECRET = 16
+VN = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 class Settings(BaseSettings):
@@ -37,11 +40,14 @@ class Settings(BaseSettings):
         env_file=(API_DIR.parent / ".env", API_DIR / ".env"), extra="ignore"
     )
 
-    database_url: str = "postgresql+asyncpg://appfood:appfood@localhost:55432/appfood"
+    database_url: str = "postgresql+asyncpg://appfood:appfood@127.0.0.1:55432/appfood"
     cors_origins: str = "http://localhost:3000"
     goong_api_key: str = ""
     # Chỉ app/jobs/google_check.py dùng; web và API không đụng tới.
     google_maps_api_key: str = ""
+    # Ngày bắt đầu pilot (YYYY-MM-DD). Số đo ở /admin chỉ tính lượt tìm và đánh giá từ ngày này,
+    # để lượt thử lúc làm app không lẫn vào. Để trống thì tính hết.
+    pilot_starts_on: str = ""
     # Để trống thì tắt toàn bộ /admin.
     admin_token: str = ""
 
@@ -67,6 +73,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def safe_to_run(self):
         self.proxy_networks  # noqa: B018  dải IP viết sai thì dừng ngay khi khởi động
+        self.pilot_start  # noqa: B018  ngày viết sai thì dừng ngay khi khởi động
         if self.app_env == "production":
             missing = [
                 name.upper()
@@ -76,6 +83,12 @@ class Settings(BaseSettings):
             if missing:
                 raise ValueError(f"Production cần {', '.join(missing)} dài từ {MIN_SECRET} ký tự.")
         return self
+
+    @property
+    def pilot_start(self) -> datetime | None:
+        if not self.pilot_starts_on.strip():
+            return None
+        return datetime.fromisoformat(self.pilot_starts_on.strip()).replace(tzinfo=VN)
 
     @property
     def proxy_networks(self) -> list:

@@ -89,7 +89,8 @@ Xem lỗi: `docker compose -f deploy/compose.yml logs --tail 100 api` (hoặc `w
 ## Trước khi gửi link cho mọi người
 
 1. Mở trang trên điện thoại thật: bản đồ, "Quanh tôi", đăng ký, gửi một đánh giá kèm ảnh.
-2. Vào `https://<tên miền>/admin` bằng `ADMIN_TOKEN`, duyệt đánh giá đó. Mục "Tài khoản đội khảo
+2. Điền `PILOT_STARTS_ON` (ngày mời người đầu tiên) trong `deploy/.env` rồi dựng lại API.
+   Vào `https://<tên miền>/admin` bằng `ADMIN_TOKEN`, duyệt đánh giá đó. Mục "Tài khoản đội khảo
    sát" đánh dấu tài khoản của bạn, để đánh giá thử không tính vào chỉ tiêu.
 3. Đọc `https://<tên miền>/rieng-tu` và kiểm địa chỉ liên hệ.
 4. Bật trợ lý thì xem lại `CHAT_DAILY_LIMIT_TOTAL` và đặt giới hạn chi tiêu ở OpenRouter hoặc
