@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccount } from "@/lib/account";
-import type { TagCatalog } from "@/lib/api";
+import { addressLocation, reverseGeocode, searchAddress, type Suggestion, type TagCatalog } from "@/lib/api";
 import type { LatLng } from "@/lib/distance";
 import { isPriceGroup, MAX_PHOTOS, photoUrl, sendReview, shrink } from "@/lib/reviews";
 import { findSame, getMyPhoto, hoursFrom, hoursLabel, KIND_LABEL, kindName, parseCoords, sendNewPlace, updateNewPlace, type HoursChoice, type Mine, type NewKind, type SamePlace } from "@/lib/suggest";
@@ -56,6 +56,10 @@ function SentPhoto({ name }: { name: string }) {
 /** Nhóm tag của loại nơi; loại khác (tự ghi) chưa có tag riêng. */
 const tagsOf = (catalog: TagCatalog | undefined, kind: NewKind | null) => (kind && kind !== "other" ? catalog?.[kind] : undefined) ?? [];
 
+/** Giữa Hà Nội: nơi gợi ý địa chỉ xuất phát khi chưa chọn vị trí nào. */
+const CENTRE: LatLng = { lat: 21.0285, lng: 105.8542 };
+const keyOf = (at: LatLng | null) => (at ? `${at.lat.toFixed(5)},${at.lng.toFixed(5)}` : null);
+
 const coords = (at: LatLng) => `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`;
 
 /** Thêm quán mà bản đồ chưa có. Gửi xong thì chờ duyệt; trùng quán đang có thì đánh giá quán đó. */
@@ -79,6 +83,12 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   /** Ảnh đã gửi lần trước mà người dùng vẫn muốn giữ. */
   const [kept, setKept] = useState<string[]>(edit?.photos ?? []);
   const [typing, setTyping] = useState(false);
+  /** Vị trí đã được người dùng xác nhận là đúng địa chỉ (khoá toạ độ). Sửa quán đã gửi thì coi như đã xác nhận. */
+  const [confirmed, setConfirmed] = useState<string | null>(edit ? keyOf({ lat: edit.lat, lng: edit.lng }) : null);
+  /** Đang gõ địa chỉ: hiện gợi ý. */
+  const [listing, setListing] = useState(false);
+  const [probe, setProbe] = useState<string | null>(null);
+  const [quiet, setQuiet] = useState("");
   const [typed, setTyped] = useState("");
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [same, setSame] = useState<SamePlace[]>([]);
@@ -93,6 +103,51 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
   const room = MAX_PHOTOS - photos.length - kept.length;
   const label = (key: string) => groups.flatMap((g) => g.tags).find((t) => t.key === key)?.label ?? key;
   const draft = { name, kind, at, address, hours, open, close, rating, text, contact, kindNote, keep: kept, tags: paid ? [...tags, paid] : tags };
+
+  const key = keyOf(at);
+  const asking = !!at && key !== confirmed;
+  // Đợi vị trí đứng yên một nhịp mới hỏi bản đồ đọc địa chỉ, để gõ dở toạ độ không gọi liên tục.
+  useEffect(() => {
+    if (!asking) return;
+    const timer = setTimeout(() => setProbe(key), 700);
+    return () => clearTimeout(timer);
+  }, [asking, key]);
+  const reading = useQuery({
+    queryKey: ["add-reverse", probe],
+    queryFn: ({ signal }) => reverseGeocode(at!, signal),
+    enabled: asking && probe === key && !!at,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const guess = asking && probe === key ? reading.data?.address : undefined;
+  // Địa chỉ gõ xong một nhịp mới hỏi gợi ý.
+  useEffect(() => {
+    const timer = setTimeout(() => setQuiet(address.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [address]);
+  const suggest = useQuery({
+    queryKey: ["add-address", quiet],
+    queryFn: ({ signal }) => searchAddress(quiet, at ?? CENTRE, signal),
+    enabled: listing && quiet.length >= 3,
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const pickAddress = async (found: Suggestion) => {
+    setError(null);
+    setLocating(true);
+    try {
+      const spot = await addressLocation(found.ref);
+      setAddress(found.label);
+      setListing(false);
+      onAt(spot);
+      setConfirmed(keyOf(spot));
+    } catch {
+      setError("Chưa lấy được vị trí của địa chỉ này. Bạn chọn trên bản đồ nhé.");
+    } finally {
+      setLocating(false);
+    }
+  };
 
   useEffect(() => () => photos.forEach((p) => URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,7 +202,8 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
     if (name.trim().length < 2) return setError("Bạn ghi tên quán nhé.");
     if (!kind) return setError("Chọn loại nơi: cafe, quán ăn hay loại khác.");
     if (kind === "other" && kindNote.trim().length < 2) return setError("Bạn ghi nơi này thuộc loại gì nhé (ví dụ: tạp hóa).");
-    if (!at) return setError("Bạn chọn chỗ quán đứng trên bản đồ nhé.");
+    if (!at) return setError("Bạn gõ địa chỉ hoặc chọn chỗ quán đứng nhé.");
+    if (asking) return setError("Bạn xác nhận vị trí giúp mình: có đúng địa chỉ không?");
     if (hours === "range" && (!open || !close)) return setError("Bạn nhập giờ mở và giờ đóng nhé.");
     if (!rating) return setError("Bạn chấm mấy sao đã nhé.");
     setBusy(true);
@@ -270,8 +326,46 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
 
               <fieldset className="space-y-2">
                 <legend className="text-sm font-semibold">Nơi này nằm ở đâu?</legend>
+                <div className="relative">
+                  <label className="block space-y-1 text-sm font-semibold">
+                    Gõ địa chỉ
+                    <input
+                      value={address}
+                      onChange={(e) => {
+                        setAddress(e.target.value);
+                        setListing(true);
+                      }}
+                      role="combobox"
+                      aria-expanded={listing && !!suggest.data?.length}
+                      aria-controls="add-address-list"
+                      aria-autocomplete="list"
+                      autoComplete="off"
+                      maxLength={200}
+                      placeholder="Số nhà, ngõ, đường…"
+                      className={`${FIELD} h-11 font-normal`}
+                    />
+                  </label>
+                  {listing && quiet.length >= 3 && (
+                    <div aria-live="polite">
+                      {suggest.isFetching && <p className="mt-1 text-sm text-muted-foreground">Đang tìm địa chỉ…</p>}
+                      {!suggest.isFetching && suggest.data && suggest.data.length > 0 && (
+                        <ul id="add-address-list" role="listbox" aria-label="Gợi ý địa chỉ" className="mt-1 overflow-hidden rounded-xl border border-border bg-card shadow-md">
+                          {suggest.data.slice(0, 5).map((found) => (
+                            <li key={found.ref} role="presentation" className="border-b border-border last:border-0">
+                              <button type="button" role="option" aria-selected={false} onClick={() => void pickAddress(found)} className="flex min-h-11 w-full items-start gap-2 px-3 py-2 text-left text-sm">
+                                <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                                <span className="break-words">{found.label}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {!suggest.isFetching && (suggest.isError || suggest.data?.length === 0) && <p className="mt-1 text-sm text-muted-foreground">Chưa thấy địa chỉ này. Bạn gõ thêm tên đường, hoặc chọn trên bản đồ.</p>}
+                    </div>
+                  )}
+                </div>
                 <p className="text-sm text-muted-foreground" aria-live="polite">
-                  {at ? `Đã chọn vị trí: ${coords(at)}` : "Chưa chọn vị trí."}
+                  {at ? `Vị trí: ${coords(at)}${asking ? " (chờ bạn xác nhận)" : ""}` : "Chưa có vị trí. Gõ địa chỉ rồi chọn một gợi ý, hoặc dùng một cách dưới đây."}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" className="tap h-9 flex-1 px-2 text-sm" onClick={onPick}>
@@ -299,10 +393,47 @@ export function AddPlace({ at, onAt, picking, onPick, onLocate, catalog, onClose
                     <span className="block text-sm font-normal text-muted-foreground">{typed && !parseCoords(typed) ? "Chưa đọc được. Dán hai số, ví dụ 21.0367, 105.7826." : "Dán từ Google Maps hay máy khác đều được."}</span>
                   </label>
                 )}
-                <label className="block space-y-1 text-sm font-semibold">
-                  Địa chỉ (không bắt buộc)
-                  <input value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="Số nhà, ngõ, đường…" className={`${FIELD} h-11 font-normal`} />
-                </label>
+                {asking && (
+                  <div role="group" aria-label="Xác nhận vị trí" className="space-y-2 rounded-2xl bg-muted p-3">
+                    {probe !== key || reading.isFetching ? (
+                      <p className="text-sm">Đang đọc địa chỉ ở vị trí này…</p>
+                    ) : guess ? (
+                      <>
+                        <p className="text-base text-pretty">
+                          Vị trí của bạn có phải là <strong className="font-semibold break-words">{guess}</strong> không?
+                        </p>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            className="h-11 flex-1 font-semibold"
+                            onClick={() => {
+                              setAddress(guess);
+                              setListing(false);
+                              setConfirmed(key);
+                            }}
+                          >
+                            Đúng rồi
+                          </Button>
+                          <Button type="button" variant="outline" className="h-11 flex-1 font-semibold" onClick={onPick}>
+                            Chưa đúng, chỉnh vị trí
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm text-pretty">Mình chưa đọc được địa chỉ ở vị trí này. Bạn gõ địa chỉ ở ô trên, hoặc dùng đúng vị trí này.</p>
+                        <div className="flex gap-2">
+                          <Button type="button" className="h-11 flex-1 font-semibold" onClick={() => setConfirmed(key)}>
+                            Dùng vị trí này
+                          </Button>
+                          <Button type="button" variant="outline" className="h-11 flex-1 font-semibold" onClick={onPick}>
+                            Chỉnh vị trí
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </fieldset>
 
               <fieldset className="space-y-2">

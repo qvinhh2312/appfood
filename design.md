@@ -880,6 +880,9 @@ thoại; cạnh "Xếp hạng" ở máy tính) hoặc nói với trợ lý "tôi
 - Loại nơi có thêm "Khác": người dùng tự ghi (tạp hóa, trạm xăng...), lưu ở `kind_note` (migration 0024),
   admin chọn loại thật khi duyệt thành quán mới. Xem quán trùng tên trên bản đồ thì hộp ẩn đi và có
   nút "Quay lại phiếu"; những gì đã điền được giữ.
+- "Nơi này nằm ở đâu?" và địa chỉ gộp một mục. Gõ địa chỉ: gợi ý (Goong) để chọn, chọn là có toạ độ.
+  Chọn trên bản đồ, vị trí của tôi hoặc nhập toạ độ: bản đồ đọc địa chỉ (đợi 0,7 giây cho vị trí đứng
+  yên) rồi hỏi "Vị trí của bạn có phải …?"; sai thì chỉnh vị trí. Chưa xác nhận thì chưa đi tiếp.
 - Form có ô nhập tay toạ độ ("Tôi có toạ độ", dán "21.0367, 105.7826" từ Google Maps cũng được) và ô
   "Cách liên lạc với bạn" (không bắt buộc, chỉ admin thấy, cột `contact`, migration 0023).
 - Phiếu đã gửi nằm ở hồ sơ, mục Đánh giá: thấy trạng thái từng quán; còn chờ duyệt thì sửa được
